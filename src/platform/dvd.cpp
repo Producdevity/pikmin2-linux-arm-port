@@ -9,7 +9,7 @@
 #include "platform/os_core.hpp"
 #include "platform/thread_name.hpp"
 
-#include "setup/fst.hpp"
+#include "starlet/disc/fst.hpp"
 
 #include "Dolphin/dvd.h"
 #include "Dolphin/os.h"
@@ -207,8 +207,8 @@ void initialize_dvd(const std::string& gamedata) {
     std::ifstream in(gamedata + "/sys/fst.bin", std::ios::binary);
     std::vector<std::uint8_t> fst((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (fst.size() < 12) throw std::runtime_error("cannot read " + gamedata + "/sys/fst.bin");
-    // The setup tool's table: same records and the same escaped host names it extracted.
-    const pikmin2::setup::FileTable table(fst);
+    // The table setup uses: the same records and the same escaped host names it extracted.
+    const starlet::disc::FileTable table(fst, 0);
     entries.assign(table.size(), {});
     for (u32 i = 0; i < table.size(); ++i) {
         const auto& source = table.entry(i);
@@ -216,7 +216,7 @@ void initialize_dvd(const std::string& gamedata) {
         e.directory = source.directory;
         e.name = source.name;
         e.parent = source.parent;
-        e.offset = source.directory ? source.parent : source.offset;
+        e.offset = source.directory ? source.parent : u32(source.offset);
         e.length = source.directory ? source.next : source.length;
         e.host_path = files_root + table.host_path(i);
         if (!e.directory && e.length && !entry_at.count(e.offset)) entry_at[e.offset] = s32(i);

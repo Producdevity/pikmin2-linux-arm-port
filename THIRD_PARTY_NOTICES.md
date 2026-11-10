@@ -14,13 +14,15 @@ Game data is user supplied and is not covered by the decompilation's dedication.
 ## Starlet
 
 The game draws through Starlet, the GameCube and Wii compatibility layer in
-`third_party/starlet` (or `P2_STARLET_DIR`), licensed under the GNU General
-Public License, version 3.
+`third_party/starlet` (or `P2_STARLET_DIR`), and `pikmin2-setup` and the disc
+services use its disc module. Starlet is licensed under the GNU General Public
+License, version 3.
 The PortMaster package ships its licence as `licenses/LICENSE.starlet.txt`.
 
 ## Zstandard
 
-`pikmin2-setup` links the decompressor from the pinned `third_party/zstd`
-submodule (https://github.com/facebook/zstd), under its BSD license in
-`third_party/zstd/LICENSE`. The PortMaster package ships it as
-`licenses/LICENSE.zstd.txt`.
+`pikmin2-setup` links Starlet's disc module, which links the Zstandard
+decompressor (https://github.com/facebook/zstd) from Starlet's pinned
+`third_party/zstd` submodule, under its BSD license in
+`third_party/zstd/LICENSE` of the Starlet tree. The PortMaster package ships it
+as `licenses/LICENSE.zstd.txt`.

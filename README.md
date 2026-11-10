@@ -22,7 +22,8 @@ In development; see [docs/status.md](docs/status.md).
 - `src/graphics`: the GX write-gather pipe and FIFO, and the GPU thread that runs Starlet.
 - `src/compat/include`: native replacements for compiler builtins and the write-gather pipe.
 - `src/game`: port code that needs the game's own classes.
-- `src/setup`: `pikmin2-setup`, which extracts the disc image on the device.
+- `src/setup`: `pikmin2-setup`, which extracts the disc image on the device with
+  Starlet's disc module.
 - `src/application`: the executable.
 
 ## Memory model
@@ -35,8 +36,9 @@ overlay file data use `BE<T>` fields (`src/compat/include/native/big_endian.h`).
 
 ## Build
 
-Requirements: CMake 3.24+, Ninja, Python 3.9+, Clang and LLD, and Starlet
-(`-DP2_STARLET_DIR=/path/to/starlet`, default `third_party/starlet`).
+Requirements: CMake 3.24+, Ninja, Python 3.9+, Clang and LLD, and Starlet with
+its `third_party/zstd` submodule (`-DP2_STARLET_DIR=/path/to/starlet`, default
+`third_party/starlet`).
 
 ```sh
 git submodule update --init

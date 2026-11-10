@@ -1,6 +1,6 @@
-#include "setup/fst.hpp"
 #include "setup/prepare.hpp"
-#include "setup/sha1.hpp"
+#include "starlet/disc/fst.hpp"
+#include "starlet/disc/sha1.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,9 +14,9 @@
 #include <unistd.h>
 #include <utility>
 #include <vector>
-#include <zstd.h>
 
 using namespace pikmin2::setup;
+namespace disc = starlet::disc;
 
 namespace {
 void require(bool value, const char* why) {
@@ -27,8 +27,8 @@ void put32(Bytes& b, std::size_t at, std::uint32_t v) { for (unsigned i = 0; i <
 void put64(Bytes& b, std::size_t at, std::uint64_t v) { put32(b, at, static_cast<std::uint32_t>(v >> 32)); put32(b, at + 4, static_cast<std::uint32_t>(v)); }
 void append32(Bytes& b, std::uint32_t v) { b.resize(b.size() + 4); put32(b, b.size() - 4, v); }
 void append(Bytes& b, const Bytes& more) { b.insert(b.end(), more.begin(), more.end()); }
-std::array<std::uint8_t, 20> digest(const std::uint8_t* data, std::size_t size) { Sha1 h; h.update(data, size); return h.finish(); }
-std::string hex(const Bytes& b) { Sha1 h; h.update(b.data(), b.size()); return h.hex(); }
+std::array<std::uint8_t, 20> digest(const std::uint8_t* data, std::size_t size) { disc::Sha1 h; h.update(data, size); return h.finish(); }
+std::string hex(const Bytes& b) { return disc::sha1_hex(b.data(), b.size()); }
 void fill(Bytes& b, std::size_t at, std::size_t size, unsigned salt) {
     for (std::size_t i = 0; i < size; ++i) b[at + i] = static_cast<std::uint8_t>((i * 31 + salt) ^ (i >> 7));
 }
@@ -41,53 +41,9 @@ void write_file(const std::string& path, const Bytes& bytes) {
 }
 bool exists(const std::string& path) { struct stat info {}; return ::lstat(path.c_str(), &info) == 0; }
 bool is_directory(const std::string& path) { struct stat info {}; return ::stat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode); }
-Bytes zstd(const Bytes& data) {
-    Bytes out(ZSTD_compressBound(data.size()));
-    const auto size = ZSTD_compress(out.data(), out.size(), data.data(), data.size(), 3);
-    require(!ZSTD_isError(size), "Zstandard compression");
-    out.resize(size);
-    return out;
-}
 template <class F> std::string failure(F&& f) {
-    try { f(); } catch (const SetupError& e) { return e.what(); }
+    try { f(); } catch (const disc::DiscError& e) { return e.what(); }
     return {};
-}
-
-void sha1_vectors() {
-    Sha1 empty;
-    require(empty.hex() == "da39a3ee5e6b4b0d3255bfef95601890afd80709", "SHA-1 of empty input");
-    Sha1 abc;
-    abc.update("abc", 3);
-    require(abc.hex() == "a9993e364706816aba3e25717850c26c9cd0d89d", "SHA-1 of abc");
-    Sha1 million;
-    const std::string chunk(1000, 'a');
-    for (unsigned i = 0; i < 1000; ++i) million.update(chunk.data(), 7), million.update(chunk.data() + 7, chunk.size() - 7);
-    require(million.hex() == "34aa973cd4c4daa4f61eeb2bdbad27316534016f", "SHA-1 of a million a across splits");
-}
-
-void junk_offsets() {
-    std::uint8_t seed[68];
-    for (unsigned i = 0; i < 68; ++i) seed[i] = static_cast<std::uint8_t>(i * 7 + 1);
-    JunkGenerator full(seed);
-    Bytes stream(5000);
-    full.generate(stream.data(), stream.size());
-    JunkGenerator skipped(seed);
-    skipped.skip(2085);
-    Bytes tail(5000 - 2085);
-    skipped.generate(tail.data(), tail.size());
-    require(std::equal(tail.begin(), tail.end(), stream.begin() + 2085), "skipping matches generating, across a refill");
-}
-
-void zstd_bounds() {
-    Bytes data(100000);
-    fill(data, 0, data.size(), 5);
-    const auto frame = zstd(data);
-    const auto decoder = make_zstd_decompressor();
-    require(decoder->decompress(frame.data(), frame.size(), data.size()) == data, "a frame that fills its bound exactly");
-    require(failure([&] { decoder->decompress(frame.data(), frame.size(), data.size() - 1); }) ==
-            "disc image data decompresses beyond its bound", "a frame larger than its bound");
-    require(failure([&] { decoder->decompress(frame.data(), frame.size() - 8, data.size()); }) ==
-            "disc image data is truncated (Zstandard)", "a cut frame");
 }
 
 // A small GameCube disc: header, bi2, apploader, main.dol, FST, then files
@@ -105,9 +61,9 @@ struct Disc {
     std::uint8_t seed[68];
     std::string dol_digest;
 
-    explicit Disc(const char* id = "GPVE01", std::uint8_t disc = 0, std::uint8_t revision = 0) {
+    explicit Disc(const char* id = "GPVE01", std::uint8_t number = 0, std::uint8_t revision = 0) {
         std::memcpy(bytes.data(), id, 6);
-        bytes[6] = disc;
+        bytes[6] = number;
         bytes[7] = revision;
         put32(bytes, 0x1c, 0xc2339f3d);
         std::memcpy(bytes.data() + 0x20, "PIKMIN 2", 8);
@@ -144,41 +100,45 @@ struct Disc {
         std::copy(fst.begin(), fst.end(), bytes.begin() + fst_at);
         for (unsigned i = 1; i < std::size(files); ++i) fill(bytes, files[i].offset, files[i].length, 20 + i);
         for (unsigned i = 0; i < 68; ++i) seed[i] = static_cast<std::uint8_t>(0xa5 ^ i);
-        JunkGenerator junk(seed);
+        disc::JunkGenerator junk(seed);
         junk.skip(junk_at % 0x8000);
         junk.generate(bytes.data() + junk_at, junk_end - junk_at);
         dol_digest = hex(dol());
     }
     Bytes span(std::uint32_t offset, std::uint32_t length) const { return Bytes(bytes.begin() + offset, bytes.begin() + offset + length); }
     Bytes dol() const { return span(dol_at, dol_size); }
-    Manifest manifest() const {
-        Manifest m{{"sys/boot.bin", hex(span(0, 0x440))}, {"sys/bi2.bin", hex(span(0x440, 0x2000))},
-                   {"sys/apploader.img", hex(span(0x2440, 0x1220))}, {"sys/fst.bin", hex(span(fst_at, fst_size))},
-                   {"sys/main.dol", hex(dol())}};
+    disc::Manifest manifest() const {
+        disc::Manifest m{{"sys/boot.bin", hex(span(0, 0x440))}, {"sys/bi2.bin", hex(span(0x440, 0x2000))},
+                         {"sys/apploader.img", hex(span(0x2440, 0x1220))}, {"sys/fst.bin", hex(span(fst_at, fst_size))},
+                         {"sys/main.dol", hex(dol())}};
         for (const auto& file : files) m[file.path] = hex(span(file.offset, file.length));
         return m;
     }
-    // Valid while this disc exists.
-    SupportedDisc supported() const { return {"GPVE01", 0, 0, dol_digest.c_str()}; }
+    // Pikmin 2 (USA) as the port defines it, with this disc's main.dol digest.
+    disc::Game game(const disc::Manifest* manifest = nullptr) const {
+        auto game = supported_game(manifest);
+        game.discs.front().dol_sha1 = dol_digest;
+        return game;
+    }
     std::string iso(const std::string& path, std::uint32_t cut = 0) const {
         write_file(path, Bytes(bytes.begin(), bytes.end() - cut));
         return path;
     }
 
     struct Wia {
-        bool rvz = true, zstd = false, damage = false, wrong_size = false;
-        std::uint32_t chunk = 0x8000, disc_type = 1;
+        bool rvz = true, damage = false, wrong_size = false;
+        std::uint32_t chunk = 0x8000;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> raws{{0x80, 0x40000}, {0x40000, size}};
     };
-    // Groups alternate between Zstandard and stored when compressing; RVZ
-    // groups holding the padding are packed and all-zero groups are empty.
+    // Stored groups. RVZ groups holding the padding are packed and all-zero
+    // groups are empty.
     std::string wia(const std::string& path, const Wia& o) const {
         Bytes file(0x200), groups, raws;
         std::uint32_t group_count = 0;
-        const auto group = [&](const Bytes& stored, std::uint32_t size_field, std::uint32_t packed) {
+        const auto group = [&](const Bytes& stored, std::uint32_t packed) {
             while (file.size() % 4) file.push_back(0);
             append32(groups, static_cast<std::uint32_t>(file.size() / 4));
-            append32(groups, size_field);
+            append32(groups, static_cast<std::uint32_t>(stored.size()));
             if (o.rvz) append32(groups, packed);
             append(file, stored);
             ++group_count;
@@ -189,7 +149,7 @@ struct Disc {
                 const auto stop = std::min(at + o.chunk, end);
                 auto data = span(at, stop - at);
                 if (o.rvz && std::all_of(data.begin(), data.end(), [](std::uint8_t b) { return b == 0; })) {
-                    group({}, 0, 0);
+                    group({}, 0);
                     continue;
                 }
                 std::uint32_t packed = 0;
@@ -207,12 +167,7 @@ struct Disc {
                     data = runs;
                     packed = static_cast<std::uint32_t>(data.size());
                 }
-                if (o.zstd && (packed || group_count % 2 == 0)) {
-                    data = zstd(data);
-                    group(data, static_cast<std::uint32_t>(data.size()) | 0x80000000u, packed);
-                } else {
-                    group(data, static_cast<std::uint32_t>(data.size()), packed);
-                }
+                group(data, packed);
             }
             raws.resize(raws.size() + 0x18);
             put64(raws, raws.size() - 0x18, start); put64(raws, raws.size() - 0x10, end - start);
@@ -220,13 +175,13 @@ struct Disc {
         }
         const auto table = [&](const Bytes& bytes) {
             while (file.size() % 4) file.push_back(0);
-            const std::pair<std::uint64_t, Bytes> placed{file.size(), o.zstd ? zstd(bytes) : bytes};
+            const std::pair<std::uint64_t, Bytes> placed{file.size(), bytes};
             append(file, placed.second);
             return placed;
         };
         const auto raw_table = table(raws), group_table = table(groups);
         const std::size_t d = 0x48;
-        put32(file, d, o.disc_type); put32(file, d + 4, o.zstd ? 5 : 0); put32(file, d + 0x0c, o.chunk);
+        put32(file, d, 1); put32(file, d + 4, 0); put32(file, d + 0x0c, o.chunk);
         std::copy(bytes.begin(), bytes.begin() + 0x80, file.begin() + d + 0x10);
         put32(file, d + 0x94, 0x30);
         const auto parts_hash = digest(file.data(), 0);
@@ -248,80 +203,91 @@ struct Disc {
     }
 };
 
+void supported() {
+    disc::Manifest manifest;
+    const auto game = supported_game(&manifest);
+    require(game.title == "Pikmin 2 (USA)" && game.setup == 1 && game.discs.size() == 1, "one supported disc");
+    const auto& usa = game.discs.front();
+    require(usa.id == "GPVE01" && usa.disc == 0 && usa.revision == 0 && usa.dol_sha1 == PIKMIN2_GPVE01_DOL_SHA1 &&
+            usa.manifest == &manifest, "the supported disc comes from the decomp");
+    require(supported_game(nullptr).discs.front().manifest == nullptr, "no manifest unless given");
+    // "Pikmin 2.sh" accepts only these bytes, so installed copies stay prepared.
+    require(disc::prepared_marker(game, usa) == "GPVE01 revision 0, setup 1\n", "marker text");
+}
+
 void image_search(const std::string& dir) {
     const auto folder = dir + "/gamefiles";
+    const auto title = supported_game(nullptr).title;
+    const auto search = [&] { return failure([&] { disc::find_disc_image(folder, disc::formats::all, title); }); };
     const auto touch = [&](const char* name) { std::ofstream(folder + "/" + name) << "x"; };
-    require(failure([&] { find_disc_image(folder); }) == folder + " is missing", "a missing folder is named");
+    require(search() == folder + " is missing", "a missing folder is named");
     require(::mkdir(folder.c_str(), 0755) == 0, "gamefiles folder");
     touch("README.txt");
     touch("._game.rvz");
     const auto ask = "copy your Pikmin 2 (USA) disc image (RVZ, WIA, ISO or GCM) to " + folder;
-    require(failure([&] { find_disc_image(folder); }) == ask + ", then launch the game again", "the README and hidden files don't count");
+    require(search() == ask + ", then launch the game again", "the README and hidden files don't count");
     touch("Pikmin 2.7z");
-    require(failure([&] { find_disc_image(folder); }) == ask + "; Pikmin 2.7z is not a disc image", "an archive is named");
+    require(search() == ask + "; Pikmin 2.7z is not a disc image", "an archive is named");
     require(::mkdir((folder + "/Pikmin 2").c_str(), 0755) == 0, "subfolder");
-    require(failure([&] { find_disc_image(folder); }) == ask + "; Pikmin 2.7z is not a disc image", "the first entry is reported");
+    require(search() == ask + "; Pikmin 2.7z is not a disc image", "the first entry is reported");
     touch("Pikmin 2.nkit.iso");
-    require(failure([&] { find_disc_image(folder); }) == "Pikmin 2.nkit.iso: only RVZ, WIA, ISO or GCM disc images are supported",
-            "NKit named");
+    require(search() == "Pikmin 2.nkit.iso: only RVZ, WIA, ISO or GCM disc images are supported", "NKit named");
     touch("Pikmin 2.GCM");
-    require(find_disc_image(folder) == folder + "/Pikmin 2.GCM", "extensions ignore case and win over other formats");
+    require(disc::find_disc_image(folder, disc::formats::all, title) == folder + "/Pikmin 2.GCM",
+            "extensions ignore case and win over other formats");
     touch("Pikmin 2.rvz");
-    require(failure([&] { find_disc_image(folder); }) == "put only one disc image in " + folder, "two images rejected");
+    require(search() == "put only one disc image in " + folder, "two images rejected");
 }
 
 void formats(const std::string& dir) {
-    const Disc disc;
-    const auto manifest = disc.manifest();
-    const auto supported = disc.supported();
-    Disc::Wia rvz, packed_zstd, wia;
-    packed_zstd.zstd = true;
-    packed_zstd.chunk = 0x10000;
-    packed_zstd.raws = {{0x80, Disc::size}};
+    const Disc source;
+    const auto manifest = source.manifest();
+    const auto game = source.game(&manifest);
+    Disc::Wia rvz, large, wia;
+    large.chunk = 0x20000;
+    large.raws = {{0x80, Disc::size}};
     wia.rvz = false;
     wia.chunk = 0x200000;
     wia.raws = {{0x80, Disc::size}};
-    const std::string images[] = {disc.wia(dir + "/small.rvz", rvz), disc.wia(dir + "/zstd.rvz", packed_zstd),
-                                  disc.wia(dir + "/plain.wia", wia), disc.iso(dir + "/game.iso")};
+    const std::string images[] = {source.wia(dir + "/small.rvz", rvz), source.wia(dir + "/large.rvz", large),
+                                  source.wia(dir + "/plain.wia", wia), source.iso(dir + "/game.iso")};
     unsigned n = 0;
     for (const auto& path : images) {
-        const auto image = open_disc_image(path, make_zstd_decompressor());
+        const auto image = disc::open_disc_image(path);
         require(image->size() == Disc::size, "disc size");
         Bytes all(Disc::size);
         image->read(0, all.data(), all.size());
-        require(all == disc.bytes, "whole disc decodes across raw entries, groups, packing and Zstandard");
-        Bytes cross(0x100);
-        image->read(0x3ff80, cross.data(), cross.size());
-        require(cross == disc.span(0x3ff80, 0x100), "read across raw data entries");
+        require(all == source.bytes, "whole disc decodes across raw entries, groups and packing");
 
         const auto work = dir + "/work" + std::to_string(n++);
         std::uint64_t reported = 0, expected_total = 0;
-        const auto game = extract_game(*image, work, &manifest, [&](std::uint64_t done, std::uint64_t total) {
+        disc::SetupOptions options;
+        options.progress = [&](std::uint64_t done, std::uint64_t total) {
             reported = done;
             expected_total = total;
-        }, supported);
-        require(game.files == 5 && game.bytes == 0x9000 + 0x1234 + 0x100 + 0x2000, "file count and size");
-        require(reported == expected_total && reported == game.bytes + 0x440 + 0x2000 + 0x1220 + disc.fst_size + Disc::dol_size,
+        };
+        const auto result = disc::extract(*image, work, game, options);
+        require(result.files == 5 && result.bytes == 0x9000 + 0x1234 + 0x100 + 0x2000, "file count and size");
+        require(reported == expected_total &&
+                reported == result.bytes + 0x440 + 0x2000 + 0x1220 + source.fst_size + Disc::dol_size,
                 "progress covers system and game files");
         for (const auto& file : Disc::files)
-            require(read_file(work + "/gamedata/" + file.path) == disc.span(file.offset, file.length), "file extracted");
+            require(read_file(work + "/gamedata/" + file.path) == source.span(file.offset, file.length), "file extracted");
         require(exists(work + "/gamedata/files/Data/Sub/zero.bin"), "empty file written");
         require(is_directory(work + "/gamedata/files/Empty"), "empty directory written");
-        require(read_file(work + "/gamedata/sys/main.dol") == disc.dol(), "main.dol written");
-        require(read_file(work + "/gamedata/sys/apploader.img") == disc.span(0x2440, 0x1220), "apploader written");
+        require(read_file(work + "/gamedata/sys/main.dol") == source.dol(), "main.dol written");
+        require(read_file(work + "/gamedata/sys/apploader.img") == source.span(0x2440, 0x1220), "apploader written");
     }
 }
 
 void checks(const std::string& dir) {
-    const Disc disc;
-    const auto supported = disc.supported();
-    const auto iso = disc.iso(dir + "/checks.iso");
-    auto manifest = disc.manifest();
+    const Disc source;
+    const auto game = source.game();
+    const auto iso = source.iso(dir + "/checks.iso");
     {
-        IsoImage image(iso);
-        const SupportedDisc other{"GPVE01", 0, 0, "0000000000000000000000000000000000000000"};
-        require(failure([&] { extract_game(image, dir + "/unknown-dol", &manifest, {}, other); }) ==
-                    "main.dol of GPVE01 revision 0 is not the supported release (SHA-1 " + hex(disc.dol()) + ")",
+        disc::IsoImage image(iso);
+        require(failure([&] { disc::extract(image, dir + "/unknown-dol", supported_game(nullptr)); }) ==
+                    "main.dol of GPVE01 revision 0 is not a supported release (SHA-1 " + hex(source.dol()) + ")",
                 "an unknown main.dol is named");
         require(!exists(dir + "/unknown-dol"), "main.dol is checked before anything is written");
     }
@@ -332,139 +298,130 @@ void checks(const std::string& dir) {
         {Disc("RMGE01"), "this is not Pikmin 2 (USA): found RMGE01 revision 0"},
     };
     for (const auto& [other, message] : wrong) {
-        IsoImage image(other.iso(dir + "/other.iso"));
-        require(failure([&] { extract_game(image, dir + "/other", nullptr, {}, supported); }) == message, "other discs named");
+        disc::IsoImage image(other.iso(dir + "/other.iso"));
+        require(failure([&] { disc::extract(image, dir + "/other", game); }) == message, "other discs named");
     }
     {
-        Disc wii;
+        Disc wii("RMGE01");
         put32(wii.bytes, 0x1c, 0);
         put32(wii.bytes, 0x18, 0x5d1c9ea3);
-        IsoImage image(wii.iso(dir + "/wii.iso"));
-        require(failure([&] { extract_game(image, dir + "/wii", nullptr, {}, supported); }) ==
-                "this is a Wii disc image, not Pikmin 2 (USA)", "Wii disc rejected");
+        disc::IsoImage image(wii.iso(dir + "/wii.iso"));
+        require(failure([&] { disc::extract(image, dir + "/wii", game); }) ==
+                "this is not Pikmin 2 (USA): found RMGE01 revision 0", "a Wii disc is named");
         put32(wii.bytes, 0x18, 0);
-        IsoImage other(wii.iso(dir + "/data.iso"));
-        require(failure([&] { extract_game(other, dir + "/wii", nullptr, {}, supported); }) == "not a GameCube disc image",
+        disc::IsoImage other(wii.iso(dir + "/data.iso"));
+        require(failure([&] { disc::extract(other, dir + "/wii", game); }) == "not a GameCube or Wii disc image",
                 "non-disc data rejected");
     }
     {
-        IsoImage cut(disc.iso(dir + "/cut.iso", 0x1000));
-        require(failure([&] { extract_game(cut, dir + "/cut", nullptr, {}, supported); }) ==
+        disc::IsoImage cut(source.iso(dir + "/cut.iso", 0x1000));
+        require(failure([&] { disc::extract(cut, dir + "/cut", game); }) ==
                 "the disc image is incomplete: files/d.bin lies past its end", "a short image is rejected");
         require(!exists(dir + "/cut"), "a short image is rejected before anything is written");
     }
 
+    auto manifest = source.manifest();
+    const auto with_manifest = source.game(&manifest);
     manifest["files/a.bin"] = std::string(40, '0');
     {
-        IsoImage image(iso);
-        require(failure([&] { extract_game(image, dir + "/mismatch", &manifest, {}, supported); }) ==
+        disc::IsoImage image(iso);
+        require(failure([&] { disc::extract(image, dir + "/mismatch", with_manifest); }) ==
                 "extracted file does not match the reference: files/a.bin", "manifest mismatch rejected");
+        require(!exists(dir + "/mismatch"), "a failed extraction removes its output");
     }
-    manifest = disc.manifest();
+    manifest = source.manifest();
     manifest.erase("files/c.bin");
     {
-        IsoImage image(iso);
-        require(failure([&] { extract_game(image, dir + "/unlisted", &manifest, {}, supported); }) ==
+        disc::IsoImage image(iso);
+        require(failure([&] { disc::extract(image, dir + "/unlisted", with_manifest); }) ==
                 "extracted file does not match the reference: files/c.bin", "an unlisted file rejected");
     }
-    manifest = disc.manifest();
+    manifest = source.manifest();
     manifest["files/missing.bin"] = std::string(40, '0');
     {
-        IsoImage image(iso);
-        require(failure([&] { extract_game(image, dir + "/missing", &manifest, {}, supported); }) ==
+        disc::IsoImage image(iso);
+        require(failure([&] { disc::extract(image, dir + "/missing", with_manifest); }) ==
                 "disc image lacks files listed in the reference", "a missing file rejected");
     }
 
     Disc::Wia options;
     options.damage = true;
-    require(failure([&] { WiaImage(disc.wia(dir + "/damaged.rvz", options), nullptr); }) == "disc image header is damaged",
+    require(failure([&] { disc::WiaImage(source.wia(dir + "/damaged.rvz", options)); }) == "disc image header is damaged",
             "damaged header rejected");
     options = {};
     options.wrong_size = true;
-    require(failure([&] { WiaImage(disc.wia(dir + "/short.rvz", options), nullptr); }) ==
+    require(failure([&] { disc::WiaImage(source.wia(dir + "/short.rvz", options)); }) ==
             "disc image size fields are inconsistent (incomplete copy?)", "incomplete copy rejected");
-    options = {};
-    options.disc_type = 2;
-    require(failure([&] { WiaImage(disc.wia(dir + "/wii.rvz", options), nullptr); }) == "not a GameCube disc image",
-            "Wii RVZ rejected");
-    options = {};
-    options.zstd = true;
-    require(failure([&] { WiaImage(disc.wia(dir + "/zstd-only.rvz", options), nullptr); }) ==
-            "this build cannot decompress Zstandard", "Zstandard needs a decoder");
-    require(failure([&] { open_disc_image(iso + ".missing", nullptr); }) == "cannot open the disc image", "missing image");
+    const auto missing = iso + ".missing";
+    require(failure([&] { disc::open_disc_image(missing); }) == "cannot open " + missing + ": No such file or directory",
+            "missing image");
 
     {
         Disc unsafe;
         std::memcpy(unsafe.bytes.data() + Disc::fst_at + 9 * 12 + 42, "..\0\0\0", 5);
-        IsoImage image(unsafe.iso(dir + "/unsafe.iso"));
-        require(failure([&] { extract_game(image, dir + "/unsafe", nullptr, {}, supported); }) ==
-                "unsafe name in the game file table", "a parent-directory name is rejected");
+        disc::IsoImage image(unsafe.iso(dir + "/unsafe.iso"));
+        require(failure([&] { disc::extract(image, dir + "/unsafe", game); }) == "unsafe name in the game file table",
+                "a parent-directory name is rejected");
         std::memcpy(unsafe.bytes.data() + Disc::fst_at + 9 * 12 + 24, "A.bin", 5);
         std::memcpy(unsafe.bytes.data() + Disc::fst_at + 9 * 12 + 42, "d.bin", 5);
-        IsoImage folded(unsafe.iso(dir + "/folded.iso"));
-        require(failure([&] { extract_game(folded, dir + "/folded", nullptr, {}, supported); }) ==
-                "game file table repeats the name a.bin", "names that differ only in case are rejected");
+        disc::IsoImage folded(unsafe.iso(dir + "/folded.iso"));
+        require(failure([&] { disc::extract(folded, dir + "/folded", game); }) == "game file table repeats the name a.bin",
+                "names that differ only in case are rejected");
     }
     {
         // c.bin renamed to Shift-JIS "ソ" (0x83 0x5C) followed by "bin".
         Disc japanese;
         std::memcpy(japanese.bytes.data() + Disc::fst_at + 9 * 12 + 36, "\x83\x5c" "bin", 5);
-        IsoImage image(japanese.iso(dir + "/japanese.iso"));
-        extract_game(image, dir + "/japanese", nullptr, {}, supported);
+        disc::IsoImage image(japanese.iso(dir + "/japanese.iso"));
+        disc::extract(image, dir + "/japanese", game);
         require(read_file(dir + "/japanese/gamedata/files/%83%5Cbin") == japanese.span(0x30000, 0x100),
                 "a Shift-JIS name is written escaped");
     }
-    require(failure([&] { parse_manifest("not a manifest\n"); }) == "damaged file manifest", "manifest syntax checked");
+    require(failure([&] { disc::parse_manifest("not a manifest\n"); }) == "damaged file manifest", "manifest syntax checked");
 }
 
+// The manifest and the runtime's DVD paths depend on this mapping.
 void host_names() {
-    require(host_name("gameConfig.ini") == "gameConfig.ini", "ASCII names are kept");
-    require(host_name("\x83v\x83\x8d\x83_\x83N\x83ggameConfig.ini") == "%83v%83%8D%83_%83N%83ggameConfig.ini",
+    require(disc::host_name("gameConfig.ini") == "gameConfig.ini", "ASCII names are kept");
+    require(disc::host_name("\x83v\x83\x8d\x83_\x83N\x83ggameConfig.ini") == "%83v%83%8D%83_%83N%83ggameConfig.ini",
             "Shift-JIS bytes are escaped");
-    require(host_name("100%.txt") == "100%25.txt" && host_name("a:b*c?\"<>|\\") == "a%3Ab%2Ac%3F%22%3C%3E%7C%5C",
+    require(disc::host_name("100%.txt") == "100%25.txt" && disc::host_name("a:b*c?\"<>|\\") == "a%3Ab%2Ac%3F%22%3C%3E%7C%5C",
             "the escape and characters FAT forbids are escaped");
-    require(host_name("name.") == "name%2E" && host_name("name ") == "name%20" && host_name("a b.c") == "a b.c",
+    require(disc::host_name("name.") == "name%2E" && disc::host_name("name ") == "name%20" && disc::host_name("a b.c") == "a b.c",
             "a final dot or space is escaped");
-    require(host_name(std::string("\x01\x7f", 2)) == "%01%7F", "control bytes are escaped");
+    require(disc::host_name(std::string("\x01\x7f", 2)) == "%01%7F", "control bytes are escaped");
 }
 
 void install(const std::string& dir) {
-    const Disc disc;
-    const auto supported = disc.supported();
-    const auto manifest = disc.manifest();
+    const Disc source;
+    const auto manifest = source.manifest();
+    const auto game = source.game(&manifest);
     const auto port = dir + "/port";
     require(::mkdir(port.c_str(), 0755) == 0 && ::mkdir((port + "/gamedata").c_str(), 0755) == 0, "port folder");
     write_file(port + "/gamedata/stale.bin", {1, 2, 3});
-    require(!is_prepared(port, supported), "an unmarked folder is not prepared");
-    IsoImage image(disc.iso(dir + "/install.iso"));
-    install_game(image, port, &manifest, {}, supported);
-    require(is_prepared(port, supported), "installed data is marked");
+    require(!disc::is_prepared(port, game), "an unmarked folder is not prepared");
+    disc::IsoImage image(source.iso(dir + "/install.iso"));
+    disc::install(image, port, game);
+    require(disc::is_prepared(port, game), "installed data is marked");
     require(read_file(port + "/gamedata/.prepared") == Bytes{'G', 'P', 'V', 'E', '0', '1', ' ', 'r', 'e', 'v', 'i', 's', 'i', 'o', 'n',
                                                              ' ', '0', ',', ' ', 's', 'e', 't', 'u', 'p', ' ', '1', '\n'},
-            "marker text");
+            "marker bytes");
     require(!exists(port + "/gamedata/stale.bin") && !exists(port + "/.setup-work") && !exists(port + "/.setup-old-gamedata"),
             "the old folder and staging are removed");
-    require(read_file(port + "/gamedata/files/d.bin") == disc.span(0x5a000, 0x2000), "installed file");
+    require(read_file(port + "/gamedata/files/d.bin") == source.span(0x5a000, 0x2000), "installed file");
 
     auto wrong = manifest;
     wrong["files/d.bin"] = std::string(40, '0');
     require(::remove((port + "/gamedata/.prepared").c_str()) == 0, "unmark");
-    require(failure([&] { install_game(image, port, &wrong, {}, supported); }) ==
+    require(failure([&] { disc::install(image, port, source.game(&wrong)); }) ==
             "extracted file does not match the reference: files/d.bin", "failed install reported");
     require(!exists(port + "/.setup-work"), "a failed install removes its partial output");
-    require(read_file(port + "/gamedata/files/d.bin") == disc.span(0x5a000, 0x2000), "a failed install keeps the previous data");
-
-    require(std::strlen(pikmin2_usa.dol_sha1) == 40 && std::string(pikmin2_usa.dol_sha1) == PIKMIN2_GPVE01_DOL_SHA1 &&
-            !std::strcmp(pikmin2_usa.id, "GPVE01") && pikmin2_usa.disc == 0 && pikmin2_usa.revision == 0,
-            "the supported disc comes from the decomp");
-    require(prepared_marker() == "GPVE01 revision 0, setup 1\n", "default marker");
+    require(read_file(port + "/gamedata/files/d.bin") == source.span(0x5a000, 0x2000), "a failed install keeps the previous data");
 }
 }
 
 int main() {
-    sha1_vectors();
-    junk_offsets();
-    zstd_bounds();
+    supported();
     host_names();
     char dir[] = "/tmp/pikmin2-setup-XXXXXX";
     require(::mkdtemp(dir) != nullptr, "temporary directory");
