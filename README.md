@@ -77,8 +77,8 @@ The game reads these environment variables; the shipped launcher sets none of th
 | `P2_FRAME_STATS` | Every 10 s, a histogram of the intervals between presented frames. |
 | `P2_SEGMENT_KB=n` | Hand recorded draws to the GL thread every n KiB instead of 256 KiB. |
 | `P2_GEOMETRY_MIN=n` | Keep indexed draws of n vertices or more as resident geometry (default 8). |
-| `P2_UNREADY_LINK_MS=n`, `P2_UNREADY_LINK_INTERVAL_MS=n` | A missing program is linked on the GL thread after its draws waited n ms, at most once per interval (Starlet defaults 67 and 500; 0 never links). |
-| `P2_REQUEST_WORKERS=n`, `P2_REQUEST_NORMAL_PRIORITY`, `P2_REQUEST_NEWEST_FIRST` | Program builder during play: workers serving missing programs (default 1), normal instead of low priority, newest request first. |
+| `P2_UNREADY_LINK_MS=n`, `P2_UNREADY_LINK_INTERVAL_MS=n` | A missing program is linked on the GL thread after its draws waited n ms, at most once per interval (Pikmin's defaults 50 and 250; 0 never links). |
+| `P2_REQUEST_WORKERS=n`, `P2_REQUEST_NORMAL_PRIORITY=0`, `P2_REQUEST_NEWEST_FIRST` | Program builder during play: workers serving missing programs (default 2), low instead of normal priority, newest request first. |
 | `P2_FRAME_TRACE` | Timestamps of retraces, draw done, XFB swaps, presents and GL swaps into `p2-frames.txt` at exit. |
 | `P2_PAD_TRACE` | Print each change of the buttons and sticks the game reads, and read counts. |
 | `P2_VIRTUAL_PAD` | Attach an SDL virtual joystick laid out like the handhelds' (16 buttons, 4 axes, 1 hat) with no mapping of its own: `SDL_GAMECONTROLLERCONFIG` maps it, as on a device. Its GUID is logged while unmapped. Needs SDL 2.0.14 at run time. |

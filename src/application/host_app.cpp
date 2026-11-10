@@ -537,11 +537,18 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // treasure model would not draw.
     limits.direct.fractional_viewport = starlet::gx::FractionalViewport::round;
     limits.direct.program_cache = shadercache;
-    // Development: how programs missing during play are built (Starlet GlesDirectLimits).
+    // Programs missing during play (Starlet GlesDirectLimits). On muos_35-h from an empty cache,
+    // two normal-priority workers and a GL-thread link after 50 ms, at most every 250 ms, skipped
+    // 4.5 times fewer draws than Starlet's defaults with similar long frames.
+    limits.direct.unready_link_ms = 50;
+    limits.direct.unready_link_interval_ms = 250;
+    limits.direct.builder_policy.request_workers = 2;
+    limits.direct.builder_policy.normal_priority = true;
+    // Development: the P2_ switches below override that policy.
     if (const char* ms = std::getenv("P2_UNREADY_LINK_MS")) limits.direct.unready_link_ms = unsigned(std::atoi(ms));
     if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS")) limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
     if (const char* n = std::getenv("P2_REQUEST_WORKERS")) limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));
-    limits.direct.builder_policy.normal_priority = std::getenv("P2_REQUEST_NORMAL_PRIORITY") != nullptr;
+    if (const char* on = std::getenv("P2_REQUEST_NORMAL_PRIORITY")) limits.direct.builder_policy.normal_priority = on[0] != '0';
     limits.direct.builder_policy.newest_first = std::getenv("P2_REQUEST_NEWEST_FIRST") != nullptr;
     // Development: P2_GEOMETRY_MIN keeps smaller indexed draws resident (instanceable).
     if (const char* n = std::getenv("P2_GEOMETRY_MIN")) limits.direct.geometry_min_vertices = unsigned(std::atoi(n));
@@ -613,9 +620,18 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // Development: P2_RUN_SECONDS ends a timed run as the frontend would.
     const char* run_seconds = std::getenv("P2_RUN_SECONDS");
     const Uint32 deadline = run_seconds ? SDL_GetTicks() + Uint32(std::atoi(run_seconds)) * 1000 : 0;
+    // The session's shader misses, for tester logs: draws skipped while their program built,
+    // and programs the GL thread linked itself (each a hitch of that link's length).
+    auto summarize = [&renderer] {
+        const auto s = renderer.stats().direct;
+        std::printf("Shaders during play: %llu draws skipped while building, %llu linked on the GL thread (longest %llu ms)\n",
+                    (unsigned long long)s.unready_draws, (unsigned long long)s.fallback_links,
+                    (unsigned long long)s.fallback_link_max_ms);
+    };
     while (!game_returned) {
         if (deadline && SDL_TICKS_PASSED(SDL_GetTicks(), deadline)) {
             std::printf("Run time over\n");
+            summarize();
             run_time_over();
             write_profile();
             std::fflush(nullptr);
@@ -625,6 +641,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
                 std::printf("Exit requested by the frontend\n");
+                summarize();
                 write_profile();
                 std::fflush(nullptr);
                 std::_Exit(0);
