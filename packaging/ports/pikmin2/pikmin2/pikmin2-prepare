@@ -1,0 +1,44 @@
+#!/bin/bash
+# PortMaster patcher script: prepares gamedata/ from the disc image
+# in gamefiles/. The patcher shows stdout and treats a clean exit as success.
+cd "$(dirname "$0")" || exit 1
+exec > >(tee setup.log) 2>&1
+set -o pipefail
+
+fail() {
+    echo "PATCH_FAIL_MSG:$1"
+    echo 'Patching process failed!'
+    exit 1
+}
+
+[ -x ./pikmin2-setup ] || chmod +x ./pikmin2-setup 2>/dev/null
+[ -x ./pikmin2-setup ] || fail 'pikmin2-setup is missing. Reinstall the port.'
+mkdir -p gamefiles
+has_image() {
+    [ -n "$(find "$1" -maxdepth 1 -type f \( -iname '*.rvz' -o -iname '*.wia' -o -iname '*.iso' -o -iname '*.gcm' \) 2>/dev/null | head -n 1)" ]
+}
+# muOS keeps a port on one card and lists both cards' ports together, with launchers under ROMS/Ports.
+folders='/mnt/mmc/ports /mnt/sdcard/ports /mnt/usb/ports /mnt/mmc/ROMS/Ports /mnt/sdcard/ROMS/Ports /mnt/usb/ROMS/Ports'
+gamefiles=$PWD/gamefiles
+if ! has_image "$gamefiles"; then
+    # Prepared data elsewhere means this launcher started another copy of the port.
+    for folder in $folders; do
+        if [ "$folder/pikmin2" != "$PWD" ] && [ -f "$folder/pikmin2/gamedata/.prepared" ]; then
+            fail "Your game data is in $folder/pikmin2, but the port started from $PWD."
+        fi
+    done
+    for folder in $folders; do
+        has_image "$folder/pikmin2/gamefiles" && gamefiles=$folder/pikmin2/gamefiles && break
+    done
+fi
+echo "Looking for the disc image in $gamefiles"
+echo 'Preparing Pikmin 2 from your disc image.'
+echo 'This runs once and needs about 1.1 GB of free space.'
+if ! ./pikmin2-setup "$gamefiles" . pikmin2-gamedata.sha1 | tee .setup-output; then
+    message=$(sed -n 's/^ERROR: //p' .setup-output | tail -n 1)
+    rm -f .setup-output
+    [ -n "$message" ] && fail "$(printf '%s' "$message" | awk '{print toupper(substr($0, 1, 1)) substr($0, 2) "."}')"
+    fail 'Game setup failed. Check pikmin2/setup.log.'
+fi
+rm -f .setup-output
+echo 'Game files are ready.'

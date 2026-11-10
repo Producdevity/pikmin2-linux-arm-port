@@ -1,0 +1,33 @@
+{
+  "version": 4,
+  "name": "pikmin2.zip",
+  "items": [
+    "Pikmin 2.sh",
+    "pikmin2"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Pikmin 2",
+    "porter": [
+      "Producdevity"
+    ],
+    "desc": "A native port of Pikmin 2, built on projectPiki's decompilation of the game.",
+    "desc_md": null,
+    "inst": "Copy your own disc image of Pikmin 2 (USA, GPVE01) as RVZ, WIA or ISO to the pikmin2/gamefiles folder, next to the Pikmin 2 launcher in your ports folder. The first launch prepares the game files on the device, which takes a few minutes and about 1.1 GB of free space.",
+    "inst_md": null,
+    "genres": [
+      "strategy"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": [],
+    "store": [],
+    "availability": "paid",
+    "reqs": [],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.27"
+  }
+}

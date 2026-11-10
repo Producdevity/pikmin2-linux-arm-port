@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Pikmin 2.sh</path>
+    <name>Pikmin 2</name>
+    <desc>Captain Olimar returns to the planet of the Pikmin with Louie to collect treasure and pay off Hocotate Freight's debt. A native port built on the projectPiki decompilation; it needs your own copy of the game.</desc>
+    <releasedate>20040829T000000</releasedate>
+    <developer>Nintendo EAD</developer>
+    <publisher>Nintendo</publisher>
+    <genre>Strategy</genre>
+    <image>./pikmin2/cover.jpg</image>
+  </game>
+</gameList>
