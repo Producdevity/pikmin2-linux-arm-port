@@ -41,28 +41,22 @@ using p2::platform::host_allocation_scope;
 // or the executable image. Memory holds canonical (big-endian) GX bytes.
 // Arrays the game fills with native numbers for the GX (shadow geometry) are
 // registered by their owners; everything else in game memory is file data or
-// bytes, which the GX reads as stored.
+// bytes, which the GX reads as stored. Used by the GPU thread only: registrations
+// are posted to it in FIFO order.
 class HostOrderArrays {
 public:
-    void add(std::uintptr_t begin, std::size_t bytes) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        ranges_[begin] = begin + bytes;
-    }
-    void remove(std::uintptr_t begin) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        ranges_.erase(begin);
-    }
+    void add(std::uintptr_t begin, std::size_t bytes) { ranges_[begin] = begin + bytes; }
+    void remove(std::uintptr_t begin) { ranges_.erase(begin); }
     // The registered range containing address, or {0, 0}.
-    std::pair<std::uintptr_t, std::uintptr_t> find(std::uintptr_t address) {
-        std::lock_guard<std::mutex> lock(mutex_);
+    std::pair<std::uintptr_t, std::uintptr_t> find(std::uintptr_t address) const {
+        if (ranges_.empty()) return {0, 0};
         auto it = ranges_.upper_bound(address);
         if (it == ranges_.begin()) return {0, 0};
         --it;
         return address < it->second ? std::make_pair(it->first, it->second) : std::make_pair(std::uintptr_t{0}, std::uintptr_t{0});
     }
     // Byte-swaps the 32-bit words of [address, address + size) that lie in registered ranges.
-    void to_canonical(std::uintptr_t address, std::uint8_t* bytes, std::size_t size) {
-        std::lock_guard<std::mutex> lock(mutex_);
+    void to_canonical(std::uintptr_t address, std::uint8_t* bytes, std::size_t size) const {
         if (ranges_.empty()) return;
         auto it = ranges_.upper_bound(address);
         if (it != ranges_.begin()) --it;
@@ -78,7 +72,6 @@ public:
     }
 
 private:
-    std::mutex mutex_;
     std::map<std::uintptr_t, std::uintptr_t> ranges_;
 };
 
@@ -160,11 +153,16 @@ public:
     bool copy_indexed_xf(std::uint8_t, std::uint32_t address, std::uint8_t* destination, std::size_t size) override {
         const void* source = pointer(address);
         if (!gx_visible(source, size)) return fail(address, size);
-        std::memcpy(destination, source, size);
-        for (std::size_t i = 0; i + 4 <= size; i += 4) {
-            std::swap(destination[i], destination[i + 3]);
-            std::swap(destination[i + 1], destination[i + 2]);
+        // A few words per load, thousands of loads per frame: swapped inline, not through memcpy.
+        const auto* from = static_cast<const std::uint8_t*>(source);
+        std::size_t i = 0;
+        for (; i + 4 <= size; i += 4) {
+            std::uint32_t word;
+            std::memcpy(&word, from + i, 4);
+            word = __builtin_bswap32(word);
+            std::memcpy(destination + i, &word, 4);
         }
+        for (; i < size; ++i) destination[i] = from[i];
         return true;
     }
     ByteView view(std::uint32_t address, std::size_t size) override {
