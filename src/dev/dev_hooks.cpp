@@ -30,6 +30,7 @@
 #include "Game/TimeMgr.h"
 #include "Game/Piki.h"
 #include "Game/gamePlayData.h"
+#include "DvdThreadCommand.h"
 #include "Game/Interaction.h"
 #include "Game/MapMgr.h"
 #include "Game/MoviePlayer.h"
@@ -135,6 +136,20 @@ void report(std::string& last) {
     }
 }
 
+// The movie player's state, its DVD command's mode and the DVD thread's queued commands,
+// whenever one changes.
+void report_movie_state() {
+    static int last_state = -1, last_mode = -1, last_queue = -1;
+    Game::MoviePlayer* player = Game::gameSystem ? Game::moviePlayer : nullptr;
+    if (!player || !sys || !sys->mDvdThread) return;
+    const int state = player->mDemoState, mode = player->mThreadCommand.mMode;
+    const int queue = int(sys->mDvdThread->mCommandList.getNumLinks());
+    if (state == last_state && mode == last_mode && queue == last_queue) return;
+    last_state = state; last_mode = mode; last_queue = queue;
+    std::printf("dev: movie state %d, its DVD command %d, DVD queue %d\n", state, mode, queue);
+    std::fflush(stdout);
+}
+
 // Names each in-engine movie (cutscene) when it starts; one can follow another without an idle frame.
 void report_movie(const Game::MovieConfig*& playing) {
     Game::MoviePlayer* player = Game::gameSystem ? Game::moviePlayer : nullptr;
@@ -169,9 +184,13 @@ Game::Navi* leader() {
     return nullptr;
 }
 
+// Menus (the ship's and Onions' Pikmin menus, the pause menu, cave prompts) freeze the game
+// and pause movies until they close; moving the leader then would start a movie the menu
+// never lets play.
 bool in_play() {
-    return Game::gameSystem && Game::gameSystem->isStoryMode() && Game::moviePlayer &&
-           Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive && leader();
+    return Game::gameSystem && Game::gameSystem->isStoryMode() && !Game::gameSystem->mIsMoviePause &&
+           !Game::gameSystem->mIsFrozen && Game::moviePlayer && Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive &&
+           leader();
 }
 
 void find_targets(Visit& v) {
@@ -274,6 +293,7 @@ void on_pad_read() {
     if (actions.report) {
         report(last_report);
         report_movie(movie_playing);
+        report_movie_state();
     }
     if (actions.visit) visit(visits);
 }
