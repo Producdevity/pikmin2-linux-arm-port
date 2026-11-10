@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:43:47 +0100
+Subject: [PATCH] Save data: player and option card blocks big-endian; card
+ command payloads at the queue slot's union
+
+---
+ include/Game/MemoryCard/Mgr.h    | 21 ++++++++++++----
+ include/Game/MemoryCard/Player.h | 43 ++++++++++++++++++--------------
+ include/MemoryCardMgr.h          |  6 +++++
+ 3 files changed, 46 insertions(+), 24 deletions(-)
+
+diff --git a/include/Game/MemoryCard/Mgr.h b/include/Game/MemoryCard/Mgr.h
+index c4357feb6..26746eee9 100644
+--- a/include/Game/MemoryCard/Mgr.h
++++ b/include/Game/MemoryCard/Mgr.h
+@@ -35,20 +35,24 @@ namespace MemoryCard {
+ struct PlayerFileInfo;
+ struct PlayerInfoHeader;
+ 
++// PlayerInfo and OptionInfo are saved to the memory card as raw bytes: multi-byte fields are big-endian.
+ struct PlayerInfo : PlayerInfoHeader {
+ 	// _0000-_0040 = PlayerInfoHeader
+ 	u8 mFileBuffer[0xBFBC]; // _0040
+-	u32 mChecksum;          // _BFFC
++	BEu32 mChecksum;        // _BFFC
+ };
+ 
+ struct OptionInfo {
+-	u32 mMagic;             // _0000
+-	u32 mVersionType;       // _0004
+-	u32 mSaveSlotIndex;     // _0008
++	BEu32 mMagic;           // _0000
++	BEu32 mVersionType;     // _0004
++	BEu32 mSaveSlotIndex;   // _0008
+ 	u8 mFileBuffer[0x1FF0]; // _000C
+-	u32 mChecksum;          // _1FFC
++	BEu32 mChecksum;        // _1FFC
+ };
+ 
++static_assert(sizeof(PlayerInfo) == PLAYER_BLOCK_SIZE, "PlayerInfo is one player block");
++static_assert(sizeof(OptionInfo) == OPTION_BLOCK_SIZE, "OptionInfo is one option block");
++
+ enum MemoryCardMgrFlags {
+ 	MCMFLAG_IsWriting = 0x1,
+ };
+@@ -217,6 +221,13 @@ struct MgrCommandGetPlayerHeader : public MemoryCardMgrCommandBase {
+ 	PlayerFileInfo* mPlayerInfo; // _08
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// Commands are copied into MemoryCardMgrCommand and read back through its mData union.
++static_assert(__builtin_offsetof(MgrCommandPlayerNo, mFileIndex) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
++static_assert(__builtin_offsetof(MgrCommandCopyPlayer, mFileIndex1) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
++static_assert(__builtin_offsetof(MgrCommandGetPlayerHeader, mPlayerInfo) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
++#endif
++
+ extern char* cFileName;
+ 
+ } // namespace MemoryCard
+diff --git a/include/Game/MemoryCard/Player.h b/include/Game/MemoryCard/Player.h
+index e56f64bd4..14951eb45 100644
+--- a/include/Game/MemoryCard/Player.h
++++ b/include/Game/MemoryCard/Player.h
+@@ -2,35 +2,40 @@
+ #define _GAME_MEMORYCARD_PLAYER_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace Game {
+ namespace MemoryCard {
++// Saved to the memory card as raw bytes: multi-byte fields are big-endian, as the console wrote them.
+ struct Player {
+ 	Player();
+ 
+-	u8 mFlag;         // _00
+-	u8 _01;           // _01
+-	u16 _02;          // _02
+-	u32 mSaveCount;   // _04, number of times this player has been saved
+-	u32 mDay;         // _08
+-	u32 mRedPikis;    // _0C
+-	u32 mBluePikis;   // _10
+-	u32 mYellowPikis; // _14
+-	u32 mWhitePikis;  // _18
+-	u32 mPurplePikis; // _1C
+-	u32 mPokos;       // _20
+-	u32 mTreasures;   // _24
+-	u32 mCaveID;      // _28
+-	u32 mCaveFloor;   // _2C
+-	u32 mPlayTime;    // _30
++	u8 mFlag;           // _00
++	u8 _01;             // _01
++	BEu16 _02;          // _02
++	BEu32 mSaveCount;   // _04, number of times this player has been saved
++	BEu32 mDay;         // _08
++	BEu32 mRedPikis;    // _0C
++	BEu32 mBluePikis;   // _10
++	BEu32 mYellowPikis; // _14
++	BEu32 mWhitePikis;  // _18
++	BEu32 mPurplePikis; // _1C
++	BEu32 mPokos;       // _20
++	BEu32 mTreasures;   // _24
++	BEu32 mCaveID;      // _28
++	BEu32 mCaveFloor;   // _2C
++	BEu32 mPlayTime;    // _30
+ };
+ 
+ struct PlayerInfoHeader {
+-	u32 mMagic;        // _00
+-	u32 mVersionType;  // _04
+-	s8 mSaveSlotIndex; // _08
+-	Player mPlayer;    // _0C
++	BEu32 mMagic;       // _00
++	BEu32 mVersionType; // _04
++	s8 mSaveSlotIndex;  // _08
++	Player mPlayer;     // _0C
+ };
++
++static_assert(sizeof(Player) == 0x34, "Player is saved as raw bytes");
++static_assert(sizeof(PlayerInfoHeader) == 0x40, "PlayerInfoHeader is saved as raw bytes");
+ } // namespace MemoryCard
+ } // namespace Game
+ 
+diff --git a/include/MemoryCardMgr.h b/include/MemoryCardMgr.h
+index 4c37984cf..c15b846d6 100644
+--- a/include/MemoryCardMgr.h
++++ b/include/MemoryCardMgr.h
+@@ -14,6 +14,12 @@ struct MemoryCardMgrCommandBase {
+ 
+ 	int mFlag; // _00
+ 	// _04 = VTBL
++#ifdef PIKMIN2_NATIVE
++	// setCommand copies a command into a MemoryCardMgrCommand, whose mData union
++	// starts at 16 natively; this keeps derived members there instead of in the
++	// base's tail padding.
++	u32 mNativePad;
++#endif
+ 
+ 	virtual u32 getClassSize() = 0; // _08
+ };

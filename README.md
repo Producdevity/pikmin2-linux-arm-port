@@ -1,0 +1,94 @@
+# Pikmin 2 Linux ARM
+
+A native Linux AArch64 port of Pikmin 2 for handhelds that run
+[PortMaster](https://portmaster.games). The game is
+[projectPiki/pikmin2](https://github.com/projectPiki/pikmin2), the decompilation
+of the GameCube game; this project supplies the console underneath it and draws
+with Starlet, the user's GameCube/Wii graphics layer. This project is not
+affiliated with Nintendo.
+
+No game data is distributed. You need your own copy of Pikmin 2 (USA, game ID
+GPVE01) as an RVZ, WIA or ISO image.
+
+## Status
+
+In development; see [docs/status.md](docs/status.md).
+
+## Source layout
+
+- `third_party/pikmin2`: the pinned decompilation, never edited.
+- `patches/pikmin2`: the compatibility patch series, applied to a generated copy at build time.
+- `src/platform`: the console services (OS threads and interrupts, disc, video, controllers, ARAM).
+- `src/graphics`: the GX write-gather pipe and FIFO, and the GPU thread that runs Starlet.
+- `src/compat/include`: native replacements for compiler builtins and the write-gather pipe.
+- `src/game`: port code that needs the game's own classes.
+- `src/setup`: `pikmin2-setup`, which extracts the disc image on the device.
+- `src/application`: the executable.
+
+## Memory model
+
+The decompilation stores pointers in 32-bit fields and hands 32-bit addresses
+to the GX. The executable is linked without PIE and the game arena and guest
+thread stacks are mapped below 512 MiB, so every address the game holds fits.
+Resource files stay big-endian in memory, as the GX reads them; structs that
+overlay file data use `BE<T>` fields (`src/compat/include/native/big_endian.h`).
+
+## Build
+
+Requirements: CMake 3.24+, Ninja, Python 3.9+, Clang and LLD, and Starlet
+(`-DP2_STARLET_DIR=/path/to/starlet`, default `third_party/starlet`).
+
+```sh
+git submodule update --init
+cmake -S . -B build/host -G Ninja -DP2_STARLET_DIR=/path/to/starlet
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+```
+
+Handheld build (aarch64 sysroot with SDL2 and GLES 3.1):
+
+```sh
+cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake -DP2_SYSROOT=/path/to/sysroot \
+    -DP2_CLANG=clang -DP2_CLANGXX=clang++ -DP2_LLD=/path/to/ld.lld -DP2_GLES=ON \
+    -DP2_STARLET_DIR=/path/to/starlet
+cmake --build build/aarch64 --target pikmin2 pikmin2-setup
+```
+
+## Development switches
+
+The game reads these environment variables; the shipped launcher sets none of them.
+
+| Variable | Effect |
+|---|---|
+| `P2_RUN_SECONDS=N` | Exit after N seconds, as the frontend would. |
+| `P2_PRESS=s:INPUT[:ms],...` | Hold inputs at those times since start (150 ms unless given): `A B X Y Z L R START UP DOWN LEFT RIGHT`, `STICK_UP/DOWN/LEFT/RIGHT`, `C_UP/DOWN/LEFT/RIGHT`. |
+| `P2_CAPTURE_FRAMES=n,...`, `P2_CAPTURE_DIR=dir` | Write the presented frames with those swap numbers. |
+| `P2_EFB_DUMP=r,...` | With `P2_INLINE_GL`, write the EFB at those retraces (works under Mesa, where presented frames are black). |
+| `P2_GPU_STATS` | GPU counters every 300 retraces. |
+| `P2_AUDIO_STATS` | DMA refill waits, replays and empty device queues every 5 s. |
+| `P2_AUDIO_CAPTURE=file.wav` | Record what the audio output plays. |
+| `P2_PROFILE=Hz` | Sample every thread's program counter by CPU time into `p2-profile.txt` at exit. |
+| `P2_PROFILE_WALL` | With `P2_PROFILE`, sample by wall-clock time instead, so waiting threads show too. |
+| `P2_PROFILE_FROM=s` | With `P2_PROFILE`, keep samples from s seconds after start (the buffer holds 262144). |
+| `P2_PROFILE_THREADS=prefix,...` | With `P2_PROFILE_WALL`, sample only threads whose names start so; the dump also marks each presentation. |
+| `P2_FRAME_STATS` | Every 10 s, a histogram of the intervals between presented frames. |
+| `P2_SEGMENT_KB=n` | Hand recorded draws to the GL thread every n KiB instead of 256 KiB. |
+| `P2_GEOMETRY_MIN=n` | Keep indexed draws of n vertices or more as resident geometry (default 8). |
+| `P2_FRAME_TRACE` | Timestamps of retraces, draw done, XFB swaps, presents and GL swaps into `p2-frames.txt` at exit. |
+| `P2_PAD_TRACE` | Print each change of the buttons and sticks the game reads, and read counts. |
+| `P2_VIRTUAL_PAD` | Attach an SDL virtual joystick laid out like the handhelds' (16 buttons, 4 axes, 1 hat) with no mapping of its own: `SDL_GAMECONTROLLERCONFIG` maps it, as on a device. Its GUID is logged while unmapped. Needs SDL 2.0.14 at run time. |
+| `P2_VIRTUAL_PRESS=s:INPUT[:ms],...` | Hold the virtual joystick's raw inputs (150 ms unless given): `bN` button N, `hN.M` hat N at value M, `aN+`/`aN-` axis N at full deflection. |
+| `P2_GX_TRACE=N`, `P2_GX_TRACE_FROM=r` | Print the state of N draws from retrace r. |
+
+Probe builds configured with `-DP2_DEV_TOOLS=ON` also read `P2_DEV=action,...`, which changes
+the game's state through its own structures. `tools/package-portmaster.sh` refuses these builds.
+
+| Action | Effect |
+|---|---|
+| `challenge` | Challenge Mode playable with every course open. Options > Save Settings keeps it on the card. |
+| `sunset` | Day 1 counts as day 2 with the Red Onion found, so the pause menu offers Go to Sunset. |
+| `report` | Print the day, Pokos, Onion Pikmin, story flags and play time whenever they change. |
+| `story:C[:CAVE:FLOOR]` | Starting a file enters course C (1 Awakening Wood, 2 Perplexing Pool, 3 Wistful Wild) on a new day, or cave CAVE (`f_02`, `y_01`, `l_03`...) at 0-based FLOOR, after the game's own test setup (every course and Pikmin type). Purple and White Pikmin wait in the ship; the discovery and first-arrival movies stay unseen. |
+| `story:ending` | Starting a file lands in Awakening Wood with the debt's Pokos, so the repay demo enters the debt-repaid ending: its movie, the staff roll and the results. |
+| `visit` | Every 20 s of play, move the leader next to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure, so their movies play; 15 s later hand that treasure to the pod or ship as carrying it there does. |

@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 06:20:04 +0100
+Subject: [PATCH] GXLight: channel colors pack as 0xRRGGBBAA on little-endian
+ hosts
+
+---
+ src/Dolphin/gx/GXLight.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/Dolphin/gx/GXLight.c b/src/Dolphin/gx/GXLight.c
+index 36f1fc602..15ea8ccce 100644
+--- a/src/Dolphin/gx/GXLight.c
++++ b/src/Dolphin/gx/GXLight.c
+@@ -1,6 +1,13 @@
+ #include "Dolphin/gx.h"
+ #include "math.h"
+ 
++#if PIKMIN2_NATIVE
++// The console reads a GXColor's four bytes as one big-endian word, 0xRRGGBBAA.
++#undef GXCOLOR_AS_U32
++#define GXCOLOR_AS_U32(color) \
++	(((u32)(color).r << 24) | ((u32)(color).g << 16) | ((u32)(color).b << 8) | (u32)(color).a)
++#endif
++
+ /**
+  * @note Address: 0x800E6870
+  * @note Size: 0x1C

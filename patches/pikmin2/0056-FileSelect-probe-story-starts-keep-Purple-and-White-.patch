@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 16:05:23 +0100
+Subject: [PATCH] FileSelect: probe story starts keep Purple and White Pikmin
+ in the ship
+
+---
+ src/plugProjectKandoU/singleGS_FileSelect.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+index 8e56e985a..8ab4208bb 100644
+--- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
++++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+@@ -150,6 +150,9 @@ void FileState::startGame(SingleGameSection* game)
+ 			for (int color = Blue; color <= Yellow; color++) {
+ 				playData->mPikiContainer.getCount(color, Leaf) = 60;
+ 			}
++			// Purple and White Pikmin waiting in the ship play their first-arrival movies on the surface.
++			playData->mPikiContainer.getCount(Purple, Leaf) = 20;
++			playData->mPikiContainer.getCount(White, Leaf)  = 20;
+ 			if (course < 0) {
+ 				// The debt-repaid ending as the repay demo starts it: its movie, the staff roll, results.
+ 				EndingArg arg(0);

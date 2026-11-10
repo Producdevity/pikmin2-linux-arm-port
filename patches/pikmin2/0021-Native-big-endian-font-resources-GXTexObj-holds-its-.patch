@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:55:19 +0100
+Subject: [PATCH] Native: big-endian font resources; GXTexObj holds its native
+ private layout
+
+---
+ include/Dolphin/GX/GXTypes.h        |  4 ++
+ include/JSystem/JUtility/JUTFont.h  | 61 +++++++++++++++--------------
+ src/JSystem/JUtility/JUTResFont.cpp |  8 ++--
+ 3 files changed, 39 insertions(+), 34 deletions(-)
+
+diff --git a/include/Dolphin/GX/GXTypes.h b/include/Dolphin/GX/GXTypes.h
+index 9931fde3d..ad79a7477 100644
+--- a/include/Dolphin/GX/GXTypes.h
++++ b/include/Dolphin/GX/GXTypes.h
+@@ -40,7 +40,11 @@ typedef struct _GXColorS10 {
+ 
+ // Generic struct for texture objects.
+ typedef struct _GXTexObj {
++#ifdef PIKMIN2_NATIVE
++	u64 pad[5]; // GXTexObjPriv holds a native pointer: 0x28 bytes
++#else
+ 	u8 pad[0x20]; // _00
++#endif
+ } GXTexObj;       // size 0x20
+ 
+ // Internal struct for texture objects.
+diff --git a/include/JSystem/JUtility/JUTFont.h b/include/JSystem/JUtility/JUTFont.h
+index a3a697cae..30329fa43 100644
+--- a/include/JSystem/JUtility/JUTFont.h
++++ b/include/JSystem/JUtility/JUTFont.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JUT_JUTFONT_H
+ 
+ #include "Dolphin/gx.h"
++#include "native/big_endian.h"
+ #include "JSystem/JUtility/TColor.h"
+ #include "string.h"
+ 
+@@ -18,27 +19,27 @@ struct BlockHeader {
+ 		*iterator = reinterpret_cast<const BlockHeader*>(reinterpret_cast<const u8*>(*iterator) + (*iterator)->mSize);
+ 	}
+ 
+-	u32 mMagic; // _00
+-	u32 mSize;  // _04
++	BEu32 mMagic; // _00
++	BEu32 mSize;  // _04
+ };
+ 
+ struct ResFONT {
+ 	// INF1, size: 0x14
+ 	struct InfoBlock : public BlockHeader {
+ 		// _00 = BlockHeader
+-		u16 mFontType;    // _08
+-		u16 mAscent;      // _0A
+-		u16 mDescent;     // _0C
+-		u16 mWidth;       // _0E
+-		u16 mLeading;     // _10
+-		u16 mDefaultCode; // _12
++		BEu16 mFontType;    // _08
++		BEu16 mAscent;      // _0A
++		BEu16 mDescent;     // _0C
++		BEu16 mWidth;       // _0E
++		BEu16 mLeading;     // _10
++		BEu16 mDefaultCode; // _12
+ 	};
+ 
+ 	// WID1, size: 0x10
+ 	struct WidthBlock : public BlockHeader {
+ 		// _00 = BlockHeader
+-		u16 mStartCode;  // _08
+-		u16 mEndCode;    // _0A
++		BEu16 mStartCode;  // _08
++		BEu16 mEndCode;    // _0A
+ 		u8 mChunkNum[4]; // _0C
+ 	};
+ 
+@@ -52,33 +53,33 @@ struct ResFONT {
+ 		};
+ 
+ 		// _00 = BlockHeader
+-		u16 mMappingMethod; // _08
+-		u16 mStartCode;     // _0A
+-		u16 mEndCode;       // _0C
+-		u16 mNumEntries;    // _0E
+-		u16 mLeading;       // _10
++		BEu16 mMappingMethod; // _08
++		BEu16 mStartCode;     // _0A
++		BEu16 mEndCode;       // _0C
++		BEu16 mNumEntries;    // _0E
++		BEu16 mLeading;       // _10
+ 	};
+ 
+ 	// GLY1, size: 0x20
+ 	struct GlyphBlock : public BlockHeader {
+ 		// _00 = BlockHeader
+-		u16 mStartCode;     // _08
+-		u16 mEndCode;       // _0A
+-		u16 mCellWidth;     // _0C
+-		u16 mCellHeight;    // _0E
+-		u32 mTextureSize;   // _10
+-		u16 mTextureFormat; // _14
+-		u16 mNumRows;       // _16
+-		u16 mNumColumns;    // _18
+-		u16 mTextureWidth;  // _1A
+-		u16 mTextureHeight; // _1C
+-		u16 mPadding;       // _1E
++		BEu16 mStartCode;     // _08
++		BEu16 mEndCode;       // _0A
++		BEu16 mCellWidth;     // _0C
++		BEu16 mCellHeight;    // _0E
++		BEu32 mTextureSize;   // _10
++		BEu16 mTextureFormat; // _14
++		BEu16 mNumRows;       // _16
++		BEu16 mNumColumns;    // _18
++		BEu16 mTextureWidth;  // _1A
++		BEu16 mTextureHeight; // _1C
++		BEu16 mPadding;       // _1E
+ 		u8 mData[];         // _20
+ 	};
+ 
+-	u64 mMagic;        // _00
+-	u32 mFileSize;     // _08
+-	u32 mNumBlocks;    // _0C
++	BE<u64> mMagic;        // _00
++	BEu32 mFileSize;     // _08
++	BEu32 mNumBlocks;    // _0C
+ 	u8 mPadding[0x10]; // _10
+ 	u8 mData[];        // _20
+ };
+@@ -213,7 +214,7 @@ struct JUTResFont : public JUTFont {
+ 	virtual void loadImage(int, GXTexMapID);                             // _44
+ 	virtual void setBlock();                                             // _48
+ 
+-	int convertSjis(int, u16*) const;
++	int convertSjis(int, BEu16*) const; // The lead table lies in the font file.
+ 	void countBlock();
+ 	void deleteMemBlocks_ResFont();
+ 	int getFontCode(int) const;
+diff --git a/src/JSystem/JUtility/JUTResFont.cpp b/src/JSystem/JUtility/JUTResFont.cpp
+index b4e4e9142..a5ac39c84 100644
+--- a/src/JSystem/JUtility/JUTResFont.cpp
++++ b/src/JSystem/JUtility/JUTResFont.cpp
+@@ -482,7 +482,7 @@ int JUTResFont::getFontCode(int character) const
+ 
+ 			} else if (currentMapBlock->mMappingMethod == ResFONT::MapBlock::MM_BinarySearch) {
+ 				// For binary search mapping, we need to find the font code in the leading array using binary search
+-				u16* leadingTemp = &currentMapBlock->mLeading;
++				BEu16* leadingTemp = &currentMapBlock->mLeading;
+ 				int lowerBound   = 0;
+ 				int upperBound   = currentMapBlock->mNumEntries - 1;
+ 
+@@ -508,7 +508,7 @@ int JUTResFont::getFontCode(int character) const
+ 
+ 			} else if (currentMapBlock->mMappingMethod == ResFONT::MapBlock::MM_SjisConversion) {
+ 				// For SJIS conversion, we need to convert the character using the SJIS conversion method
+-				u16* leadingTemp = nullptr;
++				BEu16* leadingTemp = nullptr;
+ 				if (currentMapBlock->mNumEntries == 1) {
+ 					leadingTemp = &currentMapBlock->mLeading;
+ 				}
+@@ -550,7 +550,7 @@ void JUTResFont::loadImage(int characterCode, GXTexMapID textureMapID)
+ 	if (pageIndex != mTexPageIdx || glyphBlockIndex != mCurrentGlyphBlockIndex) {
+ 		GXInitTexObj(&mTexObj, &mGlyphBlocks[glyphBlockIndex]->mData[pageIndex * mGlyphBlocks[glyphBlockIndex]->mTextureSize],
+ 		             mGlyphBlocks[glyphBlockIndex]->mTextureWidth, mGlyphBlocks[glyphBlockIndex]->mTextureHeight,
+-		             (GXTexFmt)mGlyphBlocks[glyphBlockIndex]->mTextureFormat, GX_CLAMP, GX_CLAMP, 0);
++		             (GXTexFmt)(u16)mGlyphBlocks[glyphBlockIndex]->mTextureFormat, GX_CLAMP, GX_CLAMP, 0);
+ 
+ 		GXInitTexObjLOD(&mTexObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, 0U, 0U, GX_ANISO_1);
+ 		mTexPageIdx             = pageIndex;
+@@ -564,7 +564,7 @@ void JUTResFont::loadImage(int characterCode, GXTexMapID textureMapID)
+  * @note Address: 0x80032420
+  * @note Size: 0x44
+  */
+-int JUTResFont::convertSjis(int inputCharacter, u16* inputLead) const
++int JUTResFont::convertSjis(int inputCharacter, BEu16* inputLead) const
+ {
+ 	// Extract the lower byte of the input character
+ 	int outputCharacter = (u8)inputCharacter;

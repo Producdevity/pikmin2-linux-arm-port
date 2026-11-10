@@ -1,0 +1,516 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:34:30 +0100
+Subject: [PATCH] JAudio: big-endian AAF init data (sound table, bank and wave
+ lists, scenes, effects, streams); port arguments keep their word layout
+
+---
+ include/JSystem/JAudio/JAI/JAIBasic.h         |  3 +-
+ include/JSystem/JAudio/JAI/JAInter.h          |  4 +-
+ include/JSystem/JAudio/JAI/JAInter/Fx.h       | 14 ++---
+ include/JSystem/JAudio/JAI/JAInter/InitData.h |  3 +-
+ include/JSystem/JAudio/JAI/JAInter/SeMgr.h    |  2 +-
+ .../JSystem/JAudio/JAI/JAInter/StreamMgr.h    |  3 +-
+ include/JSystem/JAudio/JAS/JASDsp.h           | 18 ++++---
+ include/JSystem/JAudio/JAS/JASPortArgs.h      |  5 +-
+ src/JSystem/JAudio/JAI/JAIFx.cpp              |  4 ++
+ src/JSystem/JAudio/JAI/JAIGlobalParameter.cpp |  2 +-
+ src/JSystem/JAudio/JAI/JAIInitData.cpp        | 53 ++++++++++++++++++-
+ src/JSystem/JAudio/JAI/JAISeMgr.cpp           |  6 +--
+ src/JSystem/JAudio/JAI/JAISoundTable.cpp      | 15 ++++++
+ src/JSystem/JAudio/JAI/JAIStreamMgr.cpp       |  2 +-
+ src/plugProjectHikinoU/PSBnkMgr.cpp           | 32 ++++++++++-
+ 15 files changed, 137 insertions(+), 29 deletions(-)
+
+diff --git a/include/JSystem/JAudio/JAI/JAIBasic.h b/include/JSystem/JAudio/JAI/JAIBasic.h
+index 26e5b2456..1550b0713 100644
+--- a/include/JSystem/JAudio/JAI/JAIBasic.h
++++ b/include/JSystem/JAudio/JAI/JAIBasic.h
+@@ -6,6 +6,7 @@
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "JSystem/JAudio/JAS/JASTrack.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JAISe;
+ struct JAISequence;
+@@ -111,7 +112,7 @@ struct JAIBasic {
+ 	u32 mCurrentTick;          // _10
+ 	u32 _14;                   // _14
+ 	u8* mRawDataPtr;           // _18
+-	u8** _1C;                  // _1C
++	Ptr32<u8>* _1C;            // _1C, per-scene SE category tables, 32-bit slots in the AAF scene table
+ 
+ 	static JAIBasic* msBasic;
+ 	static JKRHeap* msCurrentHeap;
+diff --git a/include/JSystem/JAudio/JAI/JAInter.h b/include/JSystem/JAudio/JAI/JAInter.h
+index a071cf2af..a5e0bcaec 100644
+--- a/include/JSystem/JAudio/JAI/JAInter.h
++++ b/include/JSystem/JAudio/JAI/JAInter.h
+@@ -110,6 +110,8 @@ struct SoundInfo {
+ 	u8 mFxMix;     // _0D
+ };
+ 
++static_assert(sizeof(SoundInfo) == 0x10, "SoundInfo overlays 16-byte sound table entries");
++
+ struct LinkSound {
+ 	void init();
+ 	JAISound* getSound();
+@@ -297,7 +299,7 @@ struct PlayerParameter {
+ 	union PortArg {
+ 		f32 f32;
+ 		u32 u32;
+-		s16* ps16;
++		Ptr32<s16> ps16; // one word, so asArray[i] overlays the i-th word of JASPortArgs
+ 	};
+ 
+ 	PlayerParameter() { }
+diff --git a/include/JSystem/JAudio/JAI/JAInter/Fx.h b/include/JSystem/JAudio/JAI/JAInter/Fx.h
+index 6f4879bca..4ab2962ce 100644
+--- a/include/JSystem/JAudio/JAI/JAInter/Fx.h
++++ b/include/JSystem/JAudio/JAI/JAInter/Fx.h
+@@ -3,17 +3,19 @@
+ 
+ #include "JSystem/JAudio/JAS/JASDsp.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace JAInter {
+ namespace Fx {
+ 
++// AAF effect section, big-endian.
+ struct Init {
+-	u32 mSceneMax;             // _00
+-	u32 mBufferMax1;           // _04
+-	u32 mBufferMax2;           // _08
+-	u32 mBufferMax3;           // _0C
+-	u32 mBufferMax4;           // _10
+-	s32* mScenePointerOffsets; // _14
++	BEu32 mSceneMax;               // _00
++	BEu32 mBufferMax1;             // _04
++	BEu32 mBufferMax2;             // _08
++	BEu32 mBufferMax3;             // _0C
++	BEu32 mBufferMax4;             // _10
++	BEs32 mScenePointerOffsets[1]; // _14, mSceneMax offsets from the section start
+ };
+ 
+ void init();
+diff --git a/include/JSystem/JAudio/JAI/JAInter/InitData.h b/include/JSystem/JAudio/JAI/JAInter/InitData.h
+index 840bab757..9325dab03 100644
+--- a/include/JSystem/JAudio/JAI/JAInter/InitData.h
++++ b/include/JSystem/JAudio/JAI/JAInter/InitData.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JAI_JAINTER_INITDATA_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ namespace JAInter {
+ namespace InitData {
+ typedef void (*InitCallback)(u32*);
+@@ -15,7 +16,7 @@ void setWsInitCallback(void (*)(u32*));
+ 
+ extern InitCallback wsInitCallback;
+ extern InitCallback bnkInitCallback;
+-extern u32* aafPointer;
++extern BEu32* aafPointer; // the AAF file: big-endian words
+ } // namespace InitData
+ } // namespace JAInter
+ 
+diff --git a/include/JSystem/JAudio/JAI/JAInter/SeMgr.h b/include/JSystem/JAudio/JAI/JAInter/SeMgr.h
+index 5f75a3d29..9de2d6ec5 100644
+--- a/include/JSystem/JAudio/JAI/JAInter/SeMgr.h
++++ b/include/JSystem/JAudio/JAI/JAInter/SeMgr.h
+@@ -63,7 +63,7 @@ void clearSeqMuteFromSeStop(JAISound*);
+ extern StartCallback seStartCallback;
+ 
+ extern TrackUpdate* seTrackUpdate;
+-extern u8** categoryInfoTable;
++extern Ptr32<u8>* categoryInfoTable;
+ extern JAISound*** sePlaySound;
+ extern LinkSound* seRegist;
+ extern JAISequence* seHandle;
+diff --git a/include/JSystem/JAudio/JAI/JAInter/StreamMgr.h b/include/JSystem/JAudio/JAI/JAInter/StreamMgr.h
+index b82e0c5f7..e01010720 100644
+--- a/include/JSystem/JAudio/JAI/JAInter/StreamMgr.h
++++ b/include/JSystem/JAudio/JAI/JAInter/StreamMgr.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JAI_JAINTER_STREAMMGR_H
+ 
+ #include "JSystem/JAudio/JAI/JAInter.h"
++#include "native/big_endian.h"
+ 
+ struct JAIStream;
+ struct JASAramStream;
+@@ -95,7 +96,7 @@ extern u8 prepareFlag;
+ extern u8 externalAram;
+ extern u8 finishFlag;
+ extern StreamUpdateData* streamUpdate;
+-extern u16* streamList;
++extern BEu16* streamList; // AAF stream list: big-endian count and name offsets
+ extern JAIStream* streamSound;
+ extern void* initOnCodeStrm;
+ extern JASAramStream* streamSystem;
+diff --git a/include/JSystem/JAudio/JAS/JASDsp.h b/include/JSystem/JAudio/JAS/JASDsp.h
+index 31e7f2314..9db30abe3 100644
+--- a/include/JSystem/JAudio/JAS/JASDsp.h
++++ b/include/JSystem/JAudio/JAS/JASDsp.h
+@@ -3,6 +3,7 @@
+ 
+ #include "types.h"
+ #include "Dolphin/dsp.h"
++#include "native/big_endian.h"
+ 
+ struct JASWaveInfo;
+ 
+@@ -107,15 +108,16 @@ struct TChannel {
+ 	u8 _152[0x2E];            // _152
+ };
+ 
++// One effect line of an AAF effect scene, big-endian.
+ struct FxlineConfig_ {
+-	u8 mStatus;       // _00
+-	u16 _02;          // _02
+-	s16 _04;          // _04
+-	u16 _06;          // _06
+-	s16 _08;          // _08
+-	s16 _0A;          // _0A
+-	u32 mBufferCount; // _0C
+-	s16 _10[8];       // _10
++	u8 mStatus;         // _00
++	BEu16 _02;          // _02
++	BEs16 _04;          // _04
++	BEu16 _06;          // _06
++	BEs16 _08;          // _08
++	BEs16 _0A;          // _0A
++	BEu32 mBufferCount; // _0C
++	BEs16 _10[8];       // _10
+ };
+ 
+ void boot(DSPCallback callback);
+diff --git a/include/JSystem/JAudio/JAS/JASPortArgs.h b/include/JSystem/JAudio/JAS/JASPortArgs.h
+index ccc61e448..6d75fd3ba 100644
+--- a/include/JSystem/JAudio/JAS/JASPortArgs.h
++++ b/include/JSystem/JAudio/JAS/JASPortArgs.h
+@@ -3,9 +3,10 @@
+ 
+ #include "JSystem/JAudio/JAS/JASTrack.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JASPortArgs {
+-	JASTrack* mTrack; // _00
++	Ptr32<JASTrack> mTrack; // _00, 32-bit: JAI also addresses these fields as an array of words (PlayerParameter::PortArg)
+ 	u32 _04;          // _04
+ 	u32 mFlags;       // _08
+ 	f32 mTrackVolume; // _0C
+@@ -18,4 +19,6 @@ struct JASPortArgs {
+ 	f32 mTrackTempo;  // _28
+ };
+ 
++static_assert(sizeof(JASPortArgs) == 0x2C, "JASPortArgs keeps the word layout PortArg indexes");
++
+ #endif
+diff --git a/src/JSystem/JAudio/JAI/JAIFx.cpp b/src/JSystem/JAudio/JAI/JAIFx.cpp
+index 5a53c494e..f9d2419ba 100644
+--- a/src/JSystem/JAudio/JAI/JAIFx.cpp
++++ b/src/JSystem/JAudio/JAI/JAIFx.cpp
+@@ -26,8 +26,12 @@ void JAInter::Fx::init()
+ 		JKRHeap* heap = JAIGetCurrentHeap();
+ 		setTablePointer(new (heap, 0x20) void*[getSceneMax()]);
+ 		for (u8 i = 0; i < getSceneMax(); i++) {
++#ifdef PIKMIN2_NATIVE
++			setScenePointer(i, reinterpret_cast<u8*>(initOnCodeFxScene) + init->mScenePointerOffsets[i]);
++#else
+ 			// Very questionable, but it works
+ 			setScenePointer(i, (reinterpret_cast<u8*>(initOnCodeFxScene) + *(int*)((u8*)(&init->mScenePointerOffsets + i))));
++#endif
+ 		}
+ 		for (u8 i = 0; i < 4; i++) {
+ 			if (getBufferSizeMax(i) != 0) {
+diff --git a/src/JSystem/JAudio/JAI/JAIGlobalParameter.cpp b/src/JSystem/JAudio/JAI/JAIGlobalParameter.cpp
+index 6b5f36078..fd190d419 100644
+--- a/src/JSystem/JAudio/JAI/JAIGlobalParameter.cpp
++++ b/src/JSystem/JAudio/JAI/JAIGlobalParameter.cpp
+@@ -92,7 +92,7 @@ void setParamInitFileLoadSwitch(u8 value)
+  */
+ void setParamInitDataPointer(void* value)
+ {
+-	JAInter::InitData::aafPointer    = (u32*)value;
++	JAInter::InitData::aafPointer    = (BEu32*)value;
+ 	JAIBasic::msBasic->mFileLoadType = 4;
+ }
+ 
+diff --git a/src/JSystem/JAudio/JAI/JAIInitData.cpp b/src/JSystem/JAudio/JAI/JAIInitData.cpp
+index 1ac799317..e202a712b 100644
+--- a/src/JSystem/JAudio/JAI/JAIInitData.cpp
++++ b/src/JSystem/JAudio/JAI/JAIInitData.cpp
+@@ -8,7 +8,7 @@
+ #include "JSystem/JAudio/JAS/JASHeap.h"
+ #include "Dolphin/stl.h"
+ 
+-u32* JAInter::InitData::aafPointer;
++BEu32* JAInter::InitData::aafPointer;
+ JAInter::InitData::InitCallback JAInter::InitData::wsInitCallback  = initWsList;
+ JAInter::InitData::InitCallback JAInter::InitData::bnkInitCallback = initBnkList;
+ 
+@@ -86,16 +86,27 @@ void JAInter::InitData::checkInitDataOnMemory()
+ 		case 5:
+ 			StreamMgr::initOnCodeStrm        = transInitDataFile((u8*)(aafPointer + r30), 8);
+ 			*(u8**)StreamMgr::initOnCodeStrm = transInitDataFile((u8*)aafPointer + aafPointer[r30], aafPointer[r30 + 1]);
+-			StreamMgr::streamList            = *(u16**)StreamMgr::initOnCodeStrm;
++			StreamMgr::streamList            = *(BEu16**)StreamMgr::initOnCodeStrm;
+ 			r30 += 3;
+ 			break;
+ 		case 6: {
++#ifdef PIKMIN2_NATIVE
++			// Scene count, then one big-endian offset per scene that becomes a 32-bit pointer in place.
++			BEu32* r28 = (BEu32*)transInitDataFile((u8*)aafPointer + aafPointer[r30], aafPointer[r30 + 1]);
++			JAIGlobalParameter::setParamSoundSceneMax(*r28);
++			JAIBasic::getInterface()->_1C = (Ptr32<u8>*)(r28 + 1);
++			for (int i = 0; i < JAIGlobalParameter::getParamSoundSceneMax(); i++) {
++				u32 sceneOffset                  = r28[i + 1];
++				JAIBasic::getInterface()->_1C[i] = (u8*)r28 + sceneOffset;
++			}
++#else
+ 			u32* r28 = (u32*)transInitDataFile((u8*)aafPointer + aafPointer[r30], aafPointer[r30 + 1]);
+ 			JAIGlobalParameter::setParamSoundSceneMax(*r28);
+ 			JAIBasic::getInterface()->_1C = (u8**)(r28 + 1);
+ 			for (int i = 0; i < JAIGlobalParameter::getParamSoundSceneMax(); i++) {
+ 				JAIBasic::getInterface()->_1C[i] += (u32)r28;
+ 			}
++#endif
+ 			r30 += 3;
+ 			break;
+ 		}
+@@ -125,6 +136,24 @@ void JAInter::InitData::checkInitDataOnMemory()
+  */
+ void JAInter::InitData::initBnkList(u32* p1)
+ {
++#ifdef PIKMIN2_NATIVE
++	// Three big-endian words per bank (offset, size, wave bank) and a zero word; the game's copy holds native entries.
++	u32 count  = 0;
++	u8 val31   = 0;
++	int offset = *p1;
++	for (; aafPointer[offset + count] != 0; count += 3) { }
++	BankWave::initOnCodeBnk = (BankWave::TCodeBnk*)new (JAIBasic::msCurrentHeap, 0x20) u8[(count / 3 + 1) * sizeof(BankWave::TCodeBnk)];
++	while ((aafPointer)[*p1] != 0) {
++		BankWave::TCodeBnk& entry = BankWave::initOnCodeBnk[val31];
++		entry.mBankData           = (int*)((u8*)aafPointer + aafPointer[*p1]);
++		entry._04                 = aafPointer[*p1 + 1];
++		entry.mWaveBankId         = aafPointer[*p1 + 2];
++		*p1 += 3;
++		val31++;
++	}
++	BankWave::initOnCodeBnk[val31].mBankData = nullptr;
++	*p1 += 1;
++#else
+ 	u32 count  = 0;
+ 	u8 val31   = 0;
+ 	int offset = *p1;
+@@ -138,6 +167,7 @@ void JAInter::InitData::initBnkList(u32* p1)
+ 		val31++;
+ 	}
+ 	*p1 += 1;
++#endif
+ }
+ 
+ /**
+@@ -146,6 +176,24 @@ void JAInter::InitData::initBnkList(u32* p1)
+  */
+ void JAInter::InitData::initWsList(u32* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	u32 waveformCount = 0;
++	u8 waveformIndex  = 0;
++	int offset        = *data;
++	for (; aafPointer[offset + waveformCount] != 0; waveformCount += 3) { }
++	BankWave::initOnCodeWs = (BankWave::TCodeWS*)new (JAIBasic::msCurrentHeap, 0x20) u8[(waveformCount / 3 + 1) * sizeof(BankWave::TCodeWS)];
++	while ((aafPointer)[*data] != 0) {
++		BankWave::TCodeWS& entry = BankWave::initOnCodeWs[waveformIndex];
++		entry._00                = (int*)((u8*)aafPointer + aafPointer[*data]);
++		entry._04                = aafPointer[*data + 1];
++		entry._08                = aafPointer[*data + 2];
++		BankWave::wsMax++;
++		*data += 3;
++		waveformIndex++;
++	}
++	BankWave::initOnCodeWs[waveformIndex]._00 = nullptr;
++	*data += 1;
++#else
+ 	u32 waveformCount = 0;
+ 	u8 waveformIndex  = 0;
+ 	int offset        = *data;
+@@ -164,4 +212,5 @@ void JAInter::InitData::initWsList(u32* data)
+ 	}
+ 
+ 	*data += 1;
++#endif
+ }
+diff --git a/src/JSystem/JAudio/JAI/JAISeMgr.cpp b/src/JSystem/JAudio/JAI/JAISeMgr.cpp
+index b72c81f39..051866741 100644
+--- a/src/JSystem/JAudio/JAI/JAISeMgr.cpp
++++ b/src/JSystem/JAudio/JAI/JAISeMgr.cpp
+@@ -16,7 +16,7 @@ namespace SeMgr {
+ StartCallback seStartCallback = startSeSequence;
+ 
+ TrackUpdate* seTrackUpdate;
+-u8** categoryInfoTable;
++Ptr32<u8>* categoryInfoTable;
+ JAISound*** sePlaySound;
+ LinkSound* seRegist;
+ JAISequence* seHandle;
+@@ -67,11 +67,11 @@ void init()
+ 	}
+ 	new (JAIBasic::getCurrentJAIHeap(), 0x20)
+ 	    SeParameter[JAIGlobalParameter::getParamSeCategoryMax() * JAIGlobalParameter::getParamSeRegistMax()];
+-	u8** v1 = JAIBasic::getInterface()->_1C;
++	Ptr32<u8>* v1 = JAIBasic::getInterface()->_1C;
+ 	if (JAIBasic::getInterface()->_1C) {
+ 		categoryInfoTable = v1;
+ 	} else {
+-		categoryInfoTable = new (JAIBasic::getCurrentJAIHeap(), 0x20) u8*[JAIGlobalParameter::getParamSoundSceneMax()];
++		categoryInfoTable = new (JAIBasic::getCurrentJAIHeap(), 0x20) Ptr32<u8>[JAIGlobalParameter::getParamSoundSceneMax()];
+ 		for (u32 i = 0; i < JAIGlobalParameter::getParamSoundSceneMax(); i++) {
+ 			categoryInfoTable[i] = (u8*)JAInter::Const::sCInfos_0;
+ 		}
+diff --git a/src/JSystem/JAudio/JAI/JAISoundTable.cpp b/src/JSystem/JAudio/JAI/JAISoundTable.cpp
+index fbe93a543..16e72661c 100644
+--- a/src/JSystem/JAudio/JAI/JAISoundTable.cpp
++++ b/src/JSystem/JAudio/JAI/JAISoundTable.cpp
+@@ -24,13 +24,28 @@ void JAInter::SoundTable::init(u8* data, u32 dataSize)
+ 	mSoundMax        = new (JAIBasic::msCurrentHeap, 4) u16[0x12];
+ 	mPointerCategory = new (JAIBasic::msCurrentHeap, 4) SoundInfo*[0x12];
+ 	for (u8 i = 0; i < 0x12; i++) {
++#ifdef PIKMIN2_NATIVE
++		mSoundMax[i]        = read_be<u16>(&mAddress[6 + i * 4]);
++		mPointerCategory[i] = &((SoundInfo*)&mAddress[0x50])[read_be<u16>(&mAddress[8 + i * 4])];
++#else
+ 		// looks disgusting but it matches
+ 		mSoundMax[i]        = *reinterpret_cast<u16*>(&mAddress[6 + i * 4]);
+ 		mPointerCategory[i] = &((SoundInfo*)&mAddress[0x50])[*(u16*)(&mAddress[8 + i * 4])];
++#endif
+ 		if (i < 0x10 && mSoundMax[i] != 0) {
+ 			mCategotyMax = i + 1;
+ 		}
+ 	}
++
++#ifdef PIKMIN2_NATIVE
++	// The entries are big-endian in the AAF; this copy is the game's own, and SoundInfo is also built by game code, so convert once.
++	for (u32 offset = 0x50; offset + sizeof(SoundInfo) <= dataSize; offset += sizeof(SoundInfo)) {
++		SoundInfo* info = (SoundInfo*)&mAddress[offset];
++		info->mFlag     = p2_native::from_big_endian(info->mFlag);
++		info->mOffsetNo = p2_native::from_big_endian(info->mOffsetNo);
++		info->mPitch    = p2_native::from_big_endian(info->mPitch);
++	}
++#endif
+ }
+ 
+ /**
+diff --git a/src/JSystem/JAudio/JAI/JAIStreamMgr.cpp b/src/JSystem/JAudio/JAI/JAIStreamMgr.cpp
+index a61fde0d1..35ae3554f 100644
+--- a/src/JSystem/JAudio/JAI/JAIStreamMgr.cpp
++++ b/src/JSystem/JAudio/JAI/JAIStreamMgr.cpp
+@@ -19,7 +19,7 @@ u8 prepareFlag;
+ u8 externalAram;
+ u8 finishFlag;
+ StreamUpdateData* streamUpdate;
+-u16* streamList;
++BEu16* streamList;
+ JAIStream* streamSound;
+ void* initOnCodeStrm;
+ JASAramStream* streamSystem;
+diff --git a/src/plugProjectHikinoU/PSBnkMgr.cpp b/src/plugProjectHikinoU/PSBnkMgr.cpp
+index 6da43d894..1ca11522e 100644
+--- a/src/plugProjectHikinoU/PSBnkMgr.cpp
++++ b/src/plugProjectHikinoU/PSBnkMgr.cpp
+@@ -54,7 +54,7 @@ BankMgr::BankMgr()
+  */
+ void BankMgr::setBankData(u32* data)
+ {
+-	u32* aafPtr = JAInter::InitData::aafPointer;
++	BEu32* aafPtr = JAInter::InitData::aafPointer;
+ 	P2ASSERTLINE(56, aafPtr);
+ 	P2ASSERTLINE(57, !mBankData);
+ 
+@@ -67,10 +67,17 @@ void BankMgr::setBankData(u32* data)
+ 	count      = (count / 3) * 12 + 4;
+ 	u8* wsdata = new (JASDram, 0x20) u8[count];
+ 	if (wsdata) {
++#ifdef PIKMIN2_NATIVE
++		// The AAF words are big-endian; the game's copy holds native (offset, size, index) entries.
++		for (u32 i = 0; i < count; i += 4) {
++			*(u32*)(wsdata + i) = read_be<u32>(aafData + i);
++		}
++#else
+ 		for (u32 i = 0; i < count; i++) {
+ 			const u32& byte = aafData[i];
+ 			wsdata[i]       = byte;
+ 		}
++#endif
+ 	}
+ 	mBankData = (PSInstData*)wsdata;
+ 
+@@ -90,7 +97,7 @@ void BankMgr::setBankData(u32* data)
+  */
+ void BankMgr::setWsData(u32* data)
+ {
+-	u32* aafPtr = JAInter::InitData::aafPointer;
++	BEu32* aafPtr = JAInter::InitData::aafPointer;
+ 	P2ASSERTLINE(89, aafPtr);
+ 	P2ASSERTLINE(90, !mWsData);
+ 
+@@ -103,10 +110,17 @@ void BankMgr::setWsData(u32* data)
+ 	count      = (count / 3) * 12 + 4;
+ 	u8* wsdata = new (JASDram, 0x20) u8[count];
+ 	if (wsdata) {
++#ifdef PIKMIN2_NATIVE
++		// The AAF words are big-endian; the game's copy holds native (offset, size, index) entries.
++		for (u32 i = 0; i < count; i += 4) {
++			*(u32*)(wsdata + i) = read_be<u32>(aafData + i);
++		}
++#else
+ 		for (u32 i = 0; i < count; i++) {
+ 			const u32& byte = aafData[i];
+ 			wsdata[i]       = byte;
+ 		}
++#endif
+ 	}
+ 	mWsData = (PSInstData*)wsdata;
+ 
+@@ -157,11 +171,18 @@ void BankMgr::init()
+ 
+ 	if (mWsData) {
+ 		for (u8 i = 0; i < mWaveBankNum; i++) {
++#ifdef PIKMIN2_NATIVE
++			void* ptr = (void*)(uintptr_t)mWsData[i]._00;
++			if (ptr) {
++				JASWaveBankMgr::registWaveBankWS(i, ptr);
++			}
++#else
+ 			// this does NOT feel right, but it matches
+ 			PSInstData** ptr = &((PSInstData**)mWsData)[i * 3];
+ 			if (*ptr) {
+ 				JASWaveBankMgr::registWaveBankWS(i, *ptr);
+ 			}
++#endif
+ 		}
+ 	}
+ 
+@@ -169,10 +190,17 @@ void BankMgr::init()
+ 
+ 	if (mBankData) {
+ 		for (u8 i = 0; i < mInstBankNum; i++) {
++#ifdef PIKMIN2_NATIVE
++			void* ptr = (void*)(uintptr_t)mBankData[i]._00;
++			if (ptr) {
++				JASBankMgr::registBankBNK((u32)i, ptr);
++			}
++#else
+ 			PSInstData** ptr = &((PSInstData**)mBankData)[i * 3];
+ 			if (*ptr) {
+ 				JASBankMgr::registBankBNK((u32)i, *ptr);
+ 			}
++#endif
+ 		}
+ 
+ 		for (u8 i = 0; mBankData[i]._00; i++) {

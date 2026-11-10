@@ -1,0 +1,52 @@
+#include "setup/prepare.hpp"
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace pikmin2::setup;
+
+namespace {
+std::string read_text(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw SetupError("cannot read " + path);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+}
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    if (argc < 3 || argc > 4) {
+        std::fprintf(stderr, "usage: %s GAMEFILES_DIR PORT_DIR [MANIFEST]\n", argv[0]);
+        return 2;
+    }
+    const std::string gamefiles = argv[1], port = argv[2];
+    try {
+        if (is_prepared(port)) {
+            std::puts("Game files are already prepared.");
+            return 0;
+        }
+        Manifest manifest;
+        if (argc == 4) manifest = parse_manifest(read_text(argv[3]));
+        const auto path = find_disc_image(gamefiles);
+        std::printf("Reading %s\n", path.substr(path.find_last_of('/') + 1).c_str());
+        const auto image = open_disc_image(path, make_zstd_decompressor());
+        int shown = -1;
+        const auto game = install_game(*image, port, argc == 4 ? &manifest : nullptr, [&](std::uint64_t done, std::uint64_t total) {
+            const int percent = total ? static_cast<int>(done * 100 / total) : 100;
+            if (percent == shown) return;
+            shown = percent;
+            std::printf("Extracting game files: %d%% (%llu of %llu MiB)\n", percent,
+                        static_cast<unsigned long long>(done >> 20), static_cast<unsigned long long>(total >> 20));
+        });
+        std::printf("Prepared %llu files (%llu MiB).\n", static_cast<unsigned long long>(game.files),
+                    static_cast<unsigned long long>(game.bytes >> 20));
+        return 0;
+    } catch (const std::exception& error) {
+        std::printf("ERROR: %s\n", error.what());
+    }
+    return 1;
+}

@@ -1,0 +1,588 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:34:30 +0100
+Subject: [PATCH] JAudio: big-endian IBNK and WSYS files, AST stream headers;
+ all envelope tables big-endian, FIR taps read from sequence data
+
+---
+ include/JSystem/JAudio/JAS/JASBNKParser.h  | 65 ++++++++++++----------
+ include/JSystem/JAudio/JAS/JASOscillator.h | 19 ++++---
+ include/JSystem/JAudio/JAS/JASPlayer.h     |  8 +--
+ include/JSystem/JAudio/JAS/JASTrack.h      |  4 +-
+ include/JSystem/JAudio/JAS/JASWave.h       | 34 +++++------
+ src/JSystem/JAudio/JAS/JASAramStream.cpp   | 28 +++++++++-
+ src/JSystem/JAudio/JAS/JASBNKParser.cpp    | 10 ++--
+ src/JSystem/JAudio/JAS/JASBankMgr.cpp      |  6 +-
+ src/JSystem/JAudio/JAS/JASOscillator.cpp   |  6 +-
+ src/JSystem/JAudio/JAS/JASOuterParam.cpp   |  2 +-
+ src/JSystem/JAudio/JAS/JASPlayer_impl.cpp  |  8 +--
+ src/JSystem/JAudio/JAS/JASSeqParser.cpp    |  4 ++
+ src/JSystem/JAudio/JAS/JASTrack.cpp        | 10 ++--
+ 13 files changed, 124 insertions(+), 80 deletions(-)
+
+diff --git a/include/JSystem/JAudio/JAS/JASBNKParser.h b/include/JSystem/JAudio/JAS/JASBNKParser.h
+index efca889e1..13aa37afb 100644
+--- a/include/JSystem/JAudio/JAS/JASBNKParser.h
++++ b/include/JSystem/JAudio/JAS/JASBNKParser.h
+@@ -5,6 +5,7 @@
+ #include "JSystem/JAudio/JAS/JASOscillator.h"
+ #include "JSystem/JSupport/JSU.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ // The total number of instruments allocated for a bank (even though 128-227 are invalid)
+ #define JASBank_INSTRUMENT_SLOTS 256
+@@ -34,79 +35,85 @@ template <typename T>
+ struct TOffset {
+ 	T* ptr(const void* base) const { return JSUConvertOffsetToPtr<T>(base, mOffset); }
+ 
+-	u32 mOffset; // _00
++	BEu32 mOffset; // _00
+ };
+ 
++// IBNK bank file structures, big-endian.
+ struct THeader {
+ 	u8 _00[0x20];                                              // _00
+-	u32 mMagic;                                                // _20 'BANK'
++	BEu32 mMagic;                                              // _20 'BANK'
+ 	TOffset<TInst> mInstOffsets[JASBank_MAX_INSTRUMENT + 100]; // _24, theres an extra 100 unused slots
+ 	TOffset<TPerc> mPercOffsets[JASBank_MAX_PERCUSSION];       // _3B4
+ };
+ 
+ struct TInst {
+ 	u8 mMagic[8];                                     // _00
+-	f32 mVolume;                                      // _08
+-	f32 mPitch;                                       // _0C
++	BEf32 mVolume;                                    // _08
++	BEf32 mPitch;                                     // _0C
+ 	TOffset<TOsc> mOscOffsets[TInst_MAX_OSCILLATORS]; // _10
+ 	TOffset<TRand> mRandOffsets[TInst_MAX_RAND];      // _18
+ 	TOffset<TSense> mSenseOffsets[TInst_MAX_SENSE];   // _20
+-	u32 mKeyRegionCount;                              // _28
++	BEu32 mKeyRegionCount;                            // _28
+ 	TOffset<TKeymap> mKeymapOffsets[1];               // _2C actual length depends on mKeyRegionCount
+ };
+ 
+ struct TKeymap {
+ 	u8 mBaseKey;                    // _00
+-	u32 mVelRegCount;               // _04
++	BEu32 mVelRegCount;             // _04
+ 	TOffset<TVmap> mVmapOffsets[1]; // _08 actual length depends on mVelRegCount
+ };
+ 
+ struct TOsc {
+-	u8 mTarget;            // _00
+-	f32 mRate;             // _04
+-	TOffset<s16> mAttack;  // _08
+-	TOffset<s16> mRelease; // _0C
+-	f32 mWidth;            // _10
+-	f32 mVertex;           // _14
++	u8 mTarget;              // _00
++	BEf32 mRate;             // _04
++	TOffset<BEs16> mAttack;  // _08
++	TOffset<BEs16> mRelease; // _0C
++	BEf32 mWidth;            // _10
++	BEf32 mVertex;           // _14
+ };
+ 
+ struct TPerc {
+-	u32 mMagic;                                     // _00
++	BEu32 mMagic;                                   // _00
+ 	u8 _04[0x84];                                   // _04, padding
+ 	TOffset<TPmap> mPmapOffsets[TPerc_MAX_ENTRIES]; // _88
+ 	s8 mPanning[TPerc_MAX_ENTRIES];                 // _288
+-	u16 mRelease[TPerc_MAX_ENTRIES];                // _308
++	BEu16 mRelease[TPerc_MAX_ENTRIES];              // _308
+ };
+ 
+ struct TPmap {
+-	f32 mPitch;                                  // _00
+-	f32 mVolume;                                 // _04
++	BEf32 mPitch;                                // _00
++	BEf32 mVolume;                               // _04
+ 	TOffset<TRand> mRandOffsets[TInst_MAX_RAND]; // _08
+-	u32 mVeloRegionCount;                        // _10
++	BEu32 mVeloRegionCount;                      // _10
+ 	TOffset<TVmap> mVeloRegionOffsets[1];        // _14 actual length depends on mVeloRegionCount
+ };
+ 
+ struct TRand {
+-	u8 mTarget;   // _00
+-	f32 mFloor;   // _04
+-	f32 mCeiling; // _08
++	u8 mTarget;     // _00
++	BEf32 mFloor;   // _04
++	BEf32 mCeiling; // _08
+ };
+ 
+ struct TSense {
+-	u8 mTarget;   // _00
+-	u8 mRegister; // _01
+-	u8 mKey;      // _02
+-	f32 mFloor;   // _04
+-	f32 mCeiling; // _08
++	u8 mTarget;     // _00
++	u8 mRegister;   // _01
++	u8 mKey;        // _02
++	BEf32 mFloor;   // _04
++	BEf32 mCeiling; // _08
+ };
+ 
+ struct TVmap {
+-	u8 mVelocity; // _00
+-	u32 mWaveID;  // _04, left 16 bits = WSYSID, right 16 bits = WaveID (could this be a union?)
+-	f32 mVolume;  // _08
+-	f32 mPitch;   // _0C
++	u8 mVelocity;  // _00
++	BEu32 mWaveID; // _04, left 16 bits = WSYSID, right 16 bits = WaveID (could this be a union?)
++	BEf32 mVolume; // _08
++	BEf32 mPitch;  // _0C
+ };
+ 
++static_assert(offsetof(THeader, mPercOffsets) == 0x3B4, "IBNK header layout");
++static_assert(offsetof(TInst, mKeymapOffsets) == 0x2C, "IBNK instrument layout");
++static_assert(offsetof(TPerc, mRelease) == 0x308, "IBNK percussion layout");
++static_assert(sizeof(TOsc) == 0x18 && sizeof(TVmap) == 0x10 && sizeof(TSense) == 0x0C, "IBNK record sizes");
++
+ JASBasicBank* createBasicBank(void* stream);
+ 
+ // unused/inlined:
+diff --git a/include/JSystem/JAudio/JAS/JASOscillator.h b/include/JSystem/JAudio/JAS/JASOscillator.h
+index 19d376a9c..55cc81a7f 100644
+--- a/include/JSystem/JAudio/JAS/JASOscillator.h
++++ b/include/JSystem/JAudio/JAS/JASOscillator.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JAS_JASOSCILLATOR_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JASOscillator {
+ 	enum State {
+@@ -31,13 +32,15 @@ struct JASOscillator {
+ 		TARGET_Dolby  = 4,
+ 	};
+ 
++	// Envelopes are (mode, time, value) triples of big-endian s16 wherever they come from: bank files, sequence data and the
++	// default tables in code.
+ 	struct Data {
+-		u32 mTarget;         // _00
+-		f32 mRate;           // _04
+-		s16* mAttack;        // _08
+-		const s16* mRelease; // _0C
+-		f32 mWidth;          // _10
+-		f32 mVertex;         // _14
++		u32 mTarget;           // _00
++		f32 mRate;             // _04
++		const BEs16* mAttack;  // _08
++		const BEs16* mRelease; // _0C
++		f32 mWidth;            // _10
++		f32 mVertex;           // _14
+ 	};
+ 
+ 	JASOscillator() { init(); }
+@@ -47,7 +50,7 @@ struct JASOscillator {
+ 	void incCounter();
+ 	f32 getValue() const;
+ 	bool release();
+-	f32 calc(const s16* envelopes);
++	f32 calc(const BEs16* envelopes);
+ 
+ 	bool isValid() const { return mData != nullptr; }
+ 	bool isStop() const { return mState == STATE_Stop; }
+@@ -59,7 +62,7 @@ struct JASOscillator {
+ 	static const f32 relTableSampleCell[17];
+ 	static const f32 relTableSqRoot[17];
+ 	static const f32 relTableSquare[17];
+-	static const s16 oscTableForceStop[6];
++	static const BETable<s16> oscTableForceStop[6];
+ 
+ 	const Data* mData;       // _00
+ 	f32 mReleaseRate;        // _04
+diff --git a/include/JSystem/JAudio/JAS/JASPlayer.h b/include/JSystem/JAudio/JAS/JASPlayer.h
+index c3c8eed9e..178c70439 100644
+--- a/include/JSystem/JAudio/JAS/JASPlayer.h
++++ b/include/JSystem/JAudio/JAS/JASPlayer.h
+@@ -16,10 +16,10 @@ extern const JASOscillator::Data sVibratoDef;
+ extern const JASOscillator::Data sTremoroDef;
+ 
+ extern s16 CUTOFF_TO_IIR_TABLE[0x200];
+-extern s16 sAdsTable[12];
+-extern s16 sRelTable[6];
+-extern s16 sVibTable[18];
+-extern s16 sTreTable[18];
++extern BETable<s16> sAdsTable[12];
++extern BETable<s16> sRelTable[6];
++extern BETable<s16> sVibTable[18];
++extern BETable<s16> sTreTable[18];
+ } // namespace JASPlayer
+ 
+ #endif
+diff --git a/include/JSystem/JAudio/JAS/JASTrack.h b/include/JSystem/JAudio/JAS/JASTrack.h
+index 80e3fff01..13f50443e 100644
+--- a/include/JSystem/JAudio/JAS/JASTrack.h
++++ b/include/JSystem/JAudio/JAS/JASTrack.h
+@@ -118,7 +118,7 @@ struct JASOuterParam {
+ 	void setOuterUpdate(u16 newValue);
+ 	u16 getOuterUpdate();
+ 	s16 getIntFirFilter(u8 index);
+-	void setFirFilter(s16*);
++	void setFirFilter(const BEs16*); // FIR taps from sequence data
+ 	void onSwitch(u16);
+ 	// weak, but forced to exist via recursion in JASTrack::updateTempo
+ 	f32 getTempo() const { return mTempo; }
+@@ -385,7 +385,7 @@ struct JASTrack : public JSUList<JASChannel> {
+ 	u8 _298[0x10];                     // _298, unknown
+ 	JASOscillator::Data mOscData[2];   // _2A8
+ 	u32 mOscRoute[2];                  // _2D8
+-	s16 _2E0[12];                      // _2E0
++	BEs16 _2E0[12];                    // _2E0, attack envelope edited by cmdAdsrSet, read like the tables it is copied from
+ 	JASTrack* mParentTrack;            // _2F8
+ 	JASTrack* mChildList[16];          // _2FC
+ 	JASOuterParam* mExtBuffer;         // _33C
+diff --git a/include/JSystem/JAudio/JAS/JASWave.h b/include/JSystem/JAudio/JAS/JASWave.h
+index 07e63d7c4..e4ef062db 100644
+--- a/include/JSystem/JAudio/JAS/JASWave.h
++++ b/include/JSystem/JAudio/JAS/JASWave.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JAS_JASWAVE_H
+ 
+ #include "JSystem/JSupport/JSU.h"
++#include "native/big_endian.h"
+ 
+ #include "JSystem/JAudio/JAS/JASHeap.h"
+ 
+@@ -243,9 +244,10 @@ struct TCtrlScene;
+ template <class T>
+ struct TOffset {
+ 	T* ptr(const void* base) const { return JSUConvertOffsetToPtr<T>(base, mOffset); }
+-	u32 mOffset;
++	BEu32 mOffset;
+ };
+ 
++// WSYS wave system file structures, big-endian.
+ /** @fabricated */
+ struct THeader {
+ 	u8 _00[0x10];                                 // _00 - unknown/padding
+@@ -254,22 +256,22 @@ struct THeader {
+ };
+ 
+ struct TCtrlWave {
+-	u32 _00; // _00
++	BEu32 _00; // _00
+ };
+ 
+ struct TWave {
+-	u8 _00;           // _00, xayr tools skip this value
+-	u8 mFormat;       // _01
+-	u8 mKey;          // _02
+-	f32 mSampleRate;  // _04
+-	u32 mAwOffset;    // _08
+-	u32 mAwLength;    // _0C
+-	u32 mLoop;        // _10
+-	u32 mLoopStart;   // _14
+-	u32 mLoopEnd;     // _18
+-	u32 mSampleCount; // _1C
+-	s16 mLast;        // _20
+-	s16 mPenult;      // _22
++	u8 _00;             // _00, xayr tools skip this value
++	u8 mFormat;         // _01
++	u8 mKey;            // _02
++	BEf32 mSampleRate;  // _04
++	BEu32 mAwOffset;    // _08
++	BEu32 mAwLength;    // _0C
++	BEu32 mLoop;        // _10
++	BEu32 mLoopStart;   // _14
++	BEu32 mLoopEnd;     // _18
++	BEu32 mSampleCount; // _1C
++	BEs16 mLast;        // _20
++	BEs16 mPenult;      // _22
+ };
+ 
+ struct TWaveArchive {
+@@ -284,7 +286,7 @@ struct TWaveArchiveBank {
+ 
+ struct TCtrl {
+ 	u8 _00[4];                              // _00 - unknown/padding
+-	u32 mWaveCount;                         // _04
++	BEu32 mWaveCount;                       // _04
+ 	TOffset<TCtrlWave> mCtrlWaveOffsets[1]; // _08 - dynamic length
+ };
+ 
+@@ -295,7 +297,7 @@ struct TCtrlScene {
+ 
+ struct TCtrlGroup {
+ 	u8 _00[8];                                // _00 - unknown/padding
+-	u32 mCtrlGroupCount;                      // _08
++	BEu32 mCtrlGroupCount;                    // _08
+ 	TOffset<TCtrlScene> mCtrlSceneOffsets[1]; // _0C - dynamic length
+ };
+ 
+diff --git a/src/JSystem/JAudio/JAS/JASAramStream.cpp b/src/JSystem/JAudio/JAS/JASAramStream.cpp
+index af64ba1a7..565523365 100644
+--- a/src/JSystem/JAudio/JAS/JASAramStream.cpp
++++ b/src/JSystem/JAudio/JAS/JASAramStream.cpp
+@@ -15,7 +15,7 @@ u32 JASAramStream::sChannelMax;
+ bool JASAramStream::sSystemPauseFlag;
+ bool JASAramStream::sFatalErrorFlag;
+ 
+-static const s16 OSC_RELEASE_TABLE[6] = {
++static const BETable<s16> OSC_RELEASE_TABLE[6] = {
+ 	0, 2, 0, 15, 0, 0,
+ };
+ 
+@@ -321,7 +321,21 @@ bool JASAramStream::headerLoad(u32 length, int index)
+ 		sFatalErrorFlag = true;
+ 		return false;
+ 	}
+-	u8* buffer        = sReadBuffer;
++	u8* buffer = sReadBuffer;
++#ifdef PIKMIN2_NATIVE
++	// AST stream header, big-endian.
++	mStreamType       = buffer[9];
++	mNumBlocks        = read_be<u16>(buffer + 0x0C);
++	mSampleRate       = read_be<u32>(buffer + 0x10);
++	mLoopFlag         = (read_be<u16>(buffer + 0x0E) != FALSE);
++	mAramSize         = read_be<u32>(buffer + 0x18);
++	mFileSize         = read_be<u32>(buffer + 0x1C);
++	mVolume           = buffer[0x28] / 127.0f;
++	mLoadedCount      = 0;
++	mCurrentBlock     = 0;
++	mCurrentLoadIndex = 0;
++	mBlockCount       = length / sBlockSize / read_be<u16>(buffer + 0x0C);
++#else
+ 	mStreamType       = buffer[9];
+ 	mNumBlocks        = *(u16*)(buffer + 0x0C);
+ 	mSampleRate       = *(u32*)(buffer + 0x10);
+@@ -333,6 +347,7 @@ bool JASAramStream::headerLoad(u32 length, int index)
+ 	mCurrentBlock     = 0;
+ 	mCurrentLoadIndex = 0;
+ 	mBlockCount       = length / sBlockSize / *(u16*)(buffer + 0x0C);
++#endif
+ 	mCurrentBlockNum  = mBlockCount;
+ 	mCurrentBlockNum--;
+ 	mMaxLoadIndex = mCurrentBlockNum;
+@@ -413,7 +428,11 @@ bool JASAramStream::load()
+ 		return false;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	BEu32* preBuffer = (BEu32*)sReadBuffer; // AST block header, big-endian
++#else
+ 	u32* preBuffer = (u32*)sReadBuffer;
++#endif
+ 	u32 size       = mDataOffset + (mCurrentLoadIndex * sBlockSize);
+ 	for (int i = 0; i < mNumBlocks; i++) {
+ 		if (JKRMainRamToAram((u8*)(sReadBuffer + 0x20 + preBuffer[1] * i), size + (i * (sBlockSize * mBlockCount)), preBuffer[1], Switch_0,
+@@ -443,8 +462,13 @@ bool JASAramStream::load()
+ 		}
+ 
+ 		for (int i = 0; i < mNumBlocks; i++) {
++#ifdef PIKMIN2_NATIVE
++			mSampleData[0][i] = ((BEs16*)preBuffer)[2 * i + 4];
++			mSampleData[1][i] = ((BEs16*)preBuffer)[2 * i + 5];
++#else
+ 			mSampleData[0][i] = ((s16*)preBuffer)[2 * i + 4];
+ 			mSampleData[1][i] = ((s16*)preBuffer)[2 * i + 5];
++#endif
+ 		}
+ 		mCurrentLoadIndex = 0;
+ 	}
+diff --git a/src/JSystem/JAudio/JAS/JASBNKParser.cpp b/src/JSystem/JAudio/JAS/JASBNKParser.cpp
+index 65c0c402f..1d5a230eb 100644
+--- a/src/JSystem/JAudio/JAS/JASBNKParser.cpp
++++ b/src/JSystem/JAudio/JAS/JASBNKParser.cpp
+@@ -13,7 +13,7 @@ namespace JASBNKParser {
+ 
+ // forward declare statics
+ static JASOscillator::Data* findOscPtr(JASBasicBank*, THeader*, TOsc*);
+-static s16* getOscTableEndPtr(s16*);
++static const BEs16* getOscTableEndPtr(const BEs16*);
+ 
+ /**
+  * @note Address: 0x8009A7DC
+@@ -50,12 +50,12 @@ JASBasicBank* JASBNKParser::createBasicBank(void* stream)
+ 						oscData          = new (heap, 0) JASOscillator::Data;
+ 						oscData->mTarget = oscRaw->mTarget;
+ 						oscData->mRate   = oscRaw->mRate;
+-						s16* oscTable    = oscRaw->mAttack.ptr(header);
++						const BEs16* oscTable = oscRaw->mAttack.ptr(header);
+ 						if (oscTable != nullptr) {
+ 							u32 tableLength = (getOscTableEndPtr(oscTable) - oscTable) * sizeof(s16);
+ 							u8* tableCopy   = new (heap, 0) u8[tableLength];
+ 							JASCalc::bcopy(oscTable, tableCopy, tableLength);
+-							oscData->mAttack = (s16*)tableCopy;
++							oscData->mAttack = (const BEs16*)tableCopy;
+ 						} else {
+ 							oscData->mAttack = nullptr;
+ 						}
+@@ -64,7 +64,7 @@ JASBasicBank* JASBNKParser::createBasicBank(void* stream)
+ 							u32 tableLength = (getOscTableEndPtr(oscTable) - oscTable) * sizeof(s16);
+ 							u8* tableCopy   = new (heap, 0) u8[tableLength];
+ 							JASCalc::bcopy(oscTable, tableCopy, tableLength);
+-							oscData->mRelease = (s16*)tableCopy;
++							oscData->mRelease = (const BEs16*)tableCopy;
+ 						} else {
+ 							oscData->mRelease = nullptr;
+ 						}
+@@ -197,7 +197,7 @@ JASOscillator::Data* JASBNKParser::findOscPtr(JASBasicBank* bank, JASBNKParser::
+  * @note Address: 0x8009AFCC
+  * @note Size: 0x14
+  */
+-s16* JASBNKParser::getOscTableEndPtr(s16* p1)
++const BEs16* JASBNKParser::getOscTableEndPtr(const BEs16* p1)
+ {
+ 	s16 v1;
+ 	do {
+diff --git a/src/JSystem/JAudio/JAS/JASBankMgr.cpp b/src/JSystem/JAudio/JAS/JASBankMgr.cpp
+index 2bea1e45a..8152dca94 100644
+--- a/src/JSystem/JAudio/JAS/JASBankMgr.cpp
++++ b/src/JSystem/JAudio/JAS/JASBankMgr.cpp
+@@ -15,7 +15,7 @@ static int sTableSize;
+ static JASBank** sBankArray;
+ static u16* sVir2PhyTable;
+ 
+-const s16 OSC_RELEASE_TABLE[6]    = { 1, 10, 0, 15, 0, 0 };
++const BETable<s16> OSC_RELEASE_TABLE[6] = { 1, 10, 0, 15, 0, 0 };
+ const JASOscillator::Data OSC_ENV = { 0, 1.0f, nullptr, OSC_RELEASE_TABLE, 1.0f, 0.0f };
+ 
+ /**
+@@ -50,7 +50,11 @@ bool registBankBNK(int bankIndex, void* data)
+ {
+ 	JASBank* pJVar1;
+ 
++#ifdef PIKMIN2_NATIVE
++	setVir2PhyTable(read_be<u32>((u8*)data + 8), bankIndex); // IBNK header: virtual bank number
++#else
+ 	setVir2PhyTable(*(u32*)((int)data + 8), bankIndex); // pointer jank
++#endif
+ 	pJVar1 = (JASBank*)JASBNKParser::createBasicBank(data);
+ 	if (!pJVar1) {
+ 		return false;
+diff --git a/src/JSystem/JAudio/JAS/JASOscillator.cpp b/src/JSystem/JAudio/JAS/JASOscillator.cpp
+index 58d4c8edc..f79d18e42 100644
+--- a/src/JSystem/JAudio/JAS/JASOscillator.cpp
++++ b/src/JSystem/JAudio/JAS/JASOscillator.cpp
+@@ -21,7 +21,7 @@ const f32 JASOscillator::relTableSquare[17]
+ 	    0.5f,               0.433012992143631f,  0.35355299711227417f, 0.25f,               0.0f };
+ // clang-format on
+ 
+-const s16 JASOscillator::oscTableForceStop[6] = { 0, 15, 0, 15, 0, 0 };
++const BETable<s16> JASOscillator::oscTableForceStop[6] = { 0, 15, 0, 15, 0, 0 };
+ 
+ /**
+  * @note Address: 0x800A2B78
+@@ -73,7 +73,7 @@ void JASOscillator::initStart(const Data* data)
+  */
+ void JASOscillator::incCounter()
+ {
+-	const s16* envelopes;
++	const BEs16* envelopes;
+ 	switch (mState) {
+ 	case STATE_Stop:
+ 	case STATE_Hold:
+@@ -179,7 +179,7 @@ bool JASOscillator::release()
+  * @note Address: 0x800A2E90
+  * @note Size: 0x374
+  */
+-f32 JASOscillator::calc(const s16* envelopes)
++f32 JASOscillator::calc(const BEs16* envelopes)
+ {
+ 	f32 val31 = 0.0f;
+ 	while (mReleaseRate <= 0.0f) {
+diff --git a/src/JSystem/JAudio/JAS/JASOuterParam.cpp b/src/JSystem/JAudio/JAS/JASOuterParam.cpp
+index 6591ff155..21c1d98cf 100644
+--- a/src/JSystem/JAudio/JAS/JASOuterParam.cpp
++++ b/src/JSystem/JAudio/JAS/JASOuterParam.cpp
+@@ -141,7 +141,7 @@ void JASOuterParam::onSwitch(u16 paramFlag)
+  * @note Address: 0x8009C558
+  * @note Size: 0x5C
+  */
+-void JASOuterParam::setFirFilter(s16* p1)
++void JASOuterParam::setFirFilter(const BEs16* p1)
+ {
+ 	mOuterUpdate |= 0x80;
+ 	mOuterSwitch |= 0x80;
+diff --git a/src/JSystem/JAudio/JAS/JASPlayer_impl.cpp b/src/JSystem/JAudio/JAS/JASPlayer_impl.cpp
+index fdc7f433d..dd89071a7 100644
+--- a/src/JSystem/JAudio/JAS/JASPlayer_impl.cpp
++++ b/src/JSystem/JAudio/JAS/JASPlayer_impl.cpp
+@@ -53,15 +53,15 @@ s16 JASPlayer::CUTOFF_TO_IIR_TABLE[] = {
+ 	0x0000, 0x0000,
+ };
+ 
+-s16 JASPlayer::sAdsTable[] = {
++BETable<s16> JASPlayer::sAdsTable[] = {
+ 	0x0000, 0x0000, 0x7FFF, 0x0000, 0x0000, 0x7FFF, 0x0000, 0x0000, 0x0000, 0x000E, 0x0000, 0x0000,
+ };
+ 
+-s16 JASPlayer::sRelTable[] = { 0, 10, 0, 15, 1, 0 };
++BETable<s16> JASPlayer::sRelTable[] = { 0, 10, 0, 15, 1, 0 };
+ 
+-s16 JASPlayer::sVibTable[] = { 0, 0, 0, 0, 12, 0x7FFF, 0, 12, 0, 0, 12, 0xC000, 0, 12, 0, 13, 0, 1 };
++BETable<s16> JASPlayer::sVibTable[] = { 0, 0, 0, 0, 12, 0x7FFF, 0, 12, 0, 0, 12, (s16)0xC000, 0, 12, 0, 13, 0, 1 };
+ 
+-s16 JASPlayer::sTreTable[] = { 0, 0, 0x7FFF, 0, 20, 0, 0, 20, 0x8001, 0, 20, 0, 0, 20, 0x7FFF, 13, 0, 1 };
++BETable<s16> JASPlayer::sTreTable[] = { 0, 0, 0x7FFF, 0, 20, 0, 0, 20, (s16)0x8001, 0, 20, 0, 0, 20, 0x7FFF, 13, 0, 1 };
+ 
+ /**
+  * @note Address: 0x8009C5B4
+diff --git a/src/JSystem/JAudio/JAS/JASSeqParser.cpp b/src/JSystem/JAudio/JAS/JASSeqParser.cpp
+index fd2aba36e..2c13ac5e9 100644
+--- a/src/JSystem/JAudio/JAS/JASSeqParser.cpp
++++ b/src/JSystem/JAudio/JAS/JASSeqParser.cpp
+@@ -666,7 +666,11 @@ int JASSeqParser::cmdPanPowSet(JASTrack* track, u32* args)
+  */
+ int JASSeqParser::cmdFIRSet(JASTrack* track, u32* args)
+ {
++#ifdef PIKMIN2_NATIVE
++	track->mExtBuffer->setFirFilter((const BEs16*)track->getSeq()->getAddr(args[0]));
++#else
+ 	track->mExtBuffer->setFirFilter((s16*)((u32)track->getSeq()->getAddr(args[0])));
++#endif
+ 	return 0;
+ }
+ 
+diff --git a/src/JSystem/JAudio/JAS/JASTrack.cpp b/src/JSystem/JAudio/JAS/JASTrack.cpp
+index e0a17ce62..fbcc44e6d 100644
+--- a/src/JSystem/JAudio/JAS/JASTrack.cpp
++++ b/src/JSystem/JAudio/JAS/JASTrack.cpp
+@@ -469,7 +469,7 @@ void JASTrack::overwriteOsc(JASChannel* channel)
+ 			if (flag & 8) {
+ 				channel->copyOsc(index, &mOscData[i]);
+ 			} else if (flag & 4) {
+-				s16* release = (s16*)mOscData[i].mRelease;
++				const BEs16* release = mOscData[i].mRelease;
+ 				channel->copyOsc(index, &mOscData[i]);
+ 				mOscData[i].mRelease = release;
+ 			}
+@@ -548,14 +548,14 @@ void JASTrack::oscSetupFull(u8 route, u32 attackOffset, u32 releaseOffset)
+ 		if (attackOffset == 0) {
+ 			mOscData[oscIdx].mAttack = nullptr;
+ 		}
+-		mOscData[oscIdx].mAttack = (s16*)(mSeqCtrl.mRawFilePtr + attackOffset);
++		mOscData[oscIdx].mAttack = (const BEs16*)(mSeqCtrl.mRawFilePtr + attackOffset);
+ 	}
+ 
+ 	if (doSetupRelease) {
+ 		if (releaseOffset == 0) {
+ 			mOscData[oscIdx].mRelease = JASPlayer::sRelTable;
+ 		}
+-		mOscData[oscIdx].mRelease = (s16*)(mSeqCtrl.mRawFilePtr + releaseOffset);
++		mOscData[oscIdx].mRelease = (const BEs16*)(mSeqCtrl.mRawFilePtr + releaseOffset);
+ 	}
+ }
+ 
+@@ -568,10 +568,10 @@ void JASTrack::oscSetupSimpleEnv(u8 setupType, u32 offset)
+ 	switch (setupType) {
+ 	case 0:
+ 		mOscData[0]         = JASPlayer::sEnvelopeDef;
+-		mOscData[0].mAttack = reinterpret_cast<s16*>(mSeqCtrl.mRawFilePtr + offset);
++		mOscData[0].mAttack = reinterpret_cast<const BEs16*>(mSeqCtrl.mRawFilePtr + offset);
+ 		break;
+ 	case 1:
+-		mOscData[0].mRelease = reinterpret_cast<const s16*>(mSeqCtrl.mRawFilePtr + offset);
++		mOscData[0].mRelease = reinterpret_cast<const BEs16*>(mSeqCtrl.mRawFilePtr + offset);
+ 		break;
+ 	}
+ }

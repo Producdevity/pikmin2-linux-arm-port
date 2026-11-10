@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 05:17:35 +0100
+Subject: [PATCH] JKRThread: message buffers hold native-size messages
+
+---
+ src/JSystem/JKernel/JKRThread.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/JSystem/JKernel/JKRThread.cpp b/src/JSystem/JKernel/JKRThread.cpp
+index 549caf8e8..4967643a1 100644
+--- a/src/JSystem/JKernel/JKRThread.cpp
++++ b/src/JSystem/JKernel/JKRThread.cpp
+@@ -91,7 +91,7 @@ JKRThread::~JKRThread()
+ void JKRThread::setCommon_mesgQueue(JKRHeap* heap, int msgCount)
+ {
+ 	mMsgCount  = msgCount;
+-	mMsgBuffer = (OSMessage*)JKRHeap::alloc(mMsgCount << 2, 0, heap);
++	mMsgBuffer = (OSMessage*)JKRHeap::alloc(mMsgCount * sizeof(OSMessage), 0, heap); // << 2 on the console
+ 	OSInitMessageQueue(&mMsgQueue, (void**)mMsgBuffer, mMsgCount);
+ 	JKRThread::sThreadList.append(&mLink);
+ 	mCurrentHeap      = 0;

@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:08 +0100
+Subject: [PATCH] Hardware-placed globals natively
+
+AT_ADDRESS gives each hardware-placed global one weak definition across
+files instead of a fixed address; Pad3Button becomes an external
+declaration.
+---
+ include/Dolphin/OS/OSUtil.h | 4 ++++
+ include/Dolphin/__start.h   | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/include/Dolphin/OS/OSUtil.h b/include/Dolphin/OS/OSUtil.h
+index 0bbf2302d..5c1179ef3 100644
+--- a/include/Dolphin/OS/OSUtil.h
++++ b/include/Dolphin/OS/OSUtil.h
+@@ -12,6 +12,10 @@ extern "C" {
+ // if-def for future proofing and so VSCode doesn't yell.
+ #ifdef __MWERKS__
+ #define AT_ADDRESS(addr) : (addr)
++#elif defined(PIKMIN2_NATIVE)
++// Hardware-placed globals become ordinary ones, defined once across all files;
++// the platform sets those the game reads (bus and core clocks).
++#define AT_ADDRESS(addr) __attribute__((weak))
+ #else
+ #define AT_ADDRESS(addr)
+ #endif
+diff --git a/include/Dolphin/__start.h b/include/Dolphin/__start.h
+index df5a33e4e..8aab8a90d 100644
+--- a/include/Dolphin/__start.h
++++ b/include/Dolphin/__start.h
+@@ -19,7 +19,11 @@ extern "C" {
+ 
+ extern void InitMetroTRK();
+ 
++#ifdef PIKMIN2_NATIVE
++extern u16 Pad3Button;
++#else
+ u16 Pad3Button : PAD3_BUTTON_ADDR;
++#endif
+ static u8 Debug_BBA = 0;
+ 
+ extern int main(int argc, char* argv[]);

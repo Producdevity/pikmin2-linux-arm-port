@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 05:37:09 +0100
+Subject: [PATCH] ebi title: inViewField returns a value
+
+---
+ src/plugProjectEbisawaU/ebiP2Title.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/plugProjectEbisawaU/ebiP2Title.cpp b/src/plugProjectEbisawaU/ebiP2Title.cpp
+index aaecd5ae1..d6f63252f 100644
+--- a/src/plugProjectEbisawaU/ebiP2Title.cpp
++++ b/src/plugProjectEbisawaU/ebiP2Title.cpp
+@@ -388,6 +388,9 @@ bool TTitleMgr::inViewField(Vector2f& pos, f32 radius)
+ 	bounds.setI(y);
+ 
+ 	bounds.in(&pos, radius);
++#if PIKMIN2_NATIVE
++	return true;
++#endif
+ }
+ 
+ /**

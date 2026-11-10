@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:57:23 +0100
+Subject: [PATCH] Shadow geometry the game fills natively is registered as
+ host-order GX arrays
+
+---
+ src/plugProjectKandoU/texCaster.cpp          | 9 +++++++++
+ src/plugProjectNishimuraU/ShadowCylinder.cpp | 4 ++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/src/plugProjectKandoU/texCaster.cpp b/src/plugProjectKandoU/texCaster.cpp
+index 634bdfff7..a86a4caa3 100644
+--- a/src/plugProjectKandoU/texCaster.cpp
++++ b/src/plugProjectKandoU/texCaster.cpp
+@@ -158,9 +158,18 @@ void Caster::draw(Graphics& gfx)
+ 	GXSetTevColor(GX_TEVREG0, color);
+ 
+ 	Mgr::sInstance->getTexture(0)->load(GX_TEXMAP0);
++#ifdef PIKMIN2_NATIVE
++	// The caster's positions and texture coordinates are native floats.
++	p2_gx_host_order_array(mVertices, mTriangleCount * 3 * sizeof(Vector3f));
++	p2_gx_host_order_array(mTexturePositions, mTriangleCount * 6 * sizeof(f32));
++#endif
+ 	GXSetArray(GX_VA_POS, mVertices, sizeof(Vector3f));
+ 	GXSetArray(GX_VA_TEX0, mTexturePositions, 8);
+ 	GXCallDisplayList((void*)mDisplayList, mDisplayListSize);
++#ifdef PIKMIN2_NATIVE
++	p2_gx_release_array(mVertices);
++	p2_gx_release_array(mTexturePositions);
++#endif
+ }
+ 
+ /**
+diff --git a/src/plugProjectNishimuraU/ShadowCylinder.cpp b/src/plugProjectNishimuraU/ShadowCylinder.cpp
+index a45ae184a..313cf26a1 100644
+--- a/src/plugProjectNishimuraU/ShadowCylinder.cpp
++++ b/src/plugProjectNishimuraU/ShadowCylinder.cpp
+@@ -98,6 +98,10 @@ void CylinderList::createCylinder(int cylinderType, f32 radius)
+ 		sCylinderVertPos[((vertexIndex + botVert * 3)) + 1] = -1.0f;
+ 		sCylinderVertPos[((vertexIndex + botVert * 3)) + 2] = radius * sinf(currentAngle);
+ 	}
++#ifdef PIKMIN2_NATIVE
++	// The cylinder positions are native floats; the table lives for the whole run.
++	p2_gx_host_order_array(sCylinderVertPos, sizeof(sCylinderVertPos));
++#endif
+ }
+ 
+ /**

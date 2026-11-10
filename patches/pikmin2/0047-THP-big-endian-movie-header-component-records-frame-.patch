@@ -1,0 +1,249 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 05:45:46 +0100
+Subject: [PATCH] THP: big-endian movie header, component records, frame sizes
+ and offset tables
+
+---
+ include/THP/THPFile.h       | 25 +++++++++++++------------
+ include/THP/THPInfo.h       | 19 ++++++++++---------
+ src/sysGCU/THPAudioDecode.c | 16 ++++++++++++++++
+ src/sysGCU/THPPlayer.c      |  6 ++++++
+ src/sysGCU/THPRead.c        |  4 ++++
+ src/sysGCU/THPVideoDecode.c | 24 ++++++++++++++++++++++++
+ 6 files changed, 73 insertions(+), 21 deletions(-)
+
+diff --git a/include/THP/THPFile.h b/include/THP/THPFile.h
+index 76f08a5fa..7d14b062e 100644
+--- a/include/THP/THPFile.h
++++ b/include/THP/THPFile.h
+@@ -2,6 +2,7 @@
+ #define _THP_THPFILE_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -9,18 +10,18 @@ extern "C" {
+ 
+ // Size 0x30
+ typedef struct THPHeader {
+-	char mMagic[4];             // _00
+-	u32 mVersion;               // _04
+-	u32 mBufferSize;            // _08
+-	u32 mAudioMaxSamples;       // _0C
+-	f32 mFrameRate;             // _10
+-	u32 mNumFrames;             // _14
+-	u32 mFirstFrameSize;        // _18
+-	u32 mMovieDataSize;         // _1C
+-	u32 mCompInfoDataOffsets;   // _20
+-	u32 mOffsetDataOffsets;     // _24
+-	u32 mMovieDataOffsets;      // _28
+-	u32 mFinalFrameDataOffsets; // _2C
++	char mMagic[4];               // _00
++	BEu32 mVersion;               // _04
++	BEu32 mBufferSize;            // _08
++	BEu32 mAudioMaxSamples;       // _0C
++	BEf32 mFrameRate;             // _10
++	BEu32 mNumFrames;             // _14
++	BEu32 mFirstFrameSize;        // _18
++	BEu32 mMovieDataSize;         // _1C
++	BEu32 mCompInfoDataOffsets;   // _20
++	BEu32 mOffsetDataOffsets;     // _24
++	BEu32 mMovieDataOffsets;      // _28
++	BEu32 mFinalFrameDataOffsets; // _2C
+ } THPHeader;
+ 
+ #ifdef __cplusplus
+diff --git a/include/THP/THPInfo.h b/include/THP/THPInfo.h
+index 400bc7074..8f3e0070c 100644
+--- a/include/THP/THPInfo.h
++++ b/include/THP/THPInfo.h
+@@ -2,6 +2,7 @@
+ #define _THP_THPINFO_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -9,23 +10,23 @@ extern "C" {
+ 
+ // Size 0xC
+ typedef struct THPVideoInfo {
+-	u32 mXSize;     // _00
+-	u32 mYSize;     // _04
+-	u32 mVideoType; // _08
++	BEu32 mXSize;     // _00
++	BEu32 mYSize;     // _04
++	BEu32 mVideoType; // _08
+ } THPVideoInfo;
+ 
+ // Size 0x10
+ typedef struct THPAudioInfo {
+-	u32 mSndChannels;   // _00
+-	u32 mSndFrequency;  // _04
+-	u32 mSndNumSamples; // _08
+-	u32 mSndNumTracks;  // _0C
++	BEu32 mSndChannels;   // _00
++	BEu32 mSndFrequency;  // _04
++	BEu32 mSndNumSamples; // _08
++	BEu32 mSndNumTracks;  // _0C
+ } THPAudioInfo;
+ 
+ // Size 0x14
+ typedef struct THPFrameCompInfo {
+-	u32 mNumComponents; // _00
+-	u8 mFrameComp[16];  // _04
++	BEu32 mNumComponents; // _00
++	u8 mFrameComp[16];    // _04
+ } THPFrameCompInfo;
+ 
+ #ifdef __cplusplus
+diff --git a/src/sysGCU/THPAudioDecode.c b/src/sysGCU/THPAudioDecode.c
+index 0fe4ad5f3..412f459fc 100644
+--- a/src/sysGCU/THPAudioDecode.c
++++ b/src/sysGCU/THPAudioDecode.c
+@@ -99,13 +99,21 @@ static void* AudioDecoderForOnMemory(void* bufPtr)
+ 
+ 		if (remaining == ActivePlayer.mHeader.mNumFrames - 1) {
+ 			if ((ActivePlayer.mPlayFlag & 1)) {
++#ifdef PIKMIN2_NATIVE
++				readSize        = read_be<s32>(readBuffer.mPtr);
++#else
+ 				readSize        = *(s32*)readBuffer.mPtr;
++#endif
+ 				readBuffer.mPtr = ActivePlayer.mMovieData;
+ 			} else {
+ 				OSSuspendThread(&AudioDecodeThread);
+ 			}
+ 		} else {
++#ifdef PIKMIN2_NATIVE
++			s32 size = read_be<s32>(readBuffer.mPtr);
++#else
+ 			s32 size = *(s32*)readBuffer.mPtr;
++#endif
+ 			readBuffer.mPtr += readSize;
+ 			readSize = size;
+ 		}
+@@ -121,10 +129,18 @@ static void AudioDecode(THPReadBuffer* readBuffer)
+ {
+ 	THPAudioBuffer* audioBuf;
+ 	s32 i;
++#ifdef PIKMIN2_NATIVE
++	BEu32* offsets;
++#else
+ 	u32* offsets;
++#endif
+ 	u8* audioData;
+ 
++#ifdef PIKMIN2_NATIVE
++	offsets   = (BEu32*)(readBuffer->mPtr + 8);
++#else
+ 	offsets   = (u32*)(readBuffer->mPtr + 8);
++#endif
+ 	audioData = &readBuffer->mPtr[ActivePlayer.mCompInfo.mNumComponents * 4] + 8;
+ 	audioBuf  = (THPAudioBuffer*)PopFreeAudioBuffer();
+ 
+diff --git a/src/sysGCU/THPPlayer.c b/src/sysGCU/THPPlayer.c
+index b1d0a7f25..e33b9ad1c 100644
+--- a/src/sysGCU/THPPlayer.c
++++ b/src/sysGCU/THPPlayer.c
+@@ -399,9 +399,15 @@ BOOL THPPlayerPrepare(int frame, u8 flag, int audioTrack)
+ 				}
+ 				gTHPReaderDvdAccess = 0;
+ 
++#ifdef PIKMIN2_NATIVE
++				ActivePlayer.mInitOffset    = ActivePlayer.mHeader.mMovieDataOffsets + read_be<u32>(&WorkBuffer[0]);
++				ActivePlayer.mInitReadFrame = frame;
++				ActivePlayer.mInitReadSize  = read_be<u32>(&WorkBuffer[1]) - read_be<u32>(&WorkBuffer[0]);
++#else
+ 				ActivePlayer.mInitOffset    = ActivePlayer.mHeader.mMovieDataOffsets + WorkBuffer[0];
+ 				ActivePlayer.mInitReadFrame = frame;
+ 				ActivePlayer.mInitReadSize  = WorkBuffer[1] - WorkBuffer[0];
++#endif
+ 
+ 			} else {
+ 				return FALSE;
+diff --git a/src/sysGCU/THPRead.c b/src/sysGCU/THPRead.c
+index 7e7a4d840..21a505091 100644
+--- a/src/sysGCU/THPRead.c
++++ b/src/sysGCU/THPRead.c
+@@ -93,7 +93,11 @@ static void* Reader(void* arg)
+ 		buf->mFrameNumber = frame;
+ 		PushReadedBuffer((OSMessage*)buf);
+ 		offset += initReadSize;
++#ifdef PIKMIN2_NATIVE
++		initReadSize = read_be<s32>(buf->mPtr);
++#else
+ 		initReadSize = *(s32*)buf->mPtr;
++#endif
+ 
+ 		curFrame = (frame + ActivePlayer.mInitReadFrame) % ActivePlayer.mHeader.mNumFrames;
+ 		if (curFrame == ActivePlayer.mHeader.mNumFrames - 1) {
+diff --git a/src/sysGCU/THPVideoDecode.c b/src/sysGCU/THPVideoDecode.c
+index 960a1577c..102b878df 100644
+--- a/src/sysGCU/THPVideoDecode.c
++++ b/src/sysGCU/THPVideoDecode.c
+@@ -125,10 +125,18 @@ static void* VideoDecoderForOnMemory(void* arg)
+ 					if ((ActivePlayer.mPlayFlag & 1) == 0)
+ 						break;
+ 
++#ifdef PIKMIN2_NATIVE
++					readSize        = read_be<s32>(readBuffer.mPtr);
++#else
+ 					readSize        = *(s32*)readBuffer.mPtr;
++#endif
+ 					readBuffer.mPtr = ActivePlayer.mMovieData;
+ 				} else {
++#ifdef PIKMIN2_NATIVE
++					s32 size = read_be<s32>(readBuffer.mPtr);
++#else
+ 					s32 size = *(s32*)readBuffer.mPtr;
++#endif
+ 					readBuffer.mPtr += readSize;
+ 					readSize = size;
+ 				}
+@@ -143,13 +151,21 @@ static void* VideoDecoderForOnMemory(void* arg)
+ 		s32 remaining = (frame + ActivePlayer.mInitReadFrame) % ActivePlayer.mHeader.mNumFrames;
+ 		if (remaining == ActivePlayer.mHeader.mNumFrames - 1) {
+ 			if ((ActivePlayer.mPlayFlag & 1)) {
++#ifdef PIKMIN2_NATIVE
++				readSize        = read_be<s32>(readBuffer.mPtr);
++#else
+ 				readSize        = *(s32*)readBuffer.mPtr;
++#endif
+ 				readBuffer.mPtr = ActivePlayer.mMovieData;
+ 			} else {
+ 				OSSuspendThread(&VideoDecodeThread);
+ 			}
+ 		} else {
++#ifdef PIKMIN2_NATIVE
++			s32 size = read_be<s32>(readBuffer.mPtr);
++#else
+ 			s32 size = *(s32*)readBuffer.mPtr;
++#endif
+ 			readBuffer.mPtr += readSize;
+ 			readSize = size;
+ 		}
+@@ -166,11 +182,19 @@ static void VideoDecode(THPReadBuffer* readBuffer)
+ {
+ 	THPTextureSet* textureSet;
+ 	s32 i;
++#ifdef PIKMIN2_NATIVE
++	BEu32* tileOffsets;
++#else
+ 	u32* tileOffsets;
++#endif
+ 	u8* tile;
+ 	BOOL old;
+ 
++#ifdef PIKMIN2_NATIVE
++	tileOffsets = (BEu32*)(readBuffer->mPtr + 8);
++#else
+ 	tileOffsets = (u32*)(readBuffer->mPtr + 8);
++#endif
+ 	tile        = &readBuffer->mPtr[ActivePlayer.mCompInfo.mNumComponents * 4] + 8;
+ 	textureSet  = (THPTextureSet*)PopFreeTextureSet();
+ 

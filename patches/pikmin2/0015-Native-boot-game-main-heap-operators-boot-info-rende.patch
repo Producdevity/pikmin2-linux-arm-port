@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:46:41 +0100
+Subject: [PATCH] Native boot: game main, heap operators, boot info, render
+ mode store, GX registers
+
+---
+ include/Dolphin/OS/OSBootInfo.h | 11 +++++++++++
+ include/System.h                |  5 +++++
+ src/Dolphin/gx/GXInit.c         | 12 ++++++++++++
+ src/JSystem/JKernel/JKRHeap.cpp | 12 ++++++++++++
+ src/plugProjectKandoU/navi.cpp  |  4 ++++
+ src/sysBootupU/sysBootup.cpp    |  4 ++++
+ src/sysGCU/system.cpp           |  3 +++
+ 7 files changed, 51 insertions(+)
+
+diff --git a/include/Dolphin/OS/OSBootInfo.h b/include/Dolphin/OS/OSBootInfo.h
+index dc538519c..e0595d2b0 100644
+--- a/include/Dolphin/OS/OSBootInfo.h
++++ b/include/Dolphin/OS/OSBootInfo.h
+@@ -23,6 +23,17 @@ typedef struct OSBootInfo {
+ 	u32 FSTMaxLength;    // _3C, length of FST area
+ } OSBootInfo;
+ 
++#ifdef PIKMIN2_NATIVE
++#ifdef __cplusplus
++extern "C" {
++#endif
++// The block the IPL leaves at physical address 0.
++OSBootInfo* __OSGetBootInfo(void);
++#ifdef __cplusplus
++}
++#endif
++#endif
++
+ // Disk header information, a.k.a. BI2 (size 0x28).
+ typedef struct BI2Debug {
+ 	int debugMonSize;  // _00
+diff --git a/include/System.h b/include/System.h
+index 335a9a375..616d6ab7b 100644
+--- a/include/System.h
++++ b/include/System.h
+@@ -15,7 +15,12 @@ struct RenderModeInfo {
+ #endif
+ };
+ // This struct represents a region of memory that will be saved through soft-resets
++#ifdef PIKMIN2_NATIVE
++extern RenderModeInfo gRenderInfoStore;
++#define RENDER_INFO_STORE (&gRenderInfoStore)
++#else
+ #define RENDER_INFO_STORE ((RenderModeInfo*)DOL_ADDR_LIMIT)
++#endif
+ 
+ struct Graphics;
+ struct OSContext;
+diff --git a/src/Dolphin/gx/GXInit.c b/src/Dolphin/gx/GXInit.c
+index 65eb22eb9..05e169100 100644
+--- a/src/Dolphin/gx/GXInit.c
++++ b/src/Dolphin/gx/GXInit.c
+@@ -220,10 +220,22 @@ GXFifoObj* GXInit(void* base, u32 size)
+ 
+ 	GXSetMisc(GX_MT_XF_FLUSH, 0);
+ 
++#ifdef PIKMIN2_NATIVE
++	// No memory-mapped GPU: register writes land in plain memory, the command
++	// stream carries the state.
++	{
++		static u32 piRegs[0x40], cpRegs[0x40], peRegs[0x40], memRegs[0x40];
++		__piReg  = piRegs;
++		__cpReg  = cpRegs;
++		__peReg  = peRegs;
++		__memReg = memRegs;
++	}
++#else
+ 	__piReg  = (void*)OSPhysicalToUncached(GX_PI_ADDR);
+ 	__cpReg  = (void*)OSPhysicalToUncached(GX_CP_ADDR);
+ 	__peReg  = (void*)OSPhysicalToUncached(GX_PE_ADDR);
+ 	__memReg = (void*)OSPhysicalToUncached(GX_MEM_ADDR);
++#endif
+ 
+ 	__GXFifoInit();
+ 
+diff --git a/src/JSystem/JKernel/JKRHeap.cpp b/src/JSystem/JKernel/JKRHeap.cpp
+index 598b8956c..ffdb2fe3b 100644
+--- a/src/JSystem/JKernel/JKRHeap.cpp
++++ b/src/JSystem/JKernel/JKRHeap.cpp
+@@ -96,7 +96,11 @@ bool JKRHeap::initArena(char** memory, u32* size, int maxHeaps)
+ 	ram_start  = (void*)OSRoundUp32B(arenaStart);
+ 	ram_end    = (void*)OSRoundDown32B(arenaHi);
+ 
++#ifdef PIKMIN2_NATIVE
++	OSBootInfo* codeStart = __OSGetBootInfo();
++#else
+ 	OSBootInfo* codeStart = (OSBootInfo*)OSPhysicalToCached(0);
++#endif
+ 	mCodeStart            = codeStart;
+ 	mCodeEnd              = ram_start;
+ 
+@@ -426,10 +430,12 @@ JKRHeapErrorHandler* JKRHeap::setErrorHandler(JKRHeapErrorHandler* newHandler)
+  * @note Size: 0x4C
+  * __nw__FUl
+  */
++#ifndef PIKMIN2_NATIVE // The port's operators route by thread (src/platform/host_allocation.cpp).
+ void* operator new(size_t byteCount)
+ {
+ 	return (JKRHeap::sCurrentHeap) ? JKRHeap::sCurrentHeap->do_alloc(byteCount, 4) : nullptr;
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x80023EF0
+@@ -460,10 +466,12 @@ void* operator new(size_t byteCount, JKRHeap* heap, int p3)
+  * @note Size: 0x4C
+  * __nwa__FUl
+  */
++#ifndef PIKMIN2_NATIVE // The port's operators route by thread (src/platform/host_allocation.cpp).
+ void* operator new[](size_t byteCount)
+ {
+ 	return (JKRHeap::sCurrentHeap) ? JKRHeap::sCurrentHeap->do_alloc(byteCount, 4) : nullptr;
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x80023FF8
+@@ -494,20 +502,24 @@ void* operator new[](size_t byteCount, JKRHeap* heap, int p3)
+  * @note Size: 0x24
+  * __dl__FPv
+  */
++#ifndef PIKMIN2_NATIVE // The port's operators route by thread (src/platform/host_allocation.cpp).
+ void operator delete(void* memory)
+ {
+ 	JKRHeap::free(memory, nullptr);
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x800240D8
+  * @note Size: 0x24
+  * __dla__FPv
+  */
++#ifndef PIKMIN2_NATIVE // The port's operators route by thread (src/platform/host_allocation.cpp).
+ void operator delete[](void* memory)
+ {
+ 	JKRHeap::free(memory, nullptr);
+ }
++#endif
+ 
+ JKRHeap::TState::TState(const JKRHeap::TState::TArgument& arg, const JKRHeap::TState::TLocation& location)
+     : mArgument(arg)
+diff --git a/src/plugProjectKandoU/navi.cpp b/src/plugProjectKandoU/navi.cpp
+index 29c25f8fc..a8b0621bc 100644
+--- a/src/plugProjectKandoU/navi.cpp
++++ b/src/plugProjectKandoU/navi.cpp
+@@ -135,7 +135,11 @@ void Navi::onInit(Game::CreatureInitArg* arg)
+ 	mUnusedFlag2   = 0;
+ 
+ 	mCollTree->createFromFactory(mModel, naviMgr->mCollData, nullptr);
++#ifdef PIKMIN2_NATIVE
++	JUT_ASSERTLINE(838, mCollTree->mPart != nullptr,
++#else
+ 	JUT_ASSERTLINE(838, ((int)mCollTree->mPart) >= 0x80000000,
++#endif
+ 	               "ザンーー（・д・）−−ネン\n"); // 'disappointttttt D: ?? ment' (lol)
+ 	mCollTree->attachModel(mModel);
+ 
+diff --git a/src/sysBootupU/sysBootup.cpp b/src/sysBootupU/sysBootup.cpp
+index aefaa0e6c..9b2eba789 100644
+--- a/src/sysBootupU/sysBootup.cpp
++++ b/src/sysBootupU/sysBootup.cpp
+@@ -7,7 +7,11 @@
+  * @note Address: 0x804111B4
+  * @note Size: 0x50
+  */
++#ifdef PIKMIN2_NATIVE
++int pikmin2_main()
++#else
+ int main()
++#endif
+ {
+ 	OSReport("bootup -----------------------\n");
+ 
+diff --git a/src/sysGCU/system.cpp b/src/sysGCU/system.cpp
+index 9f77bbc18..bf1c95e62 100644
+--- a/src/sysGCU/system.cpp
++++ b/src/sysGCU/system.cpp
+@@ -90,6 +90,9 @@ static GXRenderModeObj* sRenderModeTable[4]
+     = { &localNtsc608x448IntDf, &localNtsc608x448IntDfProg, &localPal608x448IntDf, &localPal60608x448IntDf };
+ 
+ System::ERenderMode System::mRenderMode;
++#ifdef PIKMIN2_NATIVE
++RenderModeInfo gRenderInfoStore;
++#endif
+ System* sys;
+ #if defined(VERSION_PAL)
+ BitFlag<u32> System::mFlags;

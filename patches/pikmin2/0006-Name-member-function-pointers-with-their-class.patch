@@ -1,0 +1,271 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] Name member function pointers with their class
+
+MWCC accepted unqualified member names (with or without &) where a
+pointer to member is expected; write &Class::member.
+---
+ src/plugProjectKandoU/creature.cpp            | 2 +-
+ src/plugProjectKandoU/navi.cpp                | 4 ++--
+ src/plugProjectKandoU/pelletMgr.cpp           | 2 +-
+ src/plugProjectKandoU/pikiMgr.cpp             | 2 +-
+ src/plugProjectKandoU/singleGS_CaveResult.cpp | 2 +-
+ src/plugProjectKandoU/singleGS_Ending.cpp     | 2 +-
+ src/plugProjectKandoU/singleGS_FileSelect.cpp | 2 +-
+ src/plugProjectKandoU/singleGS_WorldMap.cpp   | 2 +-
+ src/plugProjectKandoU/singleGS_Zukan.cpp      | 6 +++---
+ src/plugProjectKandoU/singleGameSection.cpp   | 4 ++--
+ src/plugProjectKandoU/vsGS_Load.cpp           | 4 ++--
+ src/plugProjectKandoU/vsGS_Result.cpp         | 2 +-
+ src/plugProjectKandoU/vsGS_Title.cpp          | 2 +-
+ src/sysGCU/bootSection.cpp                    | 4 ++--
+ src/sysGCU/demoSection.cpp                    | 2 +-
+ src/sysGCU/moviePlayer.cpp                    | 2 +-
+ 16 files changed, 22 insertions(+), 22 deletions(-)
+
+diff --git a/src/plugProjectKandoU/creature.cpp b/src/plugProjectKandoU/creature.cpp
+index 6d105a8ce..1b8712d0e 100644
+--- a/src/plugProjectKandoU/creature.cpp
++++ b/src/plugProjectKandoU/creature.cpp
+@@ -633,7 +633,7 @@ void Creature::checkCollision(CellObject* other)
+ 	isDebugCollision();
+ 
+ 	Delegate3<Creature, CollPart*, CollPart*, Vector3f&> delegate
+-	    = Delegate3<Creature, CollPart*, CollPart*, Vector3f&>(this, &resolveOneColl);
++	    = Delegate3<Creature, CollPart*, CollPart*, Vector3f&>(this, &Creature::resolveOneColl);
+ 	currOp = creatureObj;
+ 
+ 	if (isDebugCollision()) {
+diff --git a/src/plugProjectKandoU/navi.cpp b/src/plugProjectKandoU/navi.cpp
+index 35d0c0b43..29c25f8fc 100644
+--- a/src/plugProjectKandoU/navi.cpp
++++ b/src/plugProjectKandoU/navi.cpp
+@@ -442,7 +442,7 @@ void Navi::applyDopes(int sprayType, Vector3f& sprayOrigin)
+ {
+ 	if (sprayType == SPRAY_TYPE_BITTER) {
+ 		Sys::Sphere searchCirc(sprayOrigin, 140.0f);
+-		Delegate1<Game::Navi, Game::CellObject*> funcCallback(this, applyDopeSmoke);
++		Delegate1<Game::Navi, Game::CellObject*> funcCallback(this, &Game::Navi::applyDopeSmoke);
+ 
+ 		cellMgr->mapSearch(searchCirc, &funcCallback);
+ 		return;
+@@ -913,7 +913,7 @@ void Navi::update()
+ 		return;
+ 	}
+ 
+-	if (abs(mFootmarks->mLastUpdateTime - gameSystem->mFrameTimer) > 10) {
++	if (abs((int)(mFootmarks->mLastUpdateTime - gameSystem->mFrameTimer)) > 10) {
+ 		Footmark mark;
+ 		mark.mPosition = getPosition();
+ 		mFootmarks->add(mark);
+diff --git a/src/plugProjectKandoU/pelletMgr.cpp b/src/plugProjectKandoU/pelletMgr.cpp
+index ad8726968..186eb5234 100644
+--- a/src/plugProjectKandoU/pelletMgr.cpp
++++ b/src/plugProjectKandoU/pelletMgr.cpp
+@@ -2767,7 +2767,7 @@ void BasePelletMgr::useModelMgr(int arg1, u32 arg2)
+ 	}
+ 
+ 	mModelMgr = new SysShape::ModelMgr(mConfigList->mConfigCnt, mModelData, arg1, arg2, modelType,
+-	                                   new Delegate1<BasePelletMgr, SysShape::Model*>(this, &createModelCallback));
++	                                   new Delegate1<BasePelletMgr, SysShape::Model*>(this, &BasePelletMgr::createModelCallback));
+ }
+ 
+ /**
+diff --git a/src/plugProjectKandoU/pikiMgr.cpp b/src/plugProjectKandoU/pikiMgr.cpp
+index 3aa6f132f..026e59fa0 100644
+--- a/src/plugProjectKandoU/pikiMgr.cpp
++++ b/src/plugProjectKandoU/pikiMgr.cpp
+@@ -205,7 +205,7 @@ void PikiMgr::load(int viewNum)
+ 
+ 	sys->heapStatusStart("pikmin-ModelMgr", nullptr);
+ 	mModelMgr = new SysShape::ModelMgr(PikiColorCount, &mBluPikiModel, MAX_PIKI_COUNT, 0x20000, viewNum,
+-	                                   new Delegate1<PikiMgr, SysShape::Model*>(this, createModelCallback));
++	                                   new Delegate1<PikiMgr, SysShape::Model*>(this, &PikiMgr::createModelCallback));
+ 	sys->heapStatusEnd("pikmin-ModelMgr");
+ 
+ 	for (int i = 0; i < PikiHappaCount; i++) {
+diff --git a/src/plugProjectKandoU/singleGS_CaveResult.cpp b/src/plugProjectKandoU/singleGS_CaveResult.cpp
+index 7d16e6eca..659477d5a 100644
+--- a/src/plugProjectKandoU/singleGS_CaveResult.cpp
++++ b/src/plugProjectKandoU/singleGS_CaveResult.cpp
+@@ -32,7 +32,7 @@ CaveResultState::CaveResultState()
+     : State(SGS_CaveResult)
+ {
+ 	mController   = new Controller(JUTGamePad::PORT_0);
+-	mLoadCallback = new Delegate<CaveResultState>(this, &loadResource);
++	mLoadCallback = new Delegate<CaveResultState>(this, &CaveResultState::loadResource);
+ 	mBackupHeap   = nullptr;
+ 	mMainHeap     = nullptr;
+ }
+diff --git a/src/plugProjectKandoU/singleGS_Ending.cpp b/src/plugProjectKandoU/singleGS_Ending.cpp
+index 59f2dc58d..69a636f7a 100644
+--- a/src/plugProjectKandoU/singleGS_Ending.cpp
++++ b/src/plugProjectKandoU/singleGS_Ending.cpp
+@@ -25,7 +25,7 @@ EndingState::EndingState()
+ {
+ 	mFlag       = 0;
+ 	mController = new Controller(Controller::PORT_0);
+-	mDelegate   = new Delegate<EndingState>(this, dvdload);
++	mDelegate   = new Delegate<EndingState>(this, &EndingState::dvdload);
+ }
+ 
+ /**
+diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+index 891148aee..7ea39364e 100644
+--- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
++++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+@@ -79,7 +79,7 @@ void FileState::exec(SingleGameSection* game)
+ 		mMainHeap   = JKRExpHeap::create(mBackupHeap->getFreeSize(), mBackupHeap, true);
+ 		mMainHeap->becomeCurrentHeap();
+ 
+-		mLoadDelegate = new Delegate<FileState>(this, dvdload);
++		mLoadDelegate = new Delegate<FileState>(this, &FileState::dvdload);
+ 		game->loadSync(mLoadDelegate, false);
+ 		mFSMgr->start();
+ 		mIsNotInitialized = false;
+diff --git a/src/plugProjectKandoU/singleGS_WorldMap.cpp b/src/plugProjectKandoU/singleGS_WorldMap.cpp
+index a0e3ac158..ce2841030 100644
+--- a/src/plugProjectKandoU/singleGS_WorldMap.cpp
++++ b/src/plugProjectKandoU/singleGS_WorldMap.cpp
+@@ -28,7 +28,7 @@ SelectState::SelectState()
+     : State(SGS_Select)
+ {
+ 	mController       = new Controller(JUTGamePad::PORT_0);
+-	mDvdLoadCallback  = new Delegate<SelectState>(this, &dvdload);
++	mDvdLoadCallback  = new Delegate<SelectState>(this, &SelectState::dvdload);
+ 	mPreviousCourseID = -1;
+ }
+ 
+diff --git a/src/plugProjectKandoU/singleGS_Zukan.cpp b/src/plugProjectKandoU/singleGS_Zukan.cpp
+index 7313c0ab4..12f430389 100644
+--- a/src/plugProjectKandoU/singleGS_Zukan.cpp
++++ b/src/plugProjectKandoU/singleGS_Zukan.cpp
+@@ -524,9 +524,9 @@ void ZukanState::init(SingleGameSection* game, StateArg* arg)
+ 	JUT_ASSERTLINE(1031, mExtraHeapFor2D, "ExtraHeapFor2D null\n");
+ 	mDebugParms = new IllustratedBook::DebugParms;
+ 	game->addGenNode(mDebugParms);
+-	mDelegateLoadMain   = new Delegate<ZukanState>(this, dvdloadA);
+-	mDelegateLoadEnemy  = new Delegate<ZukanState>(this, dvdloadB_teki);
+-	mDelegateLoadPellet = new Delegate<ZukanState>(this, dvdloadB_pellet);
++	mDelegateLoadMain   = new Delegate<ZukanState>(this, &ZukanState::dvdloadA);
++	mDelegateLoadEnemy  = new Delegate<ZukanState>(this, &ZukanState::dvdloadB_teki);
++	mDelegateLoadPellet = new Delegate<ZukanState>(this, &ZukanState::dvdloadB_pellet);
+ 	game->mDisplayWiper = game->mWipeInFader;
+ 	game->mWipeInFader->start(1.0f);
+ 	game->refreshHIO();
+diff --git a/src/plugProjectKandoU/singleGameSection.cpp b/src/plugProjectKandoU/singleGameSection.cpp
+index e6043f79f..b6b50c809 100644
+--- a/src/plugProjectKandoU/singleGameSection.cpp
++++ b/src/plugProjectKandoU/singleGameSection.cpp
+@@ -248,7 +248,7 @@ SingleGameSection::SingleGameSection(JKRHeap* heap)
+     , mOpenMenuFlags(0)
+ {
+ 	mPlayerMode       = 2;
+-	mCaveSaveCallback = new Delegate<Game::SingleGameSection>(this, saveCaveMore);
++	mCaveSaveCallback = new Delegate<Game::SingleGameSection>(this, &Game::SingleGameSection::saveCaveMore);
+ 	newCaveOtakaraEarningsAndDrops();
+ }
+ 
+@@ -286,7 +286,7 @@ void SingleGameSection::onInit()
+ 	clearCaveMenus();
+ 
+ 	mUnusedFlag       = false;
+-	mLoadGameCallback = new Delegate<SingleGameSection>(this, setupFloatMemory);
++	mLoadGameCallback = new Delegate<SingleGameSection>(this, &SingleGameSection::setupFloatMemory);
+ 
+ 	mFsm = new SingleGame::FSM;
+ 	mFsm->init(this);
+diff --git a/src/plugProjectKandoU/vsGS_Load.cpp b/src/plugProjectKandoU/vsGS_Load.cpp
+index b74a683a1..2eb3ec6b6 100644
+--- a/src/plugProjectKandoU/vsGS_Load.cpp
++++ b/src/plugProjectKandoU/vsGS_Load.cpp
+@@ -24,7 +24,7 @@ LoadState::LoadState()
+     , mNeedClearHeap(0)
+ {
+ 	mController = new Controller(JUTGamePad::PORT_0);
+-	mDelegate   = new Delegate<Game::VsGame::LoadState>(this, &dvdLoad);
++	mDelegate   = new Delegate<Game::VsGame::LoadState>(this, &Game::VsGame::LoadState::dvdLoad);
+ }
+ 
+ /**
+@@ -101,7 +101,7 @@ void LoadState::exec(VsGameSection* section)
+ 			if (mDvdThreadCommand.mMode == DvdThreadCommand::CM_Completed) {
+ 				Screen::gGame2DMgr->set_FloorVS_LoadEnd();
+ 				if (mController->isButtonDown(JUTGamePad::PRESS_A | JUTGamePad::PRESS_START)) {
+-					PSSystem::spSysIF->playSystemSe(PSSE_SY_FLOOR_COMPLETE, nullptr);
++					PSSystem::spSysIF->playSystemSe(PSSE_SY_FLOOR_COMPLETE, 0);
+ 					mAutoStartTime = 0.0f;
+ 				}
+ 			}
+diff --git a/src/plugProjectKandoU/vsGS_Result.cpp b/src/plugProjectKandoU/vsGS_Result.cpp
+index 11d8866df..17e91e5e2 100644
+--- a/src/plugProjectKandoU/vsGS_Result.cpp
++++ b/src/plugProjectKandoU/vsGS_Result.cpp
+@@ -30,7 +30,7 @@ ResultState::ResultState()
+ 	mEndFlags.clear();
+ 	mPlayer1Controller = new Controller(JUTGamePad::PORT_0);
+ 	mPlayer2Controller = new Controller(JUTGamePad::PORT_1);
+-	mDelegate          = new Delegate<ResultState>(this, &dvdload);
++	mDelegate          = new Delegate<ResultState>(this, &ResultState::dvdload);
+ }
+ 
+ /**
+diff --git a/src/plugProjectKandoU/vsGS_Title.cpp b/src/plugProjectKandoU/vsGS_Title.cpp
+index 9b71991e2..deef0e5d7 100644
+--- a/src/plugProjectKandoU/vsGS_Title.cpp
++++ b/src/plugProjectKandoU/vsGS_Title.cpp
+@@ -34,7 +34,7 @@ TitleState::TitleState()
+     : State(VGS_Title)
+ {
+ 	mPlayer1Controller = new Controller(JUTGamePad::PORT_0);
+-	mDelegate          = new Delegate<Game::VsGame::TitleState>(this, &dvdload);
++	mDelegate          = new Delegate<Game::VsGame::TitleState>(this, &Game::VsGame::TitleState::dvdload);
+ 	mPlayer2Controller = new Controller(JUTGamePad::PORT_1);
+ }
+ 
+diff --git a/src/sysGCU/bootSection.cpp b/src/sysGCU/bootSection.cpp
+index cdfe30436..dc6f16e65 100644
+--- a/src/sysGCU/bootSection.cpp
++++ b/src/sysGCU/bootSection.cpp
+@@ -1142,12 +1142,12 @@ void BootSection::run()
+ {
+ 	mDisplayHeap->becomeCurrentHeap();
+ 	sys->dvdLoadUseCallBack(&mThreadCommand, new Delegate<BootSection>(this, &BootSection::loadBootResource));
+-	runWait(&waitLoadResource);
++	runWait(&BootSection::waitLoadResource);
+ 	sys->loadResourceFirst();
+ 	setMode(SID_LoadResourceFirst);
+ 	::Section::run();
+ 	gPikmin2AramMgr->setLoadPermission(false);
+-	runWait(&waitLoadResource);
++	runWait(&BootSection::waitLoadResource);
+ 	sys->heapStatusDump(true);
+ 	mIsMainActive = false;
+ }
+diff --git a/src/sysGCU/demoSection.cpp b/src/sysGCU/demoSection.cpp
+index 56a685b5c..24c8fd1e3 100644
+--- a/src/sysGCU/demoSection.cpp
++++ b/src/sysGCU/demoSection.cpp
+@@ -153,7 +153,7 @@ void Section::doLoadingStart()
+ {
+ 	mMoviePlayer.load((Game::THPPlayer::EMovieIndex)sMovieIndexTable[sMovieIndex]);
+ 
+-	Delegate<Section>* delegate = new Delegate<Section>(this, &loadResource);
++	Delegate<Section>* delegate = new Delegate<Section>(this, &Section::loadResource);
+ 	sys->dvdLoadUseCallBack(&mThreadCommand, delegate);
+ }
+ 
+diff --git a/src/sysGCU/moviePlayer.cpp b/src/sysGCU/moviePlayer.cpp
+index 7cfb29cd3..af7cbd2f5 100644
+--- a/src/sysGCU/moviePlayer.cpp
++++ b/src/sysGCU/moviePlayer.cpp
+@@ -57,7 +57,7 @@ MoviePlayer::MoviePlayer()
+ 	mTextControl   = nullptr;
+ 	allocMovieHeap(MOVIEPLAYER_HEAP_SIZE);
+ 	allocContexts();
+-	mDelegate3 = new Delegate<MoviePlayer>(this, loadResource);
++	mDelegate3 = new Delegate<MoviePlayer>(this, &MoviePlayer::loadResource);
+ }
+ 
+ /**

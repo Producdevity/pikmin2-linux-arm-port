@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:40:10 +0100
+Subject: [PATCH] Memory card commands: queue slot size is the native command
+ size
+
+---
+ src/sysGCU/memoryCard.cpp           | 18 +++++++++++++++
+ src/sysGCU/pikmin2MemoryCardMgr.cpp | 35 ++++++++++++++++++++++++++---
+ 2 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/src/sysGCU/memoryCard.cpp b/src/sysGCU/memoryCard.cpp
+index c662008f6..3ec6f6973 100644
+--- a/src/sysGCU/memoryCard.cpp
++++ b/src/sysGCU/memoryCard.cpp
+@@ -1,6 +1,7 @@
+ #include "MemoryCardMgr.h"
+ #include "System.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ static CARDMemoryCard ATTRIBUTE_ALIGN(32) sCardWorkArea;
+ 
+@@ -72,7 +73,12 @@ void MemoryCardMgr::setCommand(int flags)
+ bool MemoryCardMgr::setCommand(MemoryCardMgrCommandBase* command)
+ {
+ 	bool check = true;
++#ifdef PIKMIN2_NATIVE
++	// A command must fit a queue slot; 0x20 was the console's slot size.
++	P2ASSERTLINE(225, (command->getClassSize() <= sizeof(MemoryCardMgrCommand)));
++#else
+ 	P2ASSERTLINE(225, (command->getClassSize() <= 0x20));
++#endif
+ 	OSLockMutex(&mOsMutex);
+ 	u32 i = 0;
+ 	while (true) {
+@@ -94,8 +100,13 @@ bool MemoryCardMgr::setCommand(MemoryCardMgrCommandBase* command)
+ 				// I have tried SO HARD to find another match here
+ 				// but nothing works. this is so stupid but it fixes the registers here and where
+ 				// it's inlined. please fix this if you find a better solution -HP
++#ifdef PIKMIN2_NATIVE
++				// The console code addressed mCommands as this + 4 (behind MWCC's vtable pointer).
++				memcpy(&cmd[j], (void*)command, sizeof(MemoryCardMgrCommand));
++#else
+ 				u8* base = (u8*)this + j * sizeof(MemoryCardMgrCommand);
+ 				memcpy(base++ + 4, (void*)command, sizeof(MemoryCardMgrCommand));
++#endif
+ 
+ 				mIsCard++;
+ 				P2ASSERTLINE(254, (u32)mIsCard <= 5);
+@@ -666,8 +677,15 @@ u32 MemoryCardMgr::calcCheckSum(void* dataptr, u32 length)
+ 	u16 checksum    = 0;
+ 
+ 	for (i = 0, p = (u16*)dataptr; i < length; i++, p++) {
++#ifdef PIKMIN2_NATIVE
++		// The card data is big-endian, as the console summed it.
++		u16 word = read_be<u16>(p);
++		checksum += word;
++		checksumInv += ~word;
++#else
+ 		checksum += *p;
+ 		checksumInv += ~*p;
++#endif
+ 	}
+ 	return checksum << 0x10 | checksumInv;
+ }
+diff --git a/src/sysGCU/pikmin2MemoryCardMgr.cpp b/src/sysGCU/pikmin2MemoryCardMgr.cpp
+index 608ec456b..afa46c467 100644
+--- a/src/sysGCU/pikmin2MemoryCardMgr.cpp
++++ b/src/sysGCU/pikmin2MemoryCardMgr.cpp
+@@ -19,6 +19,24 @@ char* cFileName = "Pikmin2_SaveData";
+  * @note Address: 0x804428AC
+  * @note Size: 0x3C
+  */
++#ifdef PIKMIN2_NATIVE
++Player::Player()
++    : mFlag(0)
++{
++	mSaveCount   = 0;
++	mDay         = 0;
++	mRedPikis    = 0;
++	mBluePikis   = 0;
++	mYellowPikis = 0;
++	mWhitePikis  = 0;
++	mPurplePikis = 0;
++	mPokos       = 0;
++	mTreasures   = 0;
++	mCaveID      = 0;
++	mCaveFloor   = 0;
++	mPlayTime    = 0;
++}
++#else
+ Player::Player()
+     : mFlag(0)
+     , mSaveCount(0)
+@@ -35,6 +53,7 @@ Player::Player()
+     , mPlayTime(0)
+ {
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x804428E8
+@@ -1729,11 +1748,11 @@ bool Mgr::getIndexInvalidPlayerInfo(int* outPlayerIndex, s8* outFileIndex, s8 ta
+ 			if (info->mSaveSlotIndex == targetFileIndex && info->mMagic == 'PlVa' && checkValue
+ 			    && info->mPlayer.mSaveCount >= targetSaveCount) {
+ #if defined(VERSION_PAL)
+-				JUT_ASSERTLINE(3177, targetSaveCount == 1, "card [%d] memory[%d]\n", info->mPlayer.mSaveCount, targetSaveCount);
++				JUT_ASSERTLINE(3177, targetSaveCount == 1, "card [%d] memory[%d]\n", (u32)info->mPlayer.mSaveCount, targetSaveCount);
+ #elif defined(VERSION_JP)
+-				JUT_ASSERTLINE(3142, targetSaveCount == 1, "card [%d] memory[%d]\n", info->mPlayer.mSaveCount, targetSaveCount);
++				JUT_ASSERTLINE(3142, targetSaveCount == 1, "card [%d] memory[%d]\n", (u32)info->mPlayer.mSaveCount, targetSaveCount);
+ #else
+-				JUT_ASSERTLINE(3148, targetSaveCount == 1, "card [%d] memory[%d]\n", info->mPlayer.mSaveCount, targetSaveCount);
++				JUT_ASSERTLINE(3148, targetSaveCount == 1, "card [%d] memory[%d]\n", (u32)info->mPlayer.mSaveCount, targetSaveCount);
+ #endif
+ 				isValid    = false;
+ 				mErrorCode = ERRORCODE_SerialNoUnset;
+@@ -2064,3 +2083,13 @@ bool MemoryCard::Mgr::doCheckCardStat(CARDStat* cardStat)
+ 
+ } // namespace MemoryCard
+ } // namespace Game
++
++#ifdef PIKMIN2_NATIVE
++// MemoryCardMgr::setCommand copies commands into MemoryCardMgrCommand queue slots.
++#if defined(VERSION_PAL)
++static_assert(sizeof(Game::MemoryCard::MgrCommandLoadGameOption) <= sizeof(MemoryCardMgrCommand), "command fits a queue slot");
++#endif
++static_assert(sizeof(Game::MemoryCard::MgrCommandCopyPlayer) <= sizeof(MemoryCardMgrCommand), "command fits a queue slot");
++static_assert(sizeof(Game::MemoryCard::MgrCommandPlayerNo) <= sizeof(MemoryCardMgrCommand), "command fits a queue slot");
++static_assert(sizeof(Game::MemoryCard::MgrCommandGetPlayerHeader) <= sizeof(MemoryCardMgrCommand), "command fits a queue slot");
++#endif

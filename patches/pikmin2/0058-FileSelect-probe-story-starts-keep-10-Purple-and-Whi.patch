@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 16:32:30 +0100
+Subject: [PATCH] FileSelect: probe story starts keep 10 Purple and White
+ Pikmin in the ship
+
+---
+ src/plugProjectKandoU/singleGS_FileSelect.cpp | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+index 6bb8685e2..57ed8d2d0 100644
+--- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
++++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+@@ -150,9 +150,10 @@ void FileState::startGame(SingleGameSection* game)
+ 			for (int color = Blue; color <= Yellow; color++) {
+ 				playData->mPikiContainer.getCount(color, Leaf) = 60;
+ 			}
+-			// Purple and White Pikmin waiting in the ship play their first-arrival movies on the surface.
+-			playData->mPikiContainer.getCount(Purple, Leaf) = 20;
+-			playData->mPikiContainer.getCount(White, Leaf)  = 20;
++			// Purple and White Pikmin waiting in the ship play their first-arrival movies on the surface;
++			// fewer than 20 of each, or the first caves' Candypop Buds of that colour stop appearing.
++			playData->mPikiContainer.getCount(Purple, Leaf) = 10;
++			playData->mPikiContainer.getCount(White, Leaf)  = 10;
+ 			if (course < 0) {
+ 				// The debt-repaid ending through the game's own route: a day in Awakening Wood with
+ 				// the debt's Pokos starts the repay demo, which enters the ending (movie, staff roll, results).

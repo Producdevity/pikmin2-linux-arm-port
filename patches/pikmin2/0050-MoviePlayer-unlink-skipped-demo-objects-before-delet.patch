@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 10:01:17 +0100
+Subject: [PATCH] MoviePlayer: unlink skipped demo objects before deleting them
+
+---
+ src/sysGCU/moviePlayer.cpp | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/sysGCU/moviePlayer.cpp b/src/sysGCU/moviePlayer.cpp
+index 10eca704f..c1c01b40f 100644
+--- a/src/sysGCU/moviePlayer.cpp
++++ b/src/sysGCU/moviePlayer.cpp
+@@ -918,12 +918,28 @@ void MoviePlayer::skip()
+ 
+ 	// gets rid of all objects with IDs starting with #
+ 	JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>& objects = mStudioControl->referObjectContainer();
++#ifdef PIKMIN2_NATIVE
++	// The console deletes these objects but leaves them linked, and the fast-forward that
++	// follows reaches them through stb::TObject's empty handlers. Clang's destructors
++	// leave the abstract JStudio::TObject vtable instead, so unlink each one first.
++	for (JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>::iterator it = objects.begin(); it != objects.end();) {
++		JStudio::stb::TObject* object = it.operator->();
++		char* id                      = (char*)object->mIDString;
++		if (id[0] == '#') {
++			it = objects.Erase(object);
++			delete object;
++		} else {
++			++it;
++		}
++	}
++#else
+ 	for (JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>::iterator it = objects.begin(); it != objects.end(); ++it) {
+ 		char* id = (char*)it->mIDString;
+ 		if (id[0] == '#') {
+ 			delete it.operator->();
+ 		}
+ 	}
++#endif
+ }
+ 
+ /**

@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:08 +0100
+Subject: [PATCH] Armor fail state reads the enemy it was given
+
+StateFail::exec cast its own uninitialized variable; the original code
+reads the enemy argument (r4).
+---
+ src/plugProjectNishimuraU/ArmorState.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/plugProjectNishimuraU/ArmorState.cpp b/src/plugProjectNishimuraU/ArmorState.cpp
+index 9714d11e9..1f463537b 100644
+--- a/src/plugProjectNishimuraU/ArmorState.cpp
++++ b/src/plugProjectNishimuraU/ArmorState.cpp
+@@ -728,7 +728,7 @@ void StateFail::init(EnemyBase* enemy, StateArg* stateArg)
+  */
+ void StateFail::exec(EnemyBase* enemy)
+ {
+-	Obj* armor = OBJ(armor);
++	Obj* armor = OBJ(enemy);
+ 	if (armor->mHealth <= 0.0f) {
+ 		transit(armor, ARMOR_Dead, nullptr);
+ 		return;

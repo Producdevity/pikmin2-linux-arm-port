@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 05:02:57 +0100
+Subject: [PATCH] JAudio: channel pool blocks sized by the native JASChannel
+ and linked by full pointers
+
+---
+ src/JSystem/JAudio/JAS/JASAudioThread.cpp | 4 ++++
+ src/JSystem/JAudio/JAS/JASHeapCtrl.cpp    | 6 +++++-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/JSystem/JAudio/JAS/JASAudioThread.cpp b/src/JSystem/JAudio/JAS/JASAudioThread.cpp
+index 2f228f7a2..444402665 100644
+--- a/src/JSystem/JAudio/JAS/JASAudioThread.cpp
++++ b/src/JSystem/JAudio/JAS/JASAudioThread.cpp
+@@ -58,7 +58,11 @@ void* JASAudioThread::run()
+ 	JASDSPChannel::initAll();
+ 
+ 	JASSingletonHolder<JASMemPool<JASChannel, JASThreadingModel::SingleThreaded>, JASCreationPolicy::NewFromRootHeap>::getInstance()
++#ifdef PIKMIN2_NATIVE
++	    ->newMemPool(sizeof(JASChannel), 0x48);
++#else
+ 	    ->newMemPool(0x118, 0x48);
++#endif
+ 	JASDriver::startDMA();
+ 
+ 	while (true) {
+diff --git a/src/JSystem/JAudio/JAS/JASHeapCtrl.cpp b/src/JSystem/JAudio/JAS/JASHeapCtrl.cpp
+index 4afdb43cf..a00238ba5 100644
+--- a/src/JSystem/JAudio/JAS/JASHeapCtrl.cpp
++++ b/src/JSystem/JAudio/JAS/JASHeapCtrl.cpp
+@@ -505,8 +505,12 @@ void JASGenericMemPool::newMemPool(u32 size, int memCount)
+ 		u8* mems = new (JASDram, 0) u8[size];
+ 		// some nonsense here, but it works, the data type of _00/_04 is probably wrong
+ 		// judging by the following 2 functions, everything seems off with all the casting
++#ifdef PIKMIN2_NATIVE
++		((void**)mems)[0] = mNextFreeBlock; // alloc() reads the link as a pointer
++#else
+ 		((u32*)mems)[0] = (u32)mNextFreeBlock;
+-		mNextFreeBlock  = (void**)mems;
++#endif
++		mNextFreeBlock = (void**)mems;
+ 
+ 		if (mFirstFreeBlock == nullptr) {
+ 			mFirstFreeBlock = (void**)mems;

@@ -1,0 +1,3235 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] Scope case bodies whose initializations a switch jump
+ bypasses
+
+Wrap such case bodies in braces. Where a variable is shared between
+cases, declare it before the switch and assign it in each case instead.
+---
+ src/JSystem/J2D/J2DManage.cpp                 |  3 +-
+ src/JSystem/J2D/J2DPrint.cpp                  | 15 +++++---
+ src/JSystem/J3D/J3DModelLoaderCalcSize.cpp    |  3 +-
+ src/JSystem/J3D/J3DShapeMtx.cpp               |  6 ++--
+ src/JSystem/J3DU/J3DUMotion.cpp               |  8 +++--
+ src/JSystem/JAudio/JAS/JASSeqParser.cpp       |  6 ++--
+ src/JSystem/JAudio/JAS/JASTrack.cpp           | 24 ++++++++-----
+ src/JSystem/JKernel/JKRAramArchive.cpp        |  5 +--
+ src/JSystem/JKernel/JKRMemArchive.cpp         |  3 +-
+ src/JSystem/JMessage/processor.cpp            | 16 ++++++---
+ src/JSystem/JMessage/resource.cpp             |  3 +-
+ src/JSystem/JStudio/functionvalue.cpp         |  3 +-
+ src/JSystem/JStudio/stb.cpp                   | 15 +++++---
+ src/JSystem/JStudio_JAudio/object-sound.cpp   |  9 ++---
+ src/JSystem/JStudio_JStage/object-camera.cpp  |  3 +-
+ src/JSystem/JStudio_JStage/object-light.cpp   |  3 +-
+ src/JSystem/JUtility/JUTCacheFont.cpp         |  3 +-
+ src/plugProjectEbisawaU/ebiCardEReader.cpp    |  3 +-
+ src/plugProjectEbisawaU/ebiMainTitleMgr.cpp   |  3 +-
+ src/plugProjectEbisawaU/ebiP2TitleChappy.cpp  |  3 +-
+ src/plugProjectEbisawaU/ebiP2TitleKogane.cpp  |  3 +-
+ src/plugProjectEbisawaU/ebiP2TitlePikmin.cpp  | 10 +++---
+ src/plugProjectEbisawaU/ebiSaveMgr.cpp        |  9 +++--
+ .../ebiScreenFileSelect_Mgr.cpp               |  3 +-
+ src/plugProjectEbisawaU/ebiScreenOmake.cpp    |  6 ++--
+ .../ebiScreenOmakeCardE.cpp                   |  3 +-
+ src/plugProjectEbisawaU/ebiScreenProgre.cpp   |  6 ++--
+ src/plugProjectEbisawaU/efxPikmin.cpp         |  3 +-
+ src/plugProjectHikinoU/PSAutoBgm.cpp          |  5 +--
+ src/plugProjectHikinoU/PSGame.cpp             | 14 +++++---
+ src/plugProjectHikinoU/PSSeBase.cpp           |  5 +--
+ src/plugProjectKandoU/aiAction.cpp            |  8 +++--
+ src/plugProjectKandoU/aiBreakGate.cpp         |  6 ++--
+ src/plugProjectKandoU/aiBreakRock.cpp         |  6 ++--
+ src/plugProjectKandoU/aiBridge.cpp            |  6 ++--
+ src/plugProjectKandoU/aiCrop.cpp              |  6 ++--
+ src/plugProjectKandoU/aiFree.cpp              |  3 +-
+ src/plugProjectKandoU/aiPrimitives.cpp        |  8 +++--
+ src/plugProjectKandoU/baseGameSection.cpp     | 18 +++++-----
+ src/plugProjectKandoU/cellPyramid.cpp         |  3 +-
+ src/plugProjectKandoU/collinfo.cpp            | 11 +++---
+ src/plugProjectKandoU/itemDownFloor.cpp       | 36 ++++++++++++-------
+ src/plugProjectKandoU/itemPlant.cpp           |  4 ++-
+ src/plugProjectKandoU/naviState.cpp           | 24 +++++++------
+ src/plugProjectKandoU/naviWhistle.cpp         |  3 +-
+ src/plugProjectKandoU/onyonMgr.cpp            | 13 ++++---
+ src/plugProjectKandoU/pelletState.cpp         |  3 +-
+ src/plugProjectKandoU/pikiAI.cpp              | 24 ++++++++-----
+ src/plugProjectKandoU/pikiState.cpp           | 21 +++++++----
+ src/plugProjectKandoU/singleGS_CaveGame.cpp   |  3 +-
+ src/plugProjectKandoU/singleGS_DayEnd.cpp     |  3 +-
+ src/plugProjectKandoU/singleGS_MainGame.cpp   |  4 ++-
+ src/plugProjectKandoU/vsGameSection.cpp       | 15 ++++----
+ src/plugProjectKonoU/khFinalResult.cpp        |  3 +-
+ src/plugProjectMorimuraU/blackManState.cpp    |  3 +-
+ .../challengeSelect2D.cpp                     |  6 ++--
+ src/plugProjectMorimuraU/egg.cpp              | 15 +++++---
+ src/plugProjectMorimuraU/kingChappy.cpp       |  4 ++-
+ src/plugProjectMorimuraU/kingChappyState.cpp  | 24 ++++++++-----
+ src/plugProjectMorimuraU/miulinState.cpp      |  3 +-
+ src/plugProjectMorimuraU/umiMushiState.cpp    |  3 +-
+ src/plugProjectMorimuraU/zukan2D.cpp          |  6 ++--
+ src/plugProjectNishimuraU/SnakeCrow.cpp       |  6 ++--
+ src/plugProjectNishimuraU/SnakeWhole.cpp      |  6 ++--
+ src/plugProjectOgawaU/ogLifeGauge.cpp         |  3 +-
+ src/plugProjectOgawaU/ogObjAnaDemo.cpp        |  5 +--
+ src/plugProjectOgawaU/ogObjFloor.cpp          |  3 +-
+ src/plugProjectOgawaU/ogObjSMenuBase.cpp      | 12 ++++---
+ src/plugProjectOgawaU/ogObjSMenuPause.cpp     |  5 +--
+ .../ogObjSMenuPauseDoukutu.cpp                |  5 +--
+ src/plugProjectOgawaU/ogOtakaraSensor.cpp     |  3 +-
+ src/plugProjectYamashitaU/ChappyBase.cpp      |  4 ++-
+ src/plugProjectYamashitaU/carryInfoMgr.cpp    |  6 ++--
+ src/plugProjectYamashitaU/chappyState.cpp     |  3 +-
+ src/plugProjectYamashitaU/enemyBase.cpp       |  3 +-
+ .../enemyStoneDrawInfo.cpp                    | 11 +++---
+ src/plugProjectYamashitaU/kochappyState.cpp   |  3 +-
+ src/plugProjectYamashitaU/pelplantState.cpp   | 12 ++++---
+ src/sysGCU/JSTObjectGameActor.cpp             |  6 ++--
+ src/sysGCU/JSTObjectSystem.cpp                |  5 +--
+ src/sysGCU/messageRendering.cpp               |  7 ++--
+ src/sysGCU/messageSequence.cpp                |  3 +-
+ src/sysGCU/sysShapeModel.cpp                  |  3 +-
+ src/utilityU/PSMainSide_BossMgr.cpp           |  3 +-
+ src/utilityU/PSMainSide_DirectorMgr.cpp       |  3 +-
+ src/utilityU/PSMainSide_Factory.cpp           |  3 +-
+ src/utilityU/PSMainSide_ObjCalc.cpp           |  3 +-
+ 87 files changed, 408 insertions(+), 217 deletions(-)
+
+diff --git a/src/JSystem/J2D/J2DManage.cpp b/src/JSystem/J2D/J2DManage.cpp
+index f71d9f522..2f0c90190 100644
+--- a/src/JSystem/J2D/J2DManage.cpp
++++ b/src/JSystem/J2D/J2DManage.cpp
+@@ -72,7 +72,7 @@ char* J2DResReference::getName(u16 idx) const
+ 		}
+ 		p_name[ref[1]] = 0;
+ 		break;
+-	case 4:
++	case 4: {
+ 		int refIdx = ref[1] + 1;
+ 		while (refIdx >= 2) {
+ 			if (ref[refIdx] == '\\' || ref[refIdx] == '/') {
+@@ -91,6 +91,7 @@ char* J2DResReference::getName(u16 idx) const
+ 
+ 		p_name[nameIdx] = 0;
+ 		break;
++	}
+ 	default:
+ 		p_name[0] = 0;
+ 	}
+diff --git a/src/JSystem/J2D/J2DPrint.cpp b/src/JSystem/J2D/J2DPrint.cpp
+index 5fdcb04ef..194b23f5d 100644
+--- a/src/JSystem/J2D/J2DPrint.cpp
++++ b/src/JSystem/J2D/J2DPrint.cpp
+@@ -1,7 +1,7 @@
+ #include "JSystem/J2D/J2DPrint.h"
+ #include "JSystem/JKernel/JKRHeap.h"
+-#include "PowerPC_EABI_Support\MSL_C\MSL_Common\strtold.h"
+-#include "PowerPC_EABI_Support\MSL_C\MSL_Common\strtoul.h"
++#include "PowerPC_EABI_Support/MSL_C/MSL_Common/strtold.h"
++#include "PowerPC_EABI_Support/MSL_C/MSL_Common/strtoul.h"
+ #include "Dolphin/stl.h"
+ 
+ const u8* J2DPrint::mStrBuff;
+@@ -501,7 +501,7 @@ void J2DPrint::doCtrlCode(int inputChar)
+ 		mCursorX -= mRotation;
+ 		mRotation = 0.0f;
+ 		break;
+-	case 9:
++	case 9: {
+ 		s16 width = mActiveFontWidth;
+ 		if (width > 0) {
+ 			f32 oldX  = mCursorX;
+@@ -509,6 +509,7 @@ void J2DPrint::doCtrlCode(int inputChar)
+ 			mRotation = mCursorX - oldX;
+ 		}
+ 		break;
++	}
+ 	case 10:
+ 		mRotation = 0.0f;
+ 		mCursorX  = mPositionX;
+@@ -588,12 +589,14 @@ u16 J2DPrint::doEscapeCode(const u8** strPtr, u8 alpha)
+ 		mCursorY += mActiveScaleY;
+ 		break;
+ 
+-	case 'ST': // string terminator
++	case 'ST': {
++		// string terminator
+ 		s32 width = getNumberS32(strPtr, mActiveFontWidth, mActiveFontWidth, 10);
+ 		if (width > 0) {
+ 			mActiveFontWidth = width;
+ 		}
+ 		break;
++	}
+ 
+ 	case 'CC': { // char color
+ 		mActiveCharColor = getNumberS32(strPtr, *(u32*)&mCharColor, *(u32*)&mActiveCharColor, 16);
+@@ -631,12 +634,14 @@ u16 J2DPrint::doEscapeCode(const u8** strPtr, u8 alpha)
+ 		}
+ 	} break;
+ 
+-	case 'FY': // float y
++	case 'FY': {
++		// float y
+ 		f32 height = getNumberF32(strPtr, mGlyphHeight, mActiveGlyphHeight, 10);
+ 		if (height >= 0) {
+ 			mActiveGlyphHeight = height;
+ 		}
+ 		break;
++	}
+ 
+ 	case 'SH': // scale horizontal
+ 		mActiveScaleX = getNumberF32(strPtr, mFontScaleX, mActiveScaleX, 10);
+diff --git a/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp b/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
+index fb82dacf3..a34adb2fa 100644
+--- a/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
++++ b/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
+@@ -139,7 +139,7 @@ int J3DModelLoader::calcLoadBinaryDisplayListSize(const void* stream, u32 flags)
+ 			break;
+ 		case J3DFBT_MaterialV21:
+ 			break;
+-		case J3DFBT_Material:
++		case J3DFBT_Material: {
+ 			u32 flags2 = (J3DMLF_21 | J3DMLF_Material_PE_Full | J3DMLF_Material_Color_LightOn);
+ 			flags2 |= (u32)flags & (J3DMLF_Material_UseIndirect | J3DMLF_26);
+ 			mMaterialBlock    = (const J3DMaterialBlock*)nextBlock;
+@@ -152,6 +152,7 @@ int J3DModelLoader::calcLoadBinaryDisplayListSize(const void* stream, u32 flags)
+ 				size += calcSizePatchedMaterial((const J3DMaterialBlock*)nextBlock, flags2);
+ 			}
+ 			break;
++		}
+ 		case J3DFBT_Envelope:
+ 			size += calcSizeEnvelope((const J3DEnvelopeBlock*)nextBlock);
+ 			break;
+diff --git a/src/JSystem/J3D/J3DShapeMtx.cpp b/src/JSystem/J3D/J3DShapeMtx.cpp
+index 457788ff3..87617afa5 100644
+--- a/src/JSystem/J3D/J3DShapeMtx.cpp
++++ b/src/JSystem/J3D/J3DShapeMtx.cpp
+@@ -130,16 +130,18 @@ void J3DDifferedTexMtx::loadExecute(const Mtx p1)
+ 			u32 unk;
+ 			switch (tex_gen_src & 0x3f) {
+ 			case 9:
+-			case 3:
++			case 3: {
+ 				Mtx& tmp5 = texMtxObj->getMtx(i);
+ 				mtx       = &tmp5;
+ 				break;
++			}
+ 			case 6:
+ 			case 7:
+-			case 1:
++			case 1: {
+ 				Mtx& tmp6 = texMtxObj->getMtx(i);
+ 				mtx       = &tmp6;
+ 				break;
++			}
+ 			case 8:
+ 			case 2:
+ 				PSMTXInverse(j3dSys.mViewMtx, v88);
+diff --git a/src/JSystem/J3DU/J3DUMotion.cpp b/src/JSystem/J3DU/J3DUMotion.cpp
+index fb38765b5..0786a6d6c 100644
+--- a/src/JSystem/J3DU/J3DUMotion.cpp
++++ b/src/JSystem/J3DU/J3DUMotion.cpp
+@@ -113,7 +113,8 @@ void J3DMtxCalcBlend::calcBlend(Vec* scale, Vec* position, J3DAnmTransform** ani
+ 		position->x = position->y = position->z = 0.0f;
+ 		break;
+ 
+-	case 1: // only one animation with enough weight, just calculate matrix and assign scale/position based on that anim's info
++	case 1: {
++		// only one animation with enough weight, just calculate matrix and assign scale/position based on that anim's info
+ 		J3DTransformInfo info;
+ 		anims[maxAnim]->getTransform(id, &info);
+ 		*scale    = info.mScale;
+@@ -145,6 +146,7 @@ void J3DMtxCalcBlend::calcBlend(Vec* scale, Vec* position, J3DAnmTransform** ani
+ 		anmMtx[0][2] = cosXZ * sinY + sinXZ;
+ 		anmMtx[1][1] = sinXZ * sinY + cosXZ;
+ 		break;
++	}
+ 
+ 	default:
+ 		scale->x = scale->y = scale->z = 0.0f;
+@@ -213,7 +215,8 @@ void J3DMtxCalcBlendSharedMotionT::calcBlend(Vec* scale, Vec* position, J3DAnmTr
+ 		position->x = position->y = position->z = 0.0f;
+ 		break;
+ 
+-	case 1: // only one animation with enough weight, just calculate matrix and assign scale/position based on that anim's info
++	case 1: {
++		// only one animation with enough weight, just calculate matrix and assign scale/position based on that anim's info
+ 		J3DTransformInfo info;
+ 		anims[maxAnim]->getTransform(id, &info);
+ 		info.mTranslation.x *= jnt->getTransformInfo().mTranslation.x;
+@@ -249,6 +252,7 @@ void J3DMtxCalcBlendSharedMotionT::calcBlend(Vec* scale, Vec* position, J3DAnmTr
+ 		anmMtx[1][1] = sinXZ * sinY + cosXZ;
+ 
+ 		break;
++	}
+ 
+ 	default:
+ 		scale->x = scale->y = scale->z = 0.0f;
+diff --git a/src/JSystem/JAudio/JAS/JASSeqParser.cpp b/src/JSystem/JAudio/JAS/JASSeqParser.cpp
+index cfe99d1c0..fd2aba36e 100644
+--- a/src/JSystem/JAudio/JAS/JASSeqParser.cpp
++++ b/src/JSystem/JAudio/JAS/JASSeqParser.cpp
+@@ -966,7 +966,7 @@ int JASSeqParser::cmdSetParam(JASTrack* track, u8 p2)
+ 	case 4:
+ 		data = ctrl->readByte();
+ 		break;
+-	case 8:
++	case 8: {
+ 		u8 byte = ctrl->readByte();
+ 		if (byte & 0x80) {
+ 			data = byte << 8;
+@@ -974,6 +974,7 @@ int JASSeqParser::cmdSetParam(JASTrack* track, u8 p2)
+ 			data = byte << 8 | byte << 1;
+ 		}
+ 		break;
++	}
+ 	case 12:
+ 		data = ctrl->read16();
+ 		break;
+@@ -1204,11 +1205,12 @@ int JASSeqParser::parseSeq(JASTrack* track)
+ 			case 0xA0:
+ 				track->writeRegParam(flag & 0xF);
+ 				break;
+-			case 0xB0:
++			case 0xB0: {
+ 				u8 temp1 = (flag >> 3) & 1;
+ 				u8 temp2 = flag & 7;
+ 				val23    = RegCmd_Process(track, temp1, temp2);
+ 				break;
++			}
+ 			default:
+ 				val23 = Cmd_Process(track, flag, 0);
+ 				break;
+diff --git a/src/JSystem/JAudio/JAS/JASTrack.cpp b/src/JSystem/JAudio/JAS/JASTrack.cpp
+index 5ce704e9f..e0a17ce62 100644
+--- a/src/JSystem/JAudio/JAS/JASTrack.cpp
++++ b/src/JSystem/JAudio/JAS/JASTrack.cpp
+@@ -168,7 +168,7 @@ int JASTrack::inherit()
+ 		mVolumeMode   = mParentTrack->mVolumeMode;
+ 		mIsMuted      = mParentTrack->mIsMuted;
+ 		if (_357 & 0x2) {
+-			return;
++			return 0;
+ 		}
+ 
+ 		mRegisterParam.inherit(mParentTrack->mRegisterParam);
+@@ -184,6 +184,7 @@ int JASTrack::inherit()
+ 		mParentDolbyCalcType           = mParentTrack->mParentDolbyCalcType;
+ 		mChannelUpdater.mDolbyCalcType = mParentTrack->mChannelUpdater.mDolbyCalcType;
+ 	}
++	return 0;
+ }
+ 
+ /**
+@@ -1314,18 +1315,19 @@ void JASTrack::writeRegDirect(u8 reg, u16 value)
+ 	switch (reg) {
+ 	case JASREG_Unk0:
+ 	case JASREG_Unk1:
+-	case JASREG_Unk2:
++	case JASREG_Unk2: {
+ 		u8 val3 = value & 0xFF;
+ 		value   = val3;
+ 		newVal  = JASPlayer::extend8to16(val3);
+ 		break;
+ 		return;
++	}
+ 
+ 	case JASREG_BankNumber:
+ 	case JASREG_ProgramNumber:
+ 		return;
+ 
+-	case JASREG_Unk34:
++	case JASREG_Unk34: {
+ 		u8 val31              = value >> 8;
+ 		u16 val30             = value & 0xFFFF;
+ 		s16 extend            = JASPlayer::extend8to16(val31);
+@@ -1335,6 +1337,7 @@ void JASTrack::writeRegDirect(u8 reg, u16 value)
+ 		newVal                = value;
+ 		value                 = val30 & 0xFF;
+ 		break;
++	}
+ 
+ 	default:
+ 		newVal = value;
+@@ -1411,7 +1414,7 @@ void JASTrack::writeRegParam(u8 p1)
+ 	case 12:
+ 		val23 = mSeqCtrl.read16();
+ 		break;
+-	case 8:
++	case 8: {
+ 		u32 byte = mSeqCtrl.readByte();
+ 		if (byte & 0x80) {
+ 			val23 = byte << 8;
+@@ -1419,6 +1422,7 @@ void JASTrack::writeRegParam(u8 p1)
+ 			val23 = (byte << 8) | (byte << 1);
+ 		}
+ 		break;
++	}
+ 	case 0x10:
+ 		val23 = -1;
+ 		break;
+@@ -1493,21 +1497,24 @@ void JASTrack::writeRegParam(u8 p1)
+ 	switch (nextByte) {
+ 	case 0:
+ 	case 1:
+-	case 2:
++	case 2: {
+ 		u8 val3 = val23 & 0xFF;
+ 		val23   = val3;
+ 		val29   = JASPlayer::extend8to16(val3);
+ 		break;
+-	case 0x21:
++	}
++	case 0x21: {
+ 		u8 bankNo = mRegisterParam.getBankNumber();
+ 		nextByte  = 6;
+ 		val23     = (bankNo << 8) | val23 & 0xFF;
+ 		break;
+-	case 0x20:
++	}
++	case 0x20: {
+ 		u8 progNo = mRegisterParam.getProgramNumber();
+ 		nextByte  = 6;
+ 		val23     = (progNo & 0xFFFF) | (val23 << 8);
+ 		break;
++	}
+ 	case 0x2E:
+ 		nextByte = 13;
+ 		val23    = (mRegisterParam._1A & 0xFF00) | (val23 & 0xFF);
+@@ -1516,13 +1523,14 @@ void JASTrack::writeRegParam(u8 p1)
+ 		nextByte = 13;
+ 		val23    = (val23 << 8) | (mRegisterParam._1A & 0xFF);
+ 		break;
+-	case 0x22:
++	case 0x22: {
+ 		int temp = val23;
+ 		writeRegDirect(0, temp >> 8);
+ 		nextByte = 1;
+ 		val23    = temp & 0xFF;
+ 		val29    = temp & 0xFF;
+ 		break;
++	}
+ 	case 0x28:
+ 	case 0x29:
+ 	case 0x2A:
+diff --git a/src/JSystem/JKernel/JKRAramArchive.cpp b/src/JSystem/JKernel/JKRAramArchive.cpp
+index 2409c8f0e..f9682ecbb 100644
+--- a/src/JSystem/JKernel/JKRAramArchive.cpp
++++ b/src/JSystem/JKernel/JKRAramArchive.cpp
+@@ -280,7 +280,7 @@ u32 JKRAramArchive::fetchResource_subroutine(u32 srcAram, u32 size, JKRHeap* hea
+ 		*pBuf = buffer;
+ 		return size;
+ 	case COMPRESSION_YAY0:
+-	case COMPRESSION_YAZ0:
++	case COMPRESSION_YAZ0: {
+ 		u8 decompBuf[64];
+ 		u8* bufptr = (u8*)ALIGN_NEXT((u32)decompBuf, 32);
+ 		JKRAramToMainRam(srcAram, bufptr, sizeof(decompBuf) / 2, Switch_0, 0, nullptr, -1, nullptr);
+@@ -290,6 +290,7 @@ u32 JKRAramArchive::fetchResource_subroutine(u32 srcAram, u32 size, JKRHeap* hea
+ 		JKRAramToMainRam(srcAram, buffer, alignedSize, Switch_1, expandSize, heap, -1, &resSize);
+ 		*pBuf = buffer;
+ 		return resSize;
++	}
+ 	default:
+ 		OSErrorLine(713, ":::??? bad sequence\n");
+ 		return 0;
+@@ -300,7 +301,7 @@ u32 JKRAramArchive::fetchResource_subroutine(u32 srcAram, u32 size, JKRHeap* hea
+  * @note Address: 0x80019310
+  * @note Size: 0x134
+  */
+-size_t JKRAramArchive::getExpandedResSize(const void* resource) const
++u32 JKRAramArchive::getExpandedResSize(const void* resource) const
+ {
+ 	if (mExpandSizes == nullptr) {
+ 		return getResSize(resource);
+diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemArchive.cpp
+index 37a77734e..0ef314c06 100644
+--- a/src/JSystem/JKernel/JKRMemArchive.cpp
++++ b/src/JSystem/JKernel/JKRMemArchive.cpp
+@@ -298,7 +298,7 @@ u32 JKRMemArchive::fetchResource_subroutine(u8* src, u32 srcLength, u8* dst, u32
+ 		return srcLength;
+ 
+ 	case COMPRESSION_YAY0:
+-	case COMPRESSION_YAZ0:
++	case COMPRESSION_YAZ0: {
+ 		u32 expendedSize = JKRDecompExpandSize(src);
+ 		srcLength        = expendedSize;
+ 		if (expendedSize > dstLength)
+@@ -306,6 +306,7 @@ u32 JKRMemArchive::fetchResource_subroutine(u8* src, u32 srcLength, u8* dst, u32
+ 
+ 		JKRDecompress(src, dst, srcLength, 0);
+ 		return srcLength;
++	}
+ 
+ 	default: {
+ 		OSErrorLine(723, ":::??? bad sequence\n");
+diff --git a/src/JSystem/JMessage/processor.cpp b/src/JSystem/JMessage/processor.cpp
+index f761926ef..fabbd9c06 100644
+--- a/src/JSystem/JMessage/processor.cpp
++++ b/src/JSystem/JMessage/processor.cpp
+@@ -158,6 +158,7 @@ unknown TProcessor::on_select_begin(ProcessOnSelectCallBack selectCallback, cons
+ 		pushCurrent(selectCallback(this));
+ 		do_select_begin(code);
+ 	}
++	return 0;
+ }
+ 
+ /**
+@@ -312,6 +313,7 @@ bool TProcessor::do_tag_(u32 tag, const void* data, u32 size)
+ 	default:
+ 		break;
+ 	}
++	return false;
+ }
+ 
+ /**
+@@ -521,7 +523,7 @@ const char* TSequenceProcessor::process(const char* p1)
+ 		switch (mStatus) {
+ 		case STATUS_Normal:
+ 			break;
+-		case STATUS_Jump:
++		case STATUS_Jump: {
+ 			if (!on_jump_isReady()) {
+ 				return mCurrent;
+ 			}
+@@ -532,13 +534,14 @@ const char* TSequenceProcessor::process(const char* p1)
+ 				on_jump(data, mControl->getMessageText_begin());
+ 			}
+ 			break;
++		}
+ 		case STATUS_Branch:
+ 			u32 tmp = on_branch_queryResult();
+ 			if (tmp > 0xFFFF) {
+ 				switch (tmp) {
+-				case -1:
++				case (u32)-1:
+ 					return mCurrent;
+-				case -2:
++				case (u32)-2:
+ 					mStatus = STATUS_Normal;
+ 					break;
+ 				}
+@@ -811,6 +814,7 @@ bool TSequenceProcessor::do_tag_(u32 tag, const void* data, u32 size)
+ 		TProcessor::do_tag_(tag, data, size);
+ 		break;
+ 	}
++	return false;
+ }
+ 
+ /**
+@@ -821,12 +825,13 @@ bool TSequenceProcessor::do_tag_(u32 tag, const void* data, u32 size)
+ void TSequenceProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
+ {
+ 	switch (p1) {
+-	case 6:
++	case 6: {
+ 		u32 ptr                   = *(u32*)p2;
+ 		mStatus                   = STATUS_Jump;
+ 		mProc.mJumpProc.mJumpFunc = &process_onJump_;
+ 		mProc.mJumpProc.mTarget   = ptr;
+ 		break;
++	}
+ 	case 0:
+ 	case 1:
+ 	case 2:
+@@ -1013,8 +1018,9 @@ bool TRenderingProcessor::do_tag_(u32 p1, const void* p2, u32 p3)
+ {
+ 	int v1 = p1 >> 0x10 & 0xFF;
+ 	if ((v1 >= 0xFD) || (v1 < 0xF7)) {
+-		TProcessor::do_tag_(p1, p2, p3);
++		return TProcessor::do_tag_(p1, p2, p3);
+ 	}
++	return false;
+ }
+ 
+ /**
+diff --git a/src/JSystem/JMessage/resource.cpp b/src/JSystem/JMessage/resource.cpp
+index 3053497f4..2f2da3ce4 100644
+--- a/src/JSystem/JMessage/resource.cpp
++++ b/src/JSystem/JMessage/resource.cpp
+@@ -220,7 +220,7 @@ bool JMessage::TParse::parseBlock_next(const void** dataPtr, u32* outSize, u32 f
+ 	case 'INF1':
+ 		mResource->setData_block_info(header);
+ 		break;
+-	case 'DAT1':
++	case 'DAT1': {
+ 		mResource->setData_block_messageData((char*)&header[2]);
+ 
+ 		u16 group = mResource->getGroupID();
+@@ -236,6 +236,7 @@ bool JMessage::TParse::parseBlock_next(const void** dataPtr, u32* outSize, u32 f
+ 			}
+ 		}
+ 		break;
++	}
+ 	case 'STR1':
+ 		mResource->setData_block_stringAttribute((char*)&header[2]);
+ 		break;
+diff --git a/src/JSystem/JStudio/functionvalue.cpp b/src/JSystem/JStudio/functionvalue.cpp
+index 7147bb4bd..0e6e44909 100644
+--- a/src/JSystem/JStudio/functionvalue.cpp
++++ b/src/JSystem/JStudio/functionvalue.cpp
+@@ -402,7 +402,7 @@ f64 TFunctionValue_composite::composite_index(const JGadget::TVector_pointer<JSt
+ 			computedIndex = count - 2;
+ 		}
+ 		break;
+-	case 1:
++	case 1: {
+ 		div_t divisionResult = div(computedIndex, count - 1);
+ 		computedIndex        = divisionResult.rem;
+ 		if (computedIndex < 0) {
+@@ -410,6 +410,7 @@ f64 TFunctionValue_composite::composite_index(const JGadget::TVector_pointer<JSt
+ 			computedIndex--;
+ 		}
+ 		break;
++	}
+ 	case 2:
+ 		if (count - 1 == 1) {
+ 			computedIndex = 0;
+diff --git a/src/JSystem/JStudio/stb.cpp b/src/JSystem/JStudio/stb.cpp
+index 036407100..8f33cf5f7 100644
+--- a/src/JSystem/JStudio/stb.cpp
++++ b/src/JSystem/JStudio/stb.cpp
+@@ -267,16 +267,18 @@ void TObject::process_sequence_()
+ 	case 2:
+ 		setWait(value);
+ 		break;
+-	case 3:
++	case 3: {
+ 		s32 off       = toInt32FromUInt24(value);
+ 		void* nextseq = (void*)getSequenceOffset(off);
+ 		setNextSequence(nextseq);
+ 		break;
+-	case 4:
++	}
++	case 4: {
+ 		u32 val = toInt32FromUInt24(value);
+ 		suspend(val);
+ 		break;
+-	case 0x80:
++	}
++	case 0x80: {
+ 		void* p = (void*)content;
+ 		data::TParse_TParagraph para(nullptr);
+ 		while (p < next) {
+@@ -292,6 +294,7 @@ void TObject::process_sequence_()
+ 			p = (void*)para_data.mNext;
+ 		}
+ 		break;
++	}
+ 	default:
+ 		break;
+ 	}
+@@ -311,18 +314,20 @@ void TObject::process_paragraph_reserved_(u32 type, const void* content, u32 siz
+ 	case 0x2:
+ 		setWait(*(u32*)content);
+ 		break;
+-	case 0x3:
++	case 0x3: {
+ 		const void* seq = getSequenceOffset(*(s32*)content);
+ 		setNextSequence(seq);
+ 		break;
++	}
+ 	case 0x80:
+ 		on_data(nullptr, 0, content, size);
+ 		break;
+-	case 0x81:
++	case 0x81: {
+ 		data::TParse_TParagraph_dataID dataID(content);
+ 		const void* temp = dataID.getContent();
+ 		on_data(dataID.getID(), dataID.getIDSize(), temp, size - ((u32)temp - (u32)dataID.getRaw()));
+ 		break;
++	}
+ 	case 0x82:
+ 		break;
+ 	}
+diff --git a/src/JSystem/JStudio_JAudio/object-sound.cpp b/src/JSystem/JStudio_JAudio/object-sound.cpp
+index 92970415c..8c7483040 100644
+--- a/src/JSystem/JStudio_JAudio/object-sound.cpp
++++ b/src/JSystem/JStudio_JAudio/object-sound.cpp
+@@ -212,7 +212,7 @@ void TAdaptor_sound::adaptor_do_PARENT(JStudio::data::TEOperationData op, const
+ void TAdaptor_sound::adaptor_do_PARENT_NODE(JStudio::data::TEOperationData op, const void* data, u32 flag)
+ {
+ 	switch (op) {
+-	case JStudio::data::TEOD_Unknown_18:
++	case JStudio::data::TEOD_Unknown_18: {
+ 
+ 		JStage::TObject* obj = mObject;
+ 		if (obj) {
+@@ -222,6 +222,7 @@ void TAdaptor_sound::adaptor_do_PARENT_NODE(JStudio::data::TEOperationData op, c
+ 			}
+ 		}
+ 		break;
++	}
+ 	case JStudio::data::TEOD_Unknown_19:
+ 		_100 = *(int*)data;
+ 	}
+@@ -313,9 +314,9 @@ void TAdaptor_sound::endSound_fadeOut_(u32 flag)
+ }
+ 
+ const TAdaptor_sound::TVVOSetValue_ TAdaptor_sound::saoVVOSetValue_[6] = {
+-	TAdaptor_sound::TVVOSetValue_(5, JAISound::setDemoVolume), TAdaptor_sound::TVVOSetValue_(6, JAISound::setDemoPan),
+-	TAdaptor_sound::TVVOSetValue_(7, JAISound::setDemoPitch),  TAdaptor_sound::TVVOSetValue_(8, JAISound::setTempoProportion),
+-	TAdaptor_sound::TVVOSetValue_(9, JAISound::setDemoFxmix),  TAdaptor_sound::TVVOSetValue_(-1, nullptr),
++	TAdaptor_sound::TVVOSetValue_(5, &JAISound::setDemoVolume), TAdaptor_sound::TVVOSetValue_(6, &JAISound::setDemoPan),
++	TAdaptor_sound::TVVOSetValue_(7, &JAISound::setDemoPitch),  TAdaptor_sound::TVVOSetValue_(8, &JAISound::setTempoProportion),
++	TAdaptor_sound::TVVOSetValue_(9, &JAISound::setDemoFxmix),  TAdaptor_sound::TVVOSetValue_(-1, nullptr),
+ };
+ 
+ } // namespace JStudio_JAudio
+diff --git a/src/JSystem/JStudio_JStage/object-camera.cpp b/src/JSystem/JStudio_JStage/object-camera.cpp
+index 0f282e8bc..5aaf023d8 100644
+--- a/src/JSystem/JStudio_JStage/object-camera.cpp
++++ b/src/JSystem/JStudio_JStage/object-camera.cpp
+@@ -135,7 +135,7 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_PARENT_ENABLE(JStudio::data::TE
+ 	case JStudio::data::TEOD_Unknown_02:
+ 		_110 = ((int*)p2)[0] != 0;
+ 		switch (_104) {
+-		case 1:
++		case 1: {
+ 			JStage::TObject* parent = nullptr;
+ 			u32 idx                 = -1;
+ 			if (_110) {
+@@ -144,6 +144,7 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_PARENT_ENABLE(JStudio::data::TE
+ 			}
+ 			get_pJSG()->JSGSetParent(parent, idx);
+ 			break;
++		}
+ 		case 0:
+ 			break;
+ 		}
+diff --git a/src/JSystem/JStudio_JStage/object-light.cpp b/src/JSystem/JStudio_JStage/object-light.cpp
+index 4c46a511b..4be51b993 100644
+--- a/src/JSystem/JStudio_JStage/object-light.cpp
++++ b/src/JSystem/JStudio_JStage/object-light.cpp
+@@ -102,7 +102,7 @@ void TAdaptor_light::adaptor_do_update(const JStudio::TObject* object, u32 p2)
+ 	adaptor_getVariableValue_Vec(&posDir1.mPosition, sauVariableValue_3_POSITION_XYZ);
+ 
+ 	switch (_118) {
+-	case 1:
++	case 1: {
+ 		f32 val10 = adaptor_getVariableValue(10)->getValue();
+ 		f32 val11 = adaptor_getVariableValue(11)->getValue();
+ 		f32 cosX  = dolcosf(DEG_TO_RAD(val11));
+@@ -113,6 +113,7 @@ void TAdaptor_light::adaptor_do_update(const JStudio::TObject* object, u32 p2)
+ 		posDir1.mDirection.z = cosX * dolcosf(DEG_TO_RAD(val10));
+ 
+ 		break;
++	}
+ 	case 2:
+ 		Vec target;
+ 		adaptor_getVariableValue_Vec(&target, sauVariableValue_3_TARGET_POSITION_XYZ);
+diff --git a/src/JSystem/JUtility/JUTCacheFont.cpp b/src/JSystem/JUtility/JUTCacheFont.cpp
+index 57f298b77..105a52d5e 100644
+--- a/src/JSystem/JUtility/JUTCacheFont.cpp
++++ b/src/JSystem/JUtility/JUTCacheFont.cpp
+@@ -346,7 +346,7 @@ void JUTCacheFont::setBlock()
+ 			widthNum++;
+ 			break;
+ 
+-		case 'GLY1':
++		case 'GLY1': {
+ 			// Copy data to glyph block and increment glyph block pointer and counter
+ 			memcpy(glyphBuf, data, 0x20);
+ 			JKRAramBlock* block
+@@ -362,6 +362,7 @@ void JUTCacheFont::setBlock()
+ 			glyphBuf++;
+ 			aramAddress = data[1] + aramAddress - 0x20;
+ 			break;
++		}
+ 
+ 		case 'MAP1':
+ 			// Copy data to map block and increment map block pointer and counter
+diff --git a/src/plugProjectEbisawaU/ebiCardEReader.cpp b/src/plugProjectEbisawaU/ebiCardEReader.cpp
+index 57b4131e6..80574fe75 100644
+--- a/src/plugProjectEbisawaU/ebiCardEReader.cpp
++++ b/src/plugProjectEbisawaU/ebiCardEReader.cpp
+@@ -249,7 +249,7 @@ void CardEReader::TMgr::update()
+ 		}
+ 		break;
+ 	}
+-	case 2:
++	case 2: {
+ 		bool stat = tryUploadToGBA_();
+ 		mCounter++;
+ 		if (stat) {
+@@ -261,6 +261,7 @@ void CardEReader::TMgr::update()
+ 			}
+ 		}
+ 		break;
++	}
+ 	case 3:
+ 		break;
+ 	}
+diff --git a/src/plugProjectEbisawaU/ebiMainTitleMgr.cpp b/src/plugProjectEbisawaU/ebiMainTitleMgr.cpp
+index fad5a4a23..2c7e67915 100644
+--- a/src/plugProjectEbisawaU/ebiMainTitleMgr.cpp
++++ b/src/plugProjectEbisawaU/ebiMainTitleMgr.cpp
+@@ -288,7 +288,7 @@ void TMainTitleMgr::update()
+ #endif
+ 		}
+ 		break;
+-	case MainMenu:
++	case MainMenu: {
+ #if defined(VERSION_JP)
+ 		bool decided;
+ 		if (Game::gGameConfig.mParms.mE3version.mData) {
+@@ -369,6 +369,7 @@ void TMainTitleMgr::update()
+ 			}
+ 		}
+ 		break;
++	}
+ 	case Exiting:
+ 		mExitMenuCounter.update();
+ 		if (mExitMenuCounter.isZero()) {
+diff --git a/src/plugProjectEbisawaU/ebiP2TitleChappy.cpp b/src/plugProjectEbisawaU/ebiP2TitleChappy.cpp
+index aaf1034be..e5dea85d1 100644
+--- a/src/plugProjectEbisawaU/ebiP2TitleChappy.cpp
++++ b/src/plugProjectEbisawaU/ebiP2TitleChappy.cpp
+@@ -329,7 +329,7 @@ void Chappy::TUnit::update()
+ 		}
+ 		break;
+ 
+-	case CHAPPYAI_Turn:
++	case CHAPPYAI_Turn: {
+ 		f32 initAngle = JMAAtan2Radian(mAngle.y, mAngle.x);
+ 		f32 angle     = initAngle - JMAAtan2Radian(mTargetAngle.y, mTargetAngle.x);
+ 		while (angle < -PI) {
+@@ -352,6 +352,7 @@ void Chappy::TUnit::update()
+ 			isButtonDown = false;
+ 		}
+ 		break;
++	}
+ 
+ 	case CHAPPYAI_Walk:
+ 		if (!mCounter.isZero()) {
+diff --git a/src/plugProjectEbisawaU/ebiP2TitleKogane.cpp b/src/plugProjectEbisawaU/ebiP2TitleKogane.cpp
+index e4169c916..34b7776ac 100644
+--- a/src/plugProjectEbisawaU/ebiP2TitleKogane.cpp
++++ b/src/plugProjectEbisawaU/ebiP2TitleKogane.cpp
+@@ -191,12 +191,13 @@ void TUnit::startState(enumState state)
+ 		max = mManager->mParams.mMaxWaitTime.mValue;
+ 		mCounter.setValue(((max - min) * randEbisawaFloat() + min));
+ 		break;
+-	case KSTATE_Turn:
++	case KSTATE_Turn: {
+ 		f32 angle    = mManager->mParams.mWalkRandomAngle.mValue;
+ 		f32 line     = JMAAtan2Radian(mTargetPos.y - mPosition.y, mTargetPos.x - mPosition.x);
+ 		f32 test     = angle * DEG2RAD * PI * (randEbisawaFloat() * 2.0f + -1.0f) + line;
+ 		mTargetAngle = Vector2f(cosf(test), sinf(test));
+ 		break;
++	}
+ 	case KSTATE_Walk:
+ 		f32 max2, min2;
+ 		max2 = mManager->mParams.mMaxMoveTime.mValue;
+diff --git a/src/plugProjectEbisawaU/ebiP2TitlePikmin.cpp b/src/plugProjectEbisawaU/ebiP2TitlePikmin.cpp
+index b78b76f20..661b95243 100644
+--- a/src/plugProjectEbisawaU/ebiP2TitlePikmin.cpp
++++ b/src/plugProjectEbisawaU/ebiP2TitlePikmin.cpp
+@@ -745,7 +745,7 @@ void Pikmin::TUnit::update()
+ 					updateSmoothWalk_(vel);
+ 				} break;
+ 
+-				case TITLECREATURE_NULL:
++				case (u32)TITLECREATURE_NULL:
+ 					break;
+ 				}
+ 
+@@ -772,7 +772,7 @@ void Pikmin::TUnit::update()
+ 	calcModelBaseMtx_();
+ 
+ 	switch (mCurrentState) {
+-	case STATE_WindBlow:
++	case STATE_WindBlow: {
+ 		mFrameControlB.update();
+ 		mFrameControlA.update();
+ 		f32 factor1 = 1.0f - mWindCounter.getRatio();
+@@ -781,6 +781,7 @@ void Pikmin::TUnit::update()
+ 		mManager->mAnimator->setAnmWave(mModel, factor2, mFrameControlA.mFrame, mFrameControlB.mFrame);
+ 
+ 		break;
++	}
+ 
+ 	case STATE_Standing: {
+ 		mFrameControlA.update();
+@@ -790,7 +791,7 @@ void Pikmin::TUnit::update()
+ 
+ 	case STATE_Converging:
+ 	case STATE_BoidMove:
+-	case STATE_EnemyMove:
++	case STATE_EnemyMove: {
+ 		f32 speed            = mRandAnimSpeeds.y * (mMoveSpeed * mManager->mParams.mAnimSpeedWalk());
+ 		mFrameControlA.mRate = speed * ((sys->mDeltaTime * 60.0f) * 0.5f);
+ 		mFrameControlA.update();
+@@ -798,6 +799,7 @@ void Pikmin::TUnit::update()
+ 		animator->setAnmWait(mModel, mFrameControlA.mFrame);
+ 
+ 		break;
++	}
+ 
+ 	case STATE_Hidden:
+ 		break;
+@@ -875,7 +877,7 @@ void Pikmin::TUnit::updateEnemyReaction_()
+ 				startState(STATE_EnemyMove);
+ 			}
+ 			break;
+-		case TITLECREATURE_NULL:
++		case (u32)TITLECREATURE_NULL:
+ 			break;
+ 		}
+ 	}
+diff --git a/src/plugProjectEbisawaU/ebiSaveMgr.cpp b/src/plugProjectEbisawaU/ebiSaveMgr.cpp
+index 90f15e7a4..7f0ad47ab 100644
+--- a/src/plugProjectEbisawaU/ebiSaveMgr.cpp
++++ b/src/plugProjectEbisawaU/ebiSaveMgr.cpp
+@@ -142,9 +142,10 @@ void FSMState_CardRequest::do_init(TMgr*, Game::StateArg*)
+  */
+ void FSMState_CardRequest::do_exec(TMgr* mgr)
+ {
++	bool check;
+ 	switch (mState) {
+ 	case 0:
+-		bool check = false;
++		check = false;
+ 		if (!sys->mCardMgr->mIsCard && sys->mCardMgr->checkStatus() != MemoryCardMgr::MCS_Invalid) {
+ 			check = true;
+ 		}
+@@ -497,14 +498,16 @@ void FSMState_NowSave::do_exec(TMgr* mgr)
+ 			case MemoryCardMgr::MCS_Ready:
+ 				transit(mgr, AfterSave, nullptr);
+ 				break;
+-			case MemoryCardMgr::MCS_NoCard:
++			case MemoryCardMgr::MCS_NoCard: {
+ 				CardErrorArg arg1(CardError::TMgr::Start_FailToSave_NoCard);
+ 				transit(mgr, CardError, &arg1);
+ 				break;
+-			case MemoryCardMgr::MCS_SerialNoError:
++			}
++			case MemoryCardMgr::MCS_SerialNoError: {
+ 				CardErrorArg arg2(CardError::TMgr::Start_SerialNoError);
+ 				transit(mgr, CardError, &arg2);
+ 				break;
++			}
+ 			default:
+ 				CardErrorArg arg3(CardError::TMgr::Start_FailToSave_IOError);
+ 				transit(mgr, CardError, &arg3);
+diff --git a/src/plugProjectEbisawaU/ebiScreenFileSelect_Mgr.cpp b/src/plugProjectEbisawaU/ebiScreenFileSelect_Mgr.cpp
+index 8f250dc79..43dbb0c60 100644
+--- a/src/plugProjectEbisawaU/ebiScreenFileSelect_Mgr.cpp
++++ b/src/plugProjectEbisawaU/ebiScreenFileSelect_Mgr.cpp
+@@ -722,7 +722,7 @@ void FSMState04_WhichDataDoYouCopyTo::do_init(TMgr* mgr, Game::StateArg*)
+ void FSMState04_WhichDataDoYouCopyTo::do_exec(TMgr* mgr)
+ {
+ 	switch (mStatus) {
+-	case CopyToState_Decide:
++	case CopyToState_Decide: {
+ 		// check if need to change current file selection
+ 		// store value before changes to see if a change happened
+ 		int prev = mgr->mCopySelection;
+@@ -782,6 +782,7 @@ void FSMState04_WhichDataDoYouCopyTo::do_exec(TMgr* mgr)
+ 			PSSystem::spSysIF->playSystemSe(PSSE_SY_MENU_CANCEL, 0);
+ 		}
+ 		break;
++	}
+ 	case CopyToState_Finish:
+ 		// Wait for message to finish closing before exiting state
+ 		if (mgr->mMainScreen.isFinishCloseMSG()) {
+diff --git a/src/plugProjectEbisawaU/ebiScreenOmake.cpp b/src/plugProjectEbisawaU/ebiScreenOmake.cpp
+index 2611af8ae..4064bae17 100644
+--- a/src/plugProjectEbisawaU/ebiScreenOmake.cpp
++++ b/src/plugProjectEbisawaU/ebiScreenOmake.cpp
+@@ -214,6 +214,8 @@ bool TOmake::doUpdateStateWait()
+ 		mCounter.update();
+ 	}
+ 
++	f32 calc;
++	f32 alpha;
+ 	switch (mState2) {
+ 	case 0:
+ 		mInput.update();
+@@ -273,8 +275,8 @@ bool TOmake::doUpdateStateWait()
+ 		}
+ 		break;
+ 	case 2:
+-		f32 calc  = 1.0f - mAnims2.getPlayFinRate();
+-		f32 alpha = calc * 255.0f;
++		calc  = 1.0f - mAnims2.getPlayFinRate();
++		alpha = calc * 255.0f;
+ 		mPaneTitle->setAlpha(alpha);
+ 		mPaneAButton->setAlpha(alpha);
+ 		mPaneBButton->setAlpha(alpha);
+diff --git a/src/plugProjectEbisawaU/ebiScreenOmakeCardE.cpp b/src/plugProjectEbisawaU/ebiScreenOmakeCardE.cpp
+index 05cf4623c..2253f22c1 100644
+--- a/src/plugProjectEbisawaU/ebiScreenOmakeCardE.cpp
++++ b/src/plugProjectEbisawaU/ebiScreenOmakeCardE.cpp
+@@ -120,7 +120,7 @@ bool TOmakeCardE::doUpdateStateWait()
+ 	mScreenObj->update();
+ 
+ 	switch (mState) {
+-	case MainMenu:
++	case MainMenu: {
+ 		u32 press = mInput->getButtonDown();
+ 		if (press & Controller::PRESS_A) {
+ 			PSSystem::spSysIF->playSystemSe(PSSE_SY_MENU_DECIDE, 0);
+@@ -171,6 +171,7 @@ bool TOmakeCardE::doUpdateStateWait()
+ 		mPaneArrowUp->setAlpha(alphaArrowUp);
+ 		mPaneArrowDown->setAlpha(alphaArrowDown);
+ 		break;
++	}
+ 	case InZoomed:
+ 		if (mInput->getButtonDown() & (Controller::PRESS_B | Controller::PRESS_Z)) {
+ 			mAnimationIdle.stop();
+diff --git a/src/plugProjectEbisawaU/ebiScreenProgre.cpp b/src/plugProjectEbisawaU/ebiScreenProgre.cpp
+index c3abb259f..863496b9d 100644
+--- a/src/plugProjectEbisawaU/ebiScreenProgre.cpp
++++ b/src/plugProjectEbisawaU/ebiScreenProgre.cpp
+@@ -198,17 +198,19 @@ void TScreenProgre::update()
+ 	case Progre_Fadein:
+ 		mCounterFadein.update();
+ 		switch (mStateScreen) {
+-		case ProgreScreen_Msg00:
++		case ProgreScreen_Msg00: {
+ 			u8 alpha = (1.0f - mCounterFadein.getRatio()) * 255.0f;
+ 			mPaneMg00->setAlpha(alpha);
+ 			mPaneWin00->setAlpha(alpha);
+ 			mCursor1.update();
+ 			mCursor2.update();
+ 			break;
+-		case ProgreScreen_Msg01:
++		}
++		case ProgreScreen_Msg01: {
+ 			f32 calc2 = (1.0f - mCounterFadein.getRatio()) * 255.0f;
+ 			mPaneMg01->setAlpha(calc2);
+ 			break;
++		}
+ 		case ProgreScreen_Msg02:
+ 			f32 calc3 = (1.0f - mCounterFadein.getRatio()) * 255.0f;
+ 			mPaneMg02->setAlpha(calc3);
+diff --git a/src/plugProjectEbisawaU/efxPikmin.cpp b/src/plugProjectEbisawaU/efxPikmin.cpp
+index 8c0d1bce4..7c03bf832 100644
+--- a/src/plugProjectEbisawaU/efxPikmin.cpp
++++ b/src/plugProjectEbisawaU/efxPikmin.cpp
+@@ -376,11 +376,12 @@ void createSimpleDead(Vector3f& pos, s32 type)
+ {
+ 	P2ASSERTLINE(618, pkEffectMgr);
+ 	switch (type) {
+-	case Game::Bulbmin:
++	case Game::Bulbmin: {
+ 		TEnemyDead_ArgScale efx;
+ 		ArgScale arg(pos, 0.5f);
+ 		efx.create(&arg);
+ 		break;
++	}
+ 	default:
+ 		pkEffectMgr->createS_Dead(pos, type);
+ 	}
+diff --git a/src/plugProjectHikinoU/PSAutoBgm.cpp b/src/plugProjectHikinoU/PSAutoBgm.cpp
+index b10515d1d..65c978c61 100644
+--- a/src/plugProjectHikinoU/PSAutoBgm.cpp
++++ b/src/plugProjectHikinoU/PSAutoBgm.cpp
+@@ -161,7 +161,7 @@ void Track::removeCallback(u8 idx, void* track)
+ u16 Track::seqCpuSync_AutoBgm_Track(JASTrack* track1, u16 cmd, u32 p2, JASTrack* track2)
+ {
+ 	switch (cmd) {
+-	case 0x600:
++	case 0x600: {
+ 		mCurrModule = 255;
+ 		if (_13C.mValue != 16) {
+ 			//"Unison master track must be a lower numbered track than Unison track"
+@@ -187,6 +187,7 @@ u16 Track::seqCpuSync_AutoBgm_Track(JASTrack* track1, u16 cmd, u32 p2, JASTrack*
+ 			x      = val == 1 ? 60 : 0;
+ 		}
+ 		return (u16)(x + ((_A0.mValue & 0xFFFF) * 0x78));
++	}
+ 	case 0x800:
+ 		incCurModule();
+ 		if (getChild(mCurrModule)) {
+@@ -256,7 +257,7 @@ Module::Module()
+     , mBankData(nullptr)
+     , mBankDataNum(0)
+     , mWsData(0)
+-    , mWsDataNum(nullptr)
++    , mWsDataNum(0)
+     , mCycleIndex(0)
+     , mIsTableAddrSet(false)
+     , _2C2(-1)
+diff --git a/src/plugProjectHikinoU/PSGame.cpp b/src/plugProjectHikinoU/PSGame.cpp
+index 8e8cc695b..6a93b9889 100644
+--- a/src/plugProjectHikinoU/PSGame.cpp
++++ b/src/plugProjectHikinoU/PSGame.cpp
+@@ -445,7 +445,7 @@ void SysFactory::newSoundSystem()
+ 	mSolidHeap = makeSolidHeap(mSolidHeapSize, newheap, false);
+ 	P2ASSERTLINE(754, mSolidHeap);
+ 
+-	PSSystem::SetupArg arg = { mSolidHeap, mHeapSize, 231, seqCpuSync, mAafFile, "/SeqTest/" };
++	PSSystem::SetupArg arg = { mSolidHeap, mHeapSize, 231, (void*)seqCpuSync, mAafFile, "/SeqTest/" };
+ 	P2ASSERTLINE(769, !PSSystem::spSysIF);
+ 	PSSystem::SysIF::sMakeJAISeCallback = mMakeSeFunc;
+ 	PSSystem::SysIF* sysif              = new PSSystem::SysIF(arg);
+@@ -835,7 +835,7 @@ PSSystem::BgmSeq* PikSceneMgr::initMainBgm(SceneInfo& info, u8* wScene)
+ 	if (info.isCaveFloor()) {
+ 		// we're in a 'cave' (story mode cave, 2P battle, vs or challenge mode)
+ 		switch (info.mSceneType) {
+-		case SceneInfo::CHALLENGE_MODE:
++		case SceneInfo::CHALLENGE_MODE: {
+ 			const char* path = "/user/Totaka/ChallengeBgmList.txt";
+ 			PSSystem::SingletonBase<ConductorList>::newHeapInstance();
+ 
+@@ -848,6 +848,7 @@ PSSystem::BgmSeq* PikSceneMgr::initMainBgm(SceneInfo& info, u8* wScene)
+ 			delete PSSystem::SingletonBase<ConductorList>::sInstance;
+ 			PSSystem::SingletonBase<ConductorList>::sInstance = nullptr;
+ 			break;
++		}
+ 
+ 		case SceneInfo::TWO_PLAYER_BATTLE:
+ 			bgm     = newDirectedBgm("battle_t.bms", soundInfo);
+@@ -1046,7 +1047,7 @@ u16 seqCpuSync(JASTrack* track, u16 command)
+ 		return Rappa::getRappa(1)->syncCpu_WaitChk(track);
+ 	case 0x5000:
+ 		return Game::playData->isStoryFlag(Game::STORY_DebtPaid);
+-	case 0:
++	case 0: {
+ 		JASTrack* temp;
+ 		JASTrack* ref;
+ 		u16 ret = 0;
+@@ -1071,6 +1072,7 @@ u16 seqCpuSync(JASTrack* track, u16 command)
+ 			}
+ 		}
+ 		return ret;
++	}
+ 	case 1:
+ 		return JAIBasic::setParameterSeqSync(track, command);
+ 	}
+@@ -1160,20 +1162,22 @@ u16 seqCpuSync(JASTrack* track, u16 command)
+ 	case 0x4001:
+ 		P2ASSERTLINE(2095, seq->getCastType() == PSSystem::SeqBase::TYPE_JumpBgmSeq);
+ 		return static_cast<PSSystem::JumpBgmSeq*>(seq)->outputJumpRequest();
+-	case 0xe00:
++	case 0xe00: {
+ 		bool isRootTrackBgm = seq->getCastType() == PSSystem::SeqBase::TYPE_DirectedBgm
+ 		                   || seq->getCastType() == PSSystem::SeqBase::TYPE_JumpBgmSeq
+ 		                   || seq->getCastType() == PSSystem::SeqBase::TYPE_AutoBgm;
+ 		P2ASSERTLINE(2107, isRootTrackBgm);
+ 		static_cast<PSSystem::DirectedBgm*>(seq)->initRootTrack_onPlaying(track);
+ 		return 0;
+-	case 0xf00:
++	}
++	case 0xf00: {
+ 		bool isChildTrackBgm = seq->getCastType() == PSSystem::SeqBase::TYPE_DirectedBgm
+ 		                    || seq->getCastType() == PSSystem::SeqBase::TYPE_JumpBgmSeq
+ 		                    || seq->getCastType() == PSSystem::SeqBase::TYPE_AutoBgm;
+ 		P2ASSERTLINE(2117, isChildTrackBgm);
+ 		static_cast<PSSystem::DirectedBgm*>(seq)->initChildTrack_onPlaying(track, track->_348 & 0xf);
+ 		return 0;
++	}
+ 	case 0x600:
+ 	case 0x300:
+ 	case 0x800:
+diff --git a/src/plugProjectHikinoU/PSSeBase.cpp b/src/plugProjectHikinoU/PSSeBase.cpp
+index cd2587208..6d8e05464 100644
+--- a/src/plugProjectHikinoU/PSSeBase.cpp
++++ b/src/plugProjectHikinoU/PSSeBase.cpp
+@@ -105,7 +105,7 @@ void EnvSeBase::exec()
+ 		break;
+ 	}
+ 
+-	case 2:
++	case 2: {
+ 		JAISound* sound = play();
+ 		if (sound) {
+ 			setPanAndDolby(sound);
+@@ -117,6 +117,7 @@ void EnvSeBase::exec()
+ 			doMoveParamRequest();
+ 		}
+ 		return;
++	}
+ 	default:
+ 		P2ASSERTLINE(132, false);
+ 		break;
+@@ -323,7 +324,7 @@ void ClusterSe::Part::play(u8 count, JAInter::Object* obj)
+  */
+ JAISound* ClusterSe::Part::callSe(JAInter::Object* obj)
+ {
+-	obj->startSound(mInitArg.mSoundID, 0);
++	return obj->startSound(mInitArg.mSoundID, 0);
+ }
+ 
+ /**
+diff --git a/src/plugProjectKandoU/aiAction.cpp b/src/plugProjectKandoU/aiAction.cpp
+index 249af8769..cc3fa192b 100644
+--- a/src/plugProjectKandoU/aiAction.cpp
++++ b/src/plugProjectKandoU/aiAction.cpp
+@@ -94,7 +94,7 @@ void Brain::exec()
+ 
+ 			if (!mPiki->invokeAIFree(freeArg)) {
+ 				switch (action->getNextAIType()) {
+-				case ACT_Formation:
++				case ACT_Formation: {
+ 					Game::Navi* navi = searchOrima();
+ 					if (navi) {
+ 						mPiki->mNavi = navi;
+@@ -104,6 +104,7 @@ void Brain::exec()
+ 						start(ACT_Free, nullptr);
+ 					}
+ 					break;
++				}
+ 
+ 				case ACT_Free:
+ 					start(ACT_Free, nullptr);
+@@ -118,7 +119,7 @@ void Brain::exec()
+ 			freeArg.mDoForceInvoke = true;
+ 			if (!mPiki->invokeAIFree(freeArg)) {
+ 				switch (action->getNextAIType()) {
+-				case ACT_Formation:
++				case ACT_Formation: {
+ 					Game::Navi* navi = searchOrima();
+ 					if (navi) {
+ 						mPiki->mNavi = navi;
+@@ -128,6 +129,7 @@ void Brain::exec()
+ 						start(ACT_Free, nullptr);
+ 					}
+ 					break;
++				}
+ 
+ 				case ACT_Free:
+ 					start(ACT_Free, nullptr);
+@@ -151,7 +153,7 @@ bool Brain::start(int nextID, ActionArg* actionArg)
+ {
+ 	if (!mPiki->isCreatureFlag(Game::CF_IsAlive)) {
+ 		mActionId = ACT_NULL;
+-		return;
++		return false;
+ 	}
+ 
+ 	Action* action;
+diff --git a/src/plugProjectKandoU/aiBreakGate.cpp b/src/plugProjectKandoU/aiBreakGate.cpp
+index a18d4db36..df21efd97 100644
+--- a/src/plugProjectKandoU/aiBreakGate.cpp
++++ b/src/plugProjectKandoU/aiBreakGate.cpp
+@@ -107,7 +107,7 @@ int ActBreakGate::exec()
+ 	}
+ 
+ 	switch (mState) {
+-	case 2:
++	case 2: {
+ 		mFollowField->exec();
+ 		int stickResult = mStickAttack->exec();
+ 
+@@ -119,8 +119,9 @@ int ActBreakGate::exec()
+ 			return stickResult;
+ 		}
+ 		break;
++	}
+ 
+-	case 1:
++	case 1: {
+ 		int followResult = mFollowField->exec();
+ 		if (followResult == 0) {
+ 			initStickAttack();
+@@ -128,6 +129,7 @@ int ActBreakGate::exec()
+ 			return followResult;
+ 		}
+ 		break;
++	}
+ 
+ 	case 0:
+ 		int gotoResult = mGotoPos->exec();
+diff --git a/src/plugProjectKandoU/aiBreakRock.cpp b/src/plugProjectKandoU/aiBreakRock.cpp
+index 2a0239686..8831dcca8 100644
+--- a/src/plugProjectKandoU/aiBreakRock.cpp
++++ b/src/plugProjectKandoU/aiBreakRock.cpp
+@@ -107,7 +107,7 @@ int ActBreakRock::exec()
+ 	}
+ 
+ 	switch (mState) {
+-	case 2:
++	case 2: {
+ 		mFollowField->exec();
+ 		int stickResult = mStickAttack->exec();
+ 
+@@ -119,13 +119,15 @@ int ActBreakRock::exec()
+ 			initStickAttack();
+ 		}
+ 		break;
++	}
+ 
+-	case 1:
++	case 1: {
+ 		int followResult = mFollowField->exec();
+ 		if (followResult == 0) {
+ 			initStickAttack();
+ 		}
+ 		break;
++	}
+ 
+ 	case 0:
+ 		int gotoResult = mGotoPos->exec();
+diff --git a/src/plugProjectKandoU/aiBridge.cpp b/src/plugProjectKandoU/aiBridge.cpp
+index b8f0ef2ce..28b1a1cca 100644
+--- a/src/plugProjectKandoU/aiBridge.cpp
++++ b/src/plugProjectKandoU/aiBridge.cpp
+@@ -118,7 +118,7 @@ int ActBridge::exec()
+ 	}
+ 
+ 	switch (mState) {
+-	case ActBridgeState::StickAttack:
++	case ActBridgeState::StickAttack: {
+ 		// Is the bridge done being made?
+ 		bool failedFollow = mFollowField->exec() != ACTEXEC_Success;
+ 		if (!failedFollow) {
+@@ -135,8 +135,9 @@ int ActBridge::exec()
+ 		}
+ 
+ 		break;
++	}
+ 
+-	case ActBridgeState::FollowTowards:
++	case ActBridgeState::FollowTowards: {
+ 		int followResult = mFollowField->exec();
+ 
+ 		if (followResult == ACTEXEC_Success) {
+@@ -147,6 +148,7 @@ int ActBridge::exec()
+ 		}
+ 
+ 		break;
++	}
+ 
+ 	case ActBridgeState::GoToPosition:
+ 		int gotoResult = mGotoPos->exec();
+diff --git a/src/plugProjectKandoU/aiCrop.cpp b/src/plugProjectKandoU/aiCrop.cpp
+index 1ae748dc1..8d51e0374 100644
+--- a/src/plugProjectKandoU/aiCrop.cpp
++++ b/src/plugProjectKandoU/aiCrop.cpp
+@@ -149,7 +149,7 @@ void ActCrop::initAttack()
+ int ActCrop::exec()
+ {
+ 	switch (mState) {
+-	case CROP_Attack:
++	case CROP_Attack: {
+ 		// if no berries to attack, fall off plant in some random direction
+ 		if (!static_cast<Game::ItemPlant::Plant*>(mCreature)->hasFruits()) {
+ 			f32 randAngle      = TAU * randFloat();
+@@ -193,14 +193,16 @@ int ActCrop::exec()
+ 			initAttack();
+ 		}
+ 		break;
++	}
+ 
+-	case CROP_Climb:
++	case CROP_Climb: {
+ 		int res = execClimb();
+ 		if (res == ACTEXEC_Success) {
+ 			initAttack();
+ 			return ACTEXEC_Continue;
+ 		}
+ 		return res;
++	}
+ 
+ 	case CROP_Goto:
+ 		if (mGotoPos->exec() == ACTEXEC_Success) {
+diff --git a/src/plugProjectKandoU/aiFree.cpp b/src/plugProjectKandoU/aiFree.cpp
+index d011f978b..6585fa745 100644
+--- a/src/plugProjectKandoU/aiFree.cpp
++++ b/src/plugProjectKandoU/aiFree.cpp
+@@ -47,10 +47,11 @@ void ActFree::init(ActionArg* settings)
+ 	}
+ 
+ 	switch (mState) {
+-	case PIKIAI_FREE_GATHER:
++	case PIKIAI_FREE_GATHER: {
+ 		GatherActionArg gatherArg(freeArg);
+ 		mGather->init(&gatherArg);
+ 		break;
++	}
+ 
+ 	default:
+ 		mParent->startMotion(Game::IPikiAnims::WAIT, Game::IPikiAnims::WAIT, nullptr, nullptr);
+diff --git a/src/plugProjectKandoU/aiPrimitives.cpp b/src/plugProjectKandoU/aiPrimitives.cpp
+index 3d6fc9c3a..f56f388cf 100644
+--- a/src/plugProjectKandoU/aiPrimitives.cpp
++++ b/src/plugProjectKandoU/aiPrimitives.cpp
+@@ -704,7 +704,8 @@ int ActPathMove::execPathfinding()
+ 
+ 	// see how pathfinding is going
+ 	switch (Game::testPathfinder->check(mContextHandle)) {
+-	case Game::PATHFIND_MakePath: // ready to make the path!
++	case Game::PATHFIND_MakePath: {
++		// ready to make the path!
+ 
+ 		// get how many waypoints we have in our path
+ 		mWayPointCount = Game::testPathfinder->makepath(mContextHandle, &mStartNode);
+@@ -725,8 +726,10 @@ int ActPathMove::execPathfinding()
+ 		char buf[256];
+ 		sprintf(buf, "%d->%d->...->%d", mStartNode->mWpIndex, (mStartNode->mNext) ? (char*)mStartNode->mNext->mWpIndex : "...", endIdx);
+ 		return ACTEXEC_Continue;
++	}
+ 
+-	case Game::PATHFIND_Start: // make a new context and start a path
++	case Game::PATHFIND_Start: {
++		// make a new context and start a path
+ 		if (mContextHandle) {
+ 			Game::testPathfinder->release(mContextHandle);
+ 		}
+@@ -752,6 +755,7 @@ int ActPathMove::execPathfinding()
+ 		// reset our counter bc we have a new context!
+ 		mPathFindCounter = 0;
+ 		return ACTEXEC_Continue;
++	}
+ 
+ 	case Game::PATHFIND_Busy: // keep on keepin' on
+ 		break;
+diff --git a/src/plugProjectKandoU/baseGameSection.cpp b/src/plugProjectKandoU/baseGameSection.cpp
+index e94d28aab..e1e94f1a7 100644
+--- a/src/plugProjectKandoU/baseGameSection.cpp
++++ b/src/plugProjectKandoU/baseGameSection.cpp
+@@ -198,13 +198,14 @@ u32 BaseGameSection::waitSyncLoad(bool allowPause)
+ 			// Wait for the DVD thread to finish
+ 		} else if (!allowPause) {
+ 			gameSystem->setPause(false, "waitSyncLoad", 3);
+-			return;
++			return 0;
+ 		} else {
+ 			break;
+ 		}
+ 
+ 		endFrame();
+ 	}
++	return 0;
+ }
+ 
+ /**
+@@ -234,7 +235,7 @@ void BaseGameSection::init()
+ 	}
+ 
+ 	sys->enableCPULockDetector(480);
+-	Delegate<BaseGameSection> delegate(this, dvdloadGameSystem);
++	Delegate<BaseGameSection> delegate(this, &BaseGameSection::dvdloadGameSystem);
+ 	beginFrame();
+ 	beginRender();
+ 	j3dSys.drawInit();
+@@ -251,8 +252,8 @@ void BaseGameSection::init()
+ 	mTreasureLightMgr = new TreasureLight::Mgr;
+ 	System::assert_fragmentation("BaseGameSection::initHIO");
+ 	moviePlayer          = new MoviePlayer;
+-	mMovieFinishCallback = new Delegate3<BaseGameSection, MovieConfig*, u32, u32>(this, movieDone);
+-	mMovieStartCallback  = new Delegate3<BaseGameSection, MovieConfig*, u32, u32>(this, onMovieStart);
++	mMovieFinishCallback = new Delegate3<BaseGameSection, MovieConfig*, u32, u32>(this, &BaseGameSection::movieDone);
++	mMovieStartCallback  = new Delegate3<BaseGameSection, MovieConfig*, u32, u32>(this, &BaseGameSection::onMovieStart);
+ 
+ 	sys->setFrameRate(2);
+ 	System::assert_fragmentation("BaseGameSection::MoviePlayer");
+@@ -617,7 +618,7 @@ void BaseGameSection::initGenerators()
+ 		dayGeneratorMgr->mName = "Generator(DAY)";
+ 		addGenNode(dayGeneratorMgr);
+ 
+-		GeneratorMgr::cursorCallback = new Delegate1<BaseGameSection, Vector3f&>(this, changeGeneratorCursor);
++		GeneratorMgr::cursorCallback = new Delegate1<BaseGameSection, Vector3f&>(this, &BaseGameSection::changeGeneratorCursor);
+ 
+ 		GenObjectEnemy::initialise();
+ 		GenItem::initialise();
+@@ -933,7 +934,7 @@ void BaseGameSection::initGenerators()
+ 		break;
+ 	}
+ 
+-	case 1:
++	case 1: {
+ #if defined(VERSION_PAL)
+ 		JUT_PANICLINE(2856, "KESHIMASU!\n"); // erase?
+ #elif defined(VERSION_JP)
+@@ -961,6 +962,7 @@ void BaseGameSection::initGenerators()
+ 		olimar->setController(mControllerP2);
+ 		olimar->setPosition(offset, false);
+ 		break;
++	}
+ 
+ 	case 2: {
+ 		Navi* olimar = naviMgr->getAt(NAVIID_Olimar);
+@@ -2047,7 +2049,7 @@ void BaseGameSection::startFadewhite()
+  */
+ void BaseGameSection::setupFixMemory()
+ {
+-	Delegate<BaseGameSection>* delegate = new Delegate<BaseGameSection>(this, setupFixMemory_dvdload);
++	Delegate<BaseGameSection>* delegate = new Delegate<BaseGameSection>(this, &BaseGameSection::setupFixMemory_dvdload);
+ 
+ 	beginFrame();
+ 	beginRender();
+@@ -2118,7 +2120,7 @@ void BaseGameSection::setupFixMemory_dvdload()
+ 	sys->heapStatusEnd("navi-piki");
+ 
+ 	pelletMgr = new PelletMgr;
+-	pelletMgr->createManagers(nullptr);
++	pelletMgr->createManagers(0);
+ 	gameSystem->addObjectMgr(pelletMgr);
+ 
+ 	createScreenRootNode();
+diff --git a/src/plugProjectKandoU/cellPyramid.cpp b/src/plugProjectKandoU/cellPyramid.cpp
+index db0f2de76..9633b2225 100644
+--- a/src/plugProjectKandoU/cellPyramid.cpp
++++ b/src/plugProjectKandoU/cellPyramid.cpp
+@@ -456,12 +456,13 @@ void CellPyramid::resolveCollision()
+ 		mPassID = 0;
+ 	}
+ 	switch (sOptResolveColl) {
+-	case 3:
++	case 3: {
+ 		SweepCallback callback;
+ 		ResolveArg arg;
+ 		arg.mCallback = &callback;
+ 		resolve(arg);
+ 		break;
++	}
+ 	case 0:
+ 		for (int i = 0; i < mLayerCount; i++) {
+ 			mLayers[i].resolveCollision();
+diff --git a/src/plugProjectKandoU/collinfo.cpp b/src/plugProjectKandoU/collinfo.cpp
+index 0163f3f59..3b818d8f2 100644
+--- a/src/plugProjectKandoU/collinfo.cpp
++++ b/src/plugProjectKandoU/collinfo.cpp
+@@ -838,7 +838,7 @@ void CollPart::makeTubeTree()
+ void CollPart::calcStickLocal(Vector3f& input, Vector3f& localPosition)
+ {
+ 	switch (mPartType) {
+-	case COLLTYPE_SPHERE:
++	case COLLTYPE_SPHERE: {
+ 		Matrixf mtx;
+ 		makeMatrixTo(mtx);
+ 
+@@ -859,6 +859,7 @@ void CollPart::calcStickLocal(Vector3f& input, Vector3f& localPosition)
+ 		f32 radNorm   = mRadius * norm;
+ 		localPosition = localPosition * radNorm;
+ 		break;
++	}
+ 
+ 	case COLLTYPE_TUBE:
+ 	case COLLTYPE_TUBETREE:
+@@ -919,7 +920,7 @@ void CollPart::calcStickGlobal(Vector3f& input, Vector3f& globalPosition)
+ void CollPart::calcPoseMatrix(Vector3f& input, Matrixf& poseMatrix)
+ {
+ 	switch (mPartType) {
+-	case COLLTYPE_SPHERE:
++	case COLLTYPE_SPHERE: {
+ 		Matrixf mtx;
+ 		makeMatrixTo(mtx);
+ 
+@@ -938,8 +939,9 @@ void CollPart::calcPoseMatrix(Vector3f& input, Matrixf& poseMatrix)
+ 		poseMatrix.setColumn(1, pos.cross(crossProd));
+ 		poseMatrix.setColumn(2, pos);
+ 		break;
++	}
+ 
+-	case COLLTYPE_TUBETREE:
++	case COLLTYPE_TUBETREE: {
+ 		Vector3f controls[4];
+ 		controls[1]      = mPosition;
+ 		controls[2]      = getChild()->mPosition;
+@@ -960,6 +962,7 @@ void CollPart::calcPoseMatrix(Vector3f& input, Matrixf& poseMatrix)
+ 
+ 		poseMatrix.makeNaturalPosture(path, input.x);
+ 		break;
++	}
+ 
+ 	case COLLTYPE_TUBE:
+ 		Sys::Tube tube;
+@@ -973,7 +976,7 @@ void CollPart::calcPoseMatrix(Vector3f& input, Matrixf& poseMatrix)
+ 		axisCross.CP(axis);
+ 		axisCross.normalise();
+ 
+-		crossProd = axisCross;
++		Vector3f crossProd = axisCross;
+ 		crossProd.CP(axis);
+ 		crossProd.normalise();
+ 
+diff --git a/src/plugProjectKandoU/itemDownFloor.cpp b/src/plugProjectKandoU/itemDownFloor.cpp
+index bd4aaa7c6..091143fd7 100644
+--- a/src/plugProjectKandoU/itemDownFloor.cpp
++++ b/src/plugProjectKandoU/itemDownFloor.cpp
+@@ -200,14 +200,16 @@ void Item::startDamageMotion()
+ 
+ 	if (water) {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1WOn water1On(&mBaseTrMatrix);
+ 			water1On.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2WOn water2On(&mBaseTrMatrix);
+ 			water2On.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TDownf3WOn water3On(&mBaseTrMatrix);
+ 			water3On.create(nullptr);
+@@ -216,14 +218,16 @@ void Item::startDamageMotion()
+ 
+ 	} else {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1On land1On(&mBaseTrMatrix);
+ 			land1On.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2On land2On(&mBaseTrMatrix);
+ 			land2On.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TPbagOn land3On(&mBaseTrMatrix);
+ 			land3On.create(nullptr);
+@@ -253,14 +257,16 @@ void Item::startDownMotion()
+ 
+ 	if (water) {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1WUpdown water1Updown(&mBaseTrMatrix);
+ 			water1Updown.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2WUpdown water2Updown(&mBaseTrMatrix);
+ 			water2Updown.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TDownf3WUpdown water3Updown(&mBaseTrMatrix);
+ 			water3Updown.create(nullptr);
+@@ -269,14 +275,16 @@ void Item::startDownMotion()
+ 
+ 	} else {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1Updown land1Updown(&mBaseTrMatrix);
+ 			land1Updown.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2Updown land2Updown(&mBaseTrMatrix);
+ 			land2Updown.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TPbagDown land3Updown(&mBaseTrMatrix);
+ 			land3Updown.create(nullptr);
+@@ -301,14 +309,16 @@ void Item::startUpMotion()
+ 
+ 	if (water) {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1WUpdown water1Updown(&mBaseTrMatrix);
+ 			water1Updown.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2WUpdown water2Updown(&mBaseTrMatrix);
+ 			water2Updown.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TDownf3WUpdown water3Updown(&mBaseTrMatrix);
+ 			water3Updown.create(nullptr);
+@@ -317,14 +327,16 @@ void Item::startUpMotion()
+ 
+ 	} else {
+ 		switch (mModelType) {
+-		case DFMODEL_SmallBlock:
++		case DFMODEL_SmallBlock: {
+ 			efx::TDownf1Updown land1Updown(&mBaseTrMatrix);
+ 			land1Updown.create(nullptr);
+ 			break;
+-		case DFMODEL_LargeBlock:
++		}
++		case DFMODEL_LargeBlock: {
+ 			efx::TDownf2Updown land2Updown(&mBaseTrMatrix);
+ 			land2Updown.create(nullptr);
+ 			break;
++		}
+ 		case DFMODEL_PaperBag:
+ 			efx::TDownf3Updown land3Updown(&mBaseTrMatrix);
+ 			land3Updown.create(nullptr);
+diff --git a/src/plugProjectKandoU/itemPlant.cpp b/src/plugProjectKandoU/itemPlant.cpp
+index 470796461..8411e9615 100644
+--- a/src/plugProjectKandoU/itemPlant.cpp
++++ b/src/plugProjectKandoU/itemPlant.cpp
+@@ -1269,7 +1269,8 @@ void Plant::startMotion(int motionState)
+ 		mBlendAnimator.mAnimators[0].startAnim(mGrowState + 6, this); // 6 = DamageSmall, 7 = DamageMedium, 8 = DamageLarge
+ 		break;
+ 
+-	case PLANTMOTION_Disappear:                                            // blend animation as plant withers under mold
++	case PLANTMOTION_Disappear: {
++		// blend animation as plant withers under mold
+ 		mBlendAnimator.mAnimators[0].startAnim(mGrowState, this);          // 0 = NormalSmall, 1 = NormalMedium, 2 = NormalLarge
+ 		mBlendAnimator.mAnimators[1].startAnim(PLANTANIM_Wither, nullptr); // blend to 5 = wither
+ 
+@@ -1283,6 +1284,7 @@ void Plant::startMotion(int motionState)
+ 			mSoundObj->startSound(PSSE_EV_TSUYUKUSA_WITHER, 0);
+ 		}
+ 		break;
++	}
+ 
+ 	case PLANTMOTION_Reappear: // animation on respawn after mold
+ 		setAlive(true);
+diff --git a/src/plugProjectKandoU/naviState.cpp b/src/plugProjectKandoU/naviState.cpp
+index c01a00a78..afaabed40 100644
+--- a/src/plugProjectKandoU/naviState.cpp
++++ b/src/plugProjectKandoU/naviState.cpp
+@@ -1164,16 +1164,16 @@ void NaviFollowState::exec(Navi* navi)
+ 			// make appropriate sound
+ 			switch (animIdx) {
+ 			case IPikiAnims::CHATTING:
+-				navi->mSoundObj->startSound(se_chats[naviID], nullptr);
++				navi->mSoundObj->startSound(se_chats[naviID], 0);
+ 				break;
+ 			case IPikiAnims::AKUBI:
+-				navi->mSoundObj->startSound(se_novis[naviID], nullptr);
++				navi->mSoundObj->startSound(se_novis[naviID], 0);
+ 				break;
+ 			case IPikiAnims::JUMP:
+-				navi->mSoundObj->startSound(se_jumps[naviID], nullptr);
++				navi->mSoundObj->startSound(se_jumps[naviID], 0);
+ 				break;
+ 			case IPikiAnims::SAGASU2:
+-				navi->mSoundObj->startSound(se_kyoros[naviID], nullptr);
++				navi->mSoundObj->startSound(se_kyoros[naviID], 0);
+ 				break;
+ 			}
+ 		}
+@@ -1358,7 +1358,7 @@ void NaviPunchState::hitCallback(CollPart* collpart)
+ void NaviPunchState::onKeyEvent(Navi* navi, SysShape::KeyEvent const& event)
+ {
+ 	switch (event.mType) {
+-	case KEYEVENT_2:
++	case KEYEVENT_2: {
+ 		mIsPunchReady = true;
+ 		f32 cosTheta, sinTheta;
+ 		f32 angle       = navi->getFaceDir();
+@@ -1394,11 +1394,12 @@ void NaviPunchState::onKeyEvent(Navi* navi, SysShape::KeyEvent const& event)
+ 
+ 				P2DEBUG("%s, %s", creature->getCreatureName(), creature->getCreatureID()); // debug thing probably
+ 
+-				Delegate1<NaviPunchState, CollPart*> delegate(this, hitCallback);
++				Delegate1<NaviPunchState, CollPart*> delegate(this, &NaviPunchState::hitCallback);
+ 				creature->mCollTree->checkCollision(hitSphere, &delegate);
+ 			}
+ 		}
+ 		break;
++	}
+ 
+ 	case KEYEVENT_END:
+ 		if (mIsNextPunchReady) {
+@@ -2658,7 +2659,7 @@ void NaviContainerState::exec(Navi* navi)
+ 		case Screen::Game2DMgr::CHECK2D_Ufo_Cancel:
+ 			transit(navi, NSID_Walk, nullptr);
+ 			break;
+-		case Screen::Game2DMgr::CHECK2D_Ufo_Confirmed:
++		case Screen::Game2DMgr::CHECK2D_Ufo_Confirmed: {
+ 			int a;
+ 			int b;
+ 			Screen::gGame2DMgr->result_UfoMenu(&a, &b);
+@@ -2688,6 +2689,7 @@ void NaviContainerState::exec(Navi* navi)
+ 			}
+ 			transit(navi, NSID_Walk, nullptr);
+ 			break;
++		}
+ 		default:
+ 			navi->mVelocity       = 0.0f;
+ 			navi->mTargetVelocity = 0.0f;
+@@ -2697,7 +2699,7 @@ void NaviContainerState::exec(Navi* navi)
+ 		case Screen::Game2DMgr::CHECK2D_Contena_Cancel:
+ 			transit(navi, NSID_Walk, nullptr);
+ 			break;
+-		case Screen::Game2DMgr::CHECK2D_Contena_Confirmed:
++		case Screen::Game2DMgr::CHECK2D_Contena_Confirmed: {
+ 			int res = Screen::gGame2DMgr->result_Contena();
+ 			if (res < 0) {
+ 				Onyon* onyon = mOnyon;
+@@ -2711,6 +2713,7 @@ void NaviContainerState::exec(Navi* navi)
+ 			}
+ 			transit(navi, NSID_Walk, nullptr);
+ 			break;
++		}
+ 		default:
+ 			navi->mVelocity       = 0.0f;
+ 			navi->mTargetVelocity = 0.0f;
+@@ -2825,7 +2828,7 @@ void NaviAbsorbState::onKeyEvent(Navi* navi, SysShape::KeyEvent const& key)
+ 	case KEYEVENT_LOOP_START:
+ 		mSubState = ABSORB_Absorbing;
+ 		break;
+-	case KEYEVENT_LOOP_END:
++	case KEYEVENT_LOOP_END: {
+ #if defined(VERSION_JP)
+ 		P2ASSERTLINE(3947, mDrop->mObjectTypeID == OBJTYPE_Honey);
+ #else
+@@ -2837,6 +2840,7 @@ void NaviAbsorbState::onKeyEvent(Navi* navi, SysShape::KeyEvent const& key)
+ 			navi->finishMotion();
+ 		}
+ 		break;
++	}
+ 	case KEYEVENT_END:
+ 		if (mHasAbsorbed) {
+ #if defined(VERSION_JP)
+@@ -3057,7 +3061,7 @@ void NaviGatherState::cleanup(Navi* navi)
+ NaviThrowWaitState::NaviThrowWaitState()
+     : NaviState(NSID_ThrowWait)
+ {
+-	mDelegate = new Delegate<NaviThrowWaitState>(this, doAnimCallback);
++	mDelegate = new Delegate<NaviThrowWaitState>(this, &NaviThrowWaitState::doAnimCallback);
+ }
+ 
+ /**
+diff --git a/src/plugProjectKandoU/naviWhistle.cpp b/src/plugProjectKandoU/naviWhistle.cpp
+index 47218c98f..3ca22f5ea 100644
+--- a/src/plugProjectKandoU/naviWhistle.cpp
++++ b/src/plugProjectKandoU/naviWhistle.cpp
+@@ -146,7 +146,7 @@ void NaviWhistle::updateWhistle()
+ 		mColor.set(255, 120, 0, 120);
+ 		break;
+ 
+-	case WS_Blowing:
++	case WS_Blowing: {
+ 		// When blowing do some cool rainbow colors
+ 		mColor.interp(255.0f, -175.0f, 120.0f, -110.0f, 0.0f, 255.0f, 120.0f, 0.0f,
+ 		              mActiveTime / static_cast<NaviParms*>(mNavi->mParms)->mNaviParms.mMaxCallTime.mValue);
+@@ -175,6 +175,7 @@ void NaviWhistle::updateWhistle()
+ 		    = (mActiveTime / mNavi->getParms()->mNaviParms.mMaxCallTime()) * (maxSize - mNavi->getParms()->mNaviParms.mPikiCallMinRadius())
+ 		    + mNavi->getParms()->mNaviParms.mPikiCallMinRadius();
+ 		break;
++	}
+ 
+ 	case WS_Ended:
+ 		// If ended, fade out the whistle
+diff --git a/src/plugProjectKandoU/onyonMgr.cpp b/src/plugProjectKandoU/onyonMgr.cpp
+index 7c19d0740..b9aaf9228 100644
+--- a/src/plugProjectKandoU/onyonMgr.cpp
++++ b/src/plugProjectKandoU/onyonMgr.cpp
+@@ -774,7 +774,7 @@ void Onyon::updateSpot()
+ 		case SPOTSTATE_Closed:
+ 		case SPOTSTATE_Opened:
+ 			break;
+-		case SPOTSTATE_Closing:
++		case SPOTSTATE_Closing: {
+ 			mSpotGrowTimer = (sys->mDeltaTime * 0.7f + mSpotGrowTimer);
+ 			if (mSpotGrowTimer >= 1.0f) {
+ 				mSpotGrowTimer = 1.0f;
+@@ -786,6 +786,7 @@ void Onyon::updateSpot()
+ 			mtxClose.makeSRT(angleClose, Vector3f::zero, mPosition);
+ 			PSMTXCopy(mtxClose.mMatrix.mtxView, mSpotbeamModel->mMtx.mMatrix.mtxView);
+ 			break;
++		}
+ 
+ 		case SPOTSTATE_Opening:
+ 			mSpotGrowTimer = -(sys->mDeltaTime * 0.7f - mSpotGrowTimer);
+@@ -2045,7 +2046,7 @@ Onyon* ItemOnyon::Mgr::birth(int objType, int onyonType)
+ 	TObjectNode<Onyon>* nodeobj = new TObjectNode<Onyon>;
+ 
+ 	switch (objType) {
+-	case ONYON_OBJECT_ONYON:
++	case ONYON_OBJECT_ONYON: {
+ 		Onyon* onyon = new Onyon;
+ 		onyon->init(nullptr);
+ 
+@@ -2070,9 +2071,10 @@ Onyon* ItemOnyon::Mgr::birth(int objType, int onyonType)
+ 			onyon->mAnimSpeed = 0.0f;
+ 		}
+ 		break;
++	}
+ 
+-	case ONYON_OBJECT_POD:
+-		onyon = new Onyon;
++	case ONYON_OBJECT_POD: {
++		Onyon* onyon = new Onyon;
+ 		if (shadowMgr) {
+ 			shadowMgr->createShadow(onyon);
+ 			shadowMgr->addShadow(onyon);
+@@ -2096,9 +2098,10 @@ Onyon* ItemOnyon::Mgr::birth(int objType, int onyonType)
+ 		mPod        = onyon;
+ 		resultOnyon = onyon;
+ 		break;
++	}
+ 
+ 	case ONYON_OBJECT_SHIP:
+-		onyon = new Onyon;
++		Onyon* onyon = new Onyon;
+ 
+ 		onyon->init(nullptr);
+ 		onyon->mAnimator.mAnimMgr = mAnimMgrFiles[objType];
+diff --git a/src/plugProjectKandoU/pelletState.cpp b/src/plugProjectKandoU/pelletState.cpp
+index a14eddd6a..eecc2db92 100644
+--- a/src/plugProjectKandoU/pelletState.cpp
++++ b/src/plugProjectKandoU/pelletState.cpp
+@@ -961,9 +961,10 @@ void PelletReturnState::flick(Pellet* pelt)
+ void PelletReturnState::exec(Pellet* pelt)
+ {
+ 	bool end = false;
++	int check;
+ 	switch (mState) {
+ 	case 0:
+-		int check = execPathfinding(pelt);
++		check = execPathfinding(pelt);
+ 		if (check == 2) {
+ 			end = true;
+ 		}
+diff --git a/src/plugProjectKandoU/pikiAI.cpp b/src/plugProjectKandoU/pikiAI.cpp
+index dc4f06e6f..2ab5ba1de 100644
+--- a/src/plugProjectKandoU/pikiAI.cpp
++++ b/src/plugProjectKandoU/pikiAI.cpp
+@@ -875,13 +875,14 @@ bool Piki::checkInvokeAI(bool isSimpleCheck)
+ 	}
+ 
+ 	switch (action) {
+-	case PikiAI::ACT_Battle:
++	case PikiAI::ACT_Battle: {
+ 		P2ASSERTLINE(1529, target->isPiki());
+ 
+ 		PikiAI::ActBattleArg battleArg(static_cast<Piki*>(target));
+ 		return mBrain->start(action, &battleArg);
++	}
+ 
+-	case PikiAI::ACT_Transport:
++	case PikiAI::ACT_Transport: {
+ 		PikiAI::ActTransportArg transportArg;
+ 		if (setActTransportArg(transportArg)) {
+ 			transportArg.mPellet = static_cast<Pellet*>(target);
+@@ -889,22 +890,26 @@ bool Piki::checkInvokeAI(bool isSimpleCheck)
+ 		}
+ 
+ 		return true;
+-	case PikiAI::ACT_Attack:
++	}
++	case PikiAI::ACT_Attack: {
+ 		PikiAI::ActAttackArg attackArg;
+ 		attackArg.mCreature = target;
+ 		attackArg.mCollPart = nullptr;
+ 		return mBrain->start(action, &attackArg);
++	}
+ 
+-	case PikiAI::ACT_Rescue:
++	case PikiAI::ACT_Rescue: {
+ 		PikiAI::CreatureActionArg creatureArg(target);
+ 		return mBrain->start(action, &creatureArg);
++	}
+ 
+-	case PikiAI::ACT_BreakGate:
++	case PikiAI::ACT_BreakGate: {
+ 		PikiAI::ActBreakGateArg breakGateArg;
+ 		breakGateArg.mGate = static_cast<ItemGate*>(target);
+ 		return mBrain->start(PikiAI::ACT_BreakGate, &breakGateArg);
++	}
+ 
+-	case PikiAI::ACT_Bridge:
++	case PikiAI::ACT_Bridge: {
+ 		ItemBridge::Item* bridge = static_cast<ItemBridge::Item*>(target);
+ 		if (target->isAlive() && bridge->workable(mPosition)) {
+ 			PikiAI::ActBridgeArg bridgeArg;
+@@ -913,16 +918,19 @@ bool Piki::checkInvokeAI(bool isSimpleCheck)
+ 		}
+ 
+ 		return true;
++	}
+ 
+-	case PikiAI::ACT_BreakRock:
++	case PikiAI::ACT_BreakRock: {
+ 		PikiAI::ActBreakRockArg rockArg;
+ 		rockArg.mRock = static_cast<ItemRock::Item*>(target);
+ 		return mBrain->start(PikiAI::ACT_BreakRock, &rockArg);
++	}
+ 
+-	case PikiAI::ACT_Crop:
++	case PikiAI::ACT_Crop: {
+ 		PikiAI::ActCropArg cropArg;
+ 		cropArg.mCreature = target;
+ 		return mBrain->start(PikiAI::ACT_Crop, &cropArg);
++	}
+ 
+ 	case PikiAI::ACT_Weed:
+ 		PikiAI::ActWeedArg weedArg;
+diff --git a/src/plugProjectKandoU/pikiState.cpp b/src/plugProjectKandoU/pikiState.cpp
+index b886f93d7..a7a87853b 100644
+--- a/src/plugProjectKandoU/pikiState.cpp
++++ b/src/plugProjectKandoU/pikiState.cpp
+@@ -637,7 +637,7 @@ void PikiNukareState::exec(Piki* piki)
+ void PikiNukareState::onKeyEvent(Piki* piki, SysShape::KeyEvent const& keyEvent)
+ {
+ 	switch (keyEvent.mType) {
+-	case KEYEVENT_2:
++	case KEYEVENT_2: {
+ 		rumbleMgr->startRumble(RUMBLETYPE_PluckPiki, (int)mNavi->mNaviIndex);
+ 
+ 		Vector3f position = piki->getPosition();
+@@ -674,6 +674,7 @@ void PikiNukareState::onKeyEvent(Piki* piki, SysShape::KeyEvent const& keyEvent)
+ 		}
+ 
+ 		break;
++	}
+ 	case KEYEVENT_END:
+ 		mDoFinish = true;
+ 		break;
+@@ -855,27 +856,30 @@ void PikiPanicState::init(Piki* piki, StateArg* stateArg)
+ 	piki->endStick();
+ 
+ 	switch (mPanicType) {
+-	case PIKIPANIC_Water:
++	case PIKIPANIC_Water: {
+ 		efx::TPkEffect* effectsObjWat = piki->mEffectsObj;
+ 		effectsObjWat->setFlag(PKEFF_Water);
+ 		effectsObjWat->createWater_(effectsObjWat->mAltStemPosition);
+ 		piki->startMotion(IPikiAnims::WALK, IPikiAnims::WALK, nullptr, nullptr);
+ 		break;
++	}
+ 
+-	case PIKIPANIC_Gas:
++	case PIKIPANIC_Gas: {
+ 		efx::TPkEffect* effectsObjGas = piki->mEffectsObj;
+ 		effectsObjGas->setFlag(PKEFF_Gas);
+ 		effectsObjGas->createChudoku_(effectsObjGas->mStemPosition);
+ 		piki->startMotion(IPikiAnims::GASDEAD, IPikiAnims::GASDEAD, nullptr, nullptr);
+ 		piki->setMoveRotation(false);
+ 		break;
++	}
+ 
+-	case PIKIPANIC_Fire:
++	case PIKIPANIC_Fire: {
+ 		piki->startMotion(IPikiAnims::WALK, IPikiAnims::WALK, nullptr, nullptr);
+ 		efx::TPkEffect* effectsObjFire = piki->mEffectsObj;
+ 		effectsObjFire->setFlag(PKEFF_Fire);
+ 		effectsObjFire->createMoe_(effectsObjFire->mStemPosition);
+ 		break;
++	}
+ 
+ 	case PIKIPANIC_Panic:
+ 	case PIKIPANIC_Other:
+@@ -1113,7 +1117,7 @@ void PikiPanicState::onFlute(Piki* piki, Game::Navi*)
+ 	transit(piki, PIKISTATE_Walk, nullptr);
+ 
+ 	switch (mPanicType) {
+-	case PIKIPANIC_Fire:
++	case PIKIPANIC_Fire: {
+ 		efx::TPkEffect* effectsObjFire = piki->mEffectsObj;
+ 		effectsObjFire->killMoe_();
+ 		if (effectsObjFire->isFlag(PKEFF_Fire)) {
+@@ -1123,7 +1127,8 @@ void PikiPanicState::onFlute(Piki* piki, Game::Navi*)
+ 			efx::createSimpleChinka(*effectsObjFire->mStemPosition);
+ 		}
+ 		break;
+-	case PIKIPANIC_Water:
++	}
++	case PIKIPANIC_Water: {
+ 		efx::TPkEffect* effectsObjWater = piki->mEffectsObj;
+ 		effectsObjWater->killWater_();
+ 		if (effectsObjWater->isFlag(PKEFF_Water)) {
+@@ -1131,6 +1136,7 @@ void PikiPanicState::onFlute(Piki* piki, Game::Navi*)
+ 			efx::createSimpleWaterOff(*effectsObjWater->mAltStemPosition);
+ 		}
+ 		break;
++	}
+ 	case PIKIPANIC_Gas:
+ 		piki->setGasInvincible(90);
+ 		efx::TPkEffect* effectsObjGas = piki->mEffectsObj;
+@@ -3416,7 +3422,7 @@ void PikiAbsorbState::onKeyEvent(Piki* piki, SysShape::KeyEvent const& event)
+ 		mState = 1;
+ 		break;
+ 
+-	case KEYEVENT_LOOP_END:
++	case KEYEVENT_LOOP_END: {
+ 		Creature* creature = mAbsorbingCreature;
+ #if defined(VERSION_PAL)
+ 		P2ASSERTLINE(4270, creature->mObjectTypeID == OBJTYPE_Honey);
+@@ -3430,6 +3436,7 @@ void PikiAbsorbState::onKeyEvent(Piki* piki, SysShape::KeyEvent const& event)
+ 			piki->finishMotion();
+ 		}
+ 		break;
++	}
+ 
+ 	case KEYEVENT_END:
+ 		if (mHasAbsorbed) {
+diff --git a/src/plugProjectKandoU/singleGS_CaveGame.cpp b/src/plugProjectKandoU/singleGS_CaveGame.cpp
+index 49a2175c1..40c013525 100644
+--- a/src/plugProjectKandoU/singleGS_CaveGame.cpp
++++ b/src/plugProjectKandoU/singleGS_CaveGame.cpp
+@@ -235,7 +235,7 @@ void CaveState::check_SMenu(SingleGameSection* game)
+ 		gameSystem->setPause(false, "sm-canc", 3);
+ 		gameSystem->setMoviePause(false, "sm-canc");
+ 		return;
+-	case Screen::Game2DMgr::CHECK2D_SMenu_EscapeCave:
++	case Screen::Game2DMgr::CHECK2D_SMenu_EscapeCave: {
+ 		gameSystem->resetFlag(GAMESYS_IsGameWorldActive);
+ 		gameSystem->setMoviePause(false, "sm-giveup");
+ 		if (moviePlayer->mDemoState != DEMOSTATE_Inactive)
+@@ -269,6 +269,7 @@ void CaveState::check_SMenu(SingleGameSection* game)
+ 			}
+ 		}
+ 		return;
++	}
+ 	case Screen::Game2DMgr::CHECK2D_SMenu_Error:
+ 		// Conditions to open pause menu
+ 		if (!(gameSystem->isFlag(GAMESYS_DisablePause)) && moviePlayer->mDemoState == DEMOSTATE_Inactive && !gameSystem->paused()
+diff --git a/src/plugProjectKandoU/singleGS_DayEnd.cpp b/src/plugProjectKandoU/singleGS_DayEnd.cpp
+index 792ada09e..5f0470c1f 100644
+--- a/src/plugProjectKandoU/singleGS_DayEnd.cpp
++++ b/src/plugProjectKandoU/singleGS_DayEnd.cpp
+@@ -102,7 +102,7 @@ void DayEndState::exec(SingleGameSection* game)
+ 				pikiMgr->killDayEndPikmins(mLeftBehindPikis);
+ 			}
+ 			switch (mDayEndType) {
+-			case DETYPE_Normal:
++			case DETYPE_Normal: {
+ 				int numTreasures = 0;
+ 				MoviePlayArg arg("s01_dayend", const_cast<char*>(game->mCurrentCourseInfo->mName), game->mMovieFinishCallback, 0);
+ 
+@@ -139,6 +139,7 @@ void DayEndState::exec(SingleGameSection* game)
+ 				gameSystem->setPause(true, "s01_dayend", 3);
+ 				mStatus = DESTATE_Cleanup;
+ 				break;
++			}
+ 			case DETYPE_PikminZero: {
+ 				char* name = const_cast<char*>(game->mCurrentCourseInfo->mName);
+ 				MoviePlayArg arg("s06_dayend_pikminzero", name, game->mMovieFinishCallback, 0);
+diff --git a/src/plugProjectKandoU/singleGS_MainGame.cpp b/src/plugProjectKandoU/singleGS_MainGame.cpp
+index f992c3c05..4d15d46eb 100644
+--- a/src/plugProjectKandoU/singleGS_MainGame.cpp
++++ b/src/plugProjectKandoU/singleGS_MainGame.cpp
+@@ -241,6 +241,7 @@ unknown GameState::gameStart(SingleGameSection*)
+ 		mgr->checkScene();
+ 		static_cast<PSM::Scene_Game*>(mgr->mScenes->mChild)->getEnvSe()->on();
+ 	}
++	return 0;
+ }
+ 
+ /**
+@@ -523,13 +524,14 @@ void GameState::exec(SingleGameSection* game)
+ 		gameSystem->setMoviePause(false, "sm-canc");
+ 		gameSystem->setPause(false, "sm-canc", 3);
+ 		break;
+-	case Screen::Game2DMgr::CHECK2D_SMenu_GoToSunset:
++	case Screen::Game2DMgr::CHECK2D_SMenu_GoToSunset: {
+ 		gameSystem->resetFlag(GAMESYS_IsGameWorldActive);
+ 		gameSystem->setMoviePause(false, "sm-ugot");
+ 		gameSystem->setPause(false, "sm-ugot", 3);
+ 		DayEndArg arg(DayEndState::DETYPE_Normal);
+ 		transit(game, SGS_DayEnd, &arg);
+ 		return;
++	}
+ 	case Screen::Game2DMgr::CHECK2D_SMenu_ReturnToFileSelect:
+ #if defined(VERSION_JP)
+ 		P2ASSERTLINE(1301, Screen::gGame2DMgr->mScreenMgr->reset() == 1);
+diff --git a/src/plugProjectKandoU/vsGameSection.cpp b/src/plugProjectKandoU/vsGameSection.cpp
+index b55871dd2..85b4ad064 100644
+--- a/src/plugProjectKandoU/vsGameSection.cpp
++++ b/src/plugProjectKandoU/vsGameSection.cpp
+@@ -436,7 +436,7 @@ void VsGameSection::loadChallengeStageList()
+ 	// If KFesVersion is enabled, use the alternate stage list config
+ 	void* file = JKRDvdRipper::loadToMainRAM(
+ 	    gGameConfig.mParms.mKFesVersion() ? "/user/Matoba/challenge/kfes-stages.txt" : "/user/Matoba/challenge/stages.txt", nullptr,
+-	    Switch_0, nullptr, nullptr, JKRDvdRipper::ALLOC_DIR_BOTTOM, nullptr, nullptr, nullptr);
++	    Switch_0, 0, nullptr, JKRDvdRipper::ALLOC_DIR_BOTTOM, 0, nullptr, nullptr);
+ 
+ 	if (!file) {
+ 		return;
+@@ -453,8 +453,8 @@ void VsGameSection::loadChallengeStageList()
+  */
+ void VsGameSection::loadVsStageList()
+ {
+-	void* file = JKRDvdRipper::loadToMainRAM("/user/abe/vs/stages.txt", nullptr, Switch_0, nullptr, nullptr, JKRDvdRipper::ALLOC_DIR_BOTTOM,
+-	                                         nullptr, nullptr, nullptr);
++	void* file = JKRDvdRipper::loadToMainRAM("/user/abe/vs/stages.txt", nullptr, Switch_0, 0, nullptr, JKRDvdRipper::ALLOC_DIR_BOTTOM, 0,
++	                                         nullptr, nullptr);
+ 	if (!file) {
+ 		return;
+ 	}
+@@ -632,7 +632,7 @@ bool VsGameSection::updateCaveMenus()
+ 		case Screen::Game2DMgr::CHECK2D_KanketuMenu_MenuOpen:
+ 			break;
+ 
+-		case Screen::Game2DMgr::CHECK2D_KanketuMenu_Confirm:
++		case Screen::Game2DMgr::CHECK2D_KanketuMenu_Confirm: {
+ 			gameSystem->setPause(false, "kk-yes", 3);
+ 			gameSystem->setMoviePause(false, "kk-yes");
+ 			mMenuFlags.unset(VsSection_MenuKanketuOpen);
+@@ -644,6 +644,7 @@ bool VsGameSection::updateCaveMenus()
+ 			moviePlayer->mTargetObject = mFountain;
+ 			moviePlayer->play(arg);
+ 			return true;
++		}
+ 
+ 		case Screen::Game2DMgr::CHECK2D_KanketuMenu_Cancel:
+ 			gameSystem->setPause(false, "kk-no", 3);
+@@ -833,6 +834,7 @@ bool VsGameSection::sendMessage(GameMessage& message)
+ 	if (message.actCommon(this)) {
+ 		return message.actVs(this);
+ 	}
++	return false;
+ }
+ 
+ /**
+@@ -1012,6 +1014,7 @@ bool GameMessageVsBirthTekiTreasure::actVs(VsGameSection* section)
+ 		}
+ 		return true;
+ 	}
++	return false;
+ }
+ 
+ /**
+@@ -1163,12 +1166,12 @@ void VsGameSection::updateCardGeneration()
+ 	f32 factor2          = 0.6f;
+ 	if (FABS(spawnFactor) < 0.2f) {
+ 
+-	} else if (0.2f <= FABS(spawnFactor) < 0.4f) {
++	} else if ((0.2f <= FABS(spawnFactor)) < 0.4f) {
+ 		maxSpawnCherries = 5;
+ 		isHigh           = true;
+ 		factor1          = 0.3f;
+ 		factor2          = 0.5f;
+-	} else if (0.4f <= FABS(spawnFactor) < 0.8f) {
++	} else if ((0.4f <= FABS(spawnFactor)) < 0.8f) {
+ 		maxSpawnCherries = 6;
+ 		isHigh           = true;
+ 		factor1          = 0.2f;
+diff --git a/src/plugProjectKonoU/khFinalResult.cpp b/src/plugProjectKonoU/khFinalResult.cpp
+index fafc0c4ea..8699671e9 100644
+--- a/src/plugProjectKonoU/khFinalResult.cpp
++++ b/src/plugProjectKonoU/khFinalResult.cpp
+@@ -307,11 +307,12 @@ bool ObjFinalResult::doUpdate()
+ 		if (mSaveMgr->isFinish()) {
+ 			switch (mSaveMgr->mEndState) {
+ 			case ebi::Save::TMgr::End_SaveDone:
+-			case ebi::Save::TMgr::End_SelectNoSave:
++			case ebi::Save::TMgr::End_SelectNoSave: {
+ 				JUT_ASSERTLINE(382, getDispMember()->isID(OWNER_KH, MEMBER_FINAL_RESULT), "disp member err");
+ 				DispFinalResult* disp = static_cast<DispFinalResult*>(getDispMember());
+ 				disp->mExitStatus     = ::Screen::Game2DMgr::CHECK2D_FinalResult_Finished;
+ 				break;
++			}
+ 			case ebi::Save::TMgr::End_Cancel:
+ 				mFlags &= ~FinalResult_SaveOpen;
+ 				break;
+diff --git a/src/plugProjectMorimuraU/blackManState.cpp b/src/plugProjectMorimuraU/blackManState.cpp
+index ca4c2d4d6..189e3d5a9 100644
+--- a/src/plugProjectMorimuraU/blackManState.cpp
++++ b/src/plugProjectMorimuraU/blackManState.cpp
+@@ -385,7 +385,7 @@ void StateEscape::exec(EnemyBase* enemy)
+ 			break;
+ 
+ 		case KEYEVENT_3:
+-		case KEYEVENT_4:
++		case KEYEVENT_4: {
+ 			position = wraith->getPosition();
+ 			cameraMgr->startVibration(VIBTYPE_MidFastLong, position, CAMNAVI_Both);
+ 			rumbleMgr->startRumble(RUMBLETYPE_Fixed16, position, RUMBLEID_Both);
+@@ -395,6 +395,7 @@ void StateEscape::exec(EnemyBase* enemy)
+ 			position.z += -22.0f * cosf(faceDir) - 30.0f * sinf(faceDir);
+ 			wraith->createBounceEffect(position, 0.85f);
+ 			break;
++		}
+ 
+ 		case KEYEVENT_5:
+ 			position = wraith->getPosition();
+diff --git a/src/plugProjectMorimuraU/challengeSelect2D.cpp b/src/plugProjectMorimuraU/challengeSelect2D.cpp
+index 7178c65c0..dc23c97c9 100644
+--- a/src/plugProjectMorimuraU/challengeSelect2D.cpp
++++ b/src/plugProjectMorimuraU/challengeSelect2D.cpp
+@@ -131,7 +131,7 @@ void TChallengePiki::update()
+ 				mPosInfo[i].mTimer -= TAU;
+ 			}
+ 			switch (mPosInfo[i].mState) {
+-			case ChallengePiki_Standby:
++			case ChallengePiki_Standby: {
+ 				f32 time = mPosInfo[i].mTimer;
+ 				if (!(time < 0.0f)) {
+ 					if (time > HALF_PI) {
+@@ -142,6 +142,7 @@ void TChallengePiki::update()
+ 					mPosInfo[i].mCurrentPos.y = (mPosInfo[i].mInitialPos.y - offY);
+ 				}
+ 				break;
++			}
+ 			case 1:
+ 				break;
+ 			case 3:
+@@ -154,7 +155,7 @@ void TChallengePiki::update()
+ 					mPosInfo[i].mTimer        = 0.0f;
+ 				}
+ 				break;
+-			case ChallengePiki_Jumping:
++			case ChallengePiki_Jumping: {
+ 				if (mPosInfo[i].mTimer > PI) {
+ 					mPosInfo[i].mState = ChallengePiki_Falling;
+ 					mPosInfo[i].mTimer = PI;
+@@ -171,6 +172,7 @@ void TChallengePiki::update()
+ 				    = mPosInfo[i].mInitialPos.x + (mPosInfo[i].mTimer * (mGoalXPos - mPosInfo[i].mInitialPos.x + calc)) / PI;
+ 				mPosInfo[i].mCurrentPos.y = -(sinf(mPosInfo[i].mTimer) * 70.0f - mPosInfo[i].mInitialPos.y);
+ 				break;
++			}
+ 			case ChallengePiki_Falling:
+ 				if (mPosInfo[i].mCurrentPos.y < mGoalYPos - 40.0f) {
+ 					mPosInfo[i].mCurrentPos.y += TChallengeSelect::mMoveSpeed;
+diff --git a/src/plugProjectMorimuraU/egg.cpp b/src/plugProjectMorimuraU/egg.cpp
+index 58470e2e9..94d86d546 100644
+--- a/src/plugProjectMorimuraU/egg.cpp
++++ b/src/plugProjectMorimuraU/egg.cpp
+@@ -291,21 +291,23 @@ void Obj::genItem()
+ 	mititeGroup = nullptr;
+ 	Pellet* pellet;
+ 	switch (dropType) {
+-	case EGGDROP_1Pellets:
++	case EGGDROP_1Pellets: {
+ 		PelletNumberInitArg initArg0(PELLET_NUMBER_ONE, randInt(3));
+ 		pellet = pelletMgr->birth(&initArg0);
+ 		pellet->setPosition(position, false);
+ 		pellet->setVelocity(velocity);
+ 		break;
++	}
+ 
+-	case EGGDROP_5Pellets:
++	case EGGDROP_5Pellets: {
+ 		PelletNumberInitArg initArg1(PELLET_NUMBER_FIVE, randInt(3));
+ 		pellet = pelletMgr->birth(&initArg1);
+ 		pellet->setPosition(position, false);
+ 		pellet->setVelocity(velocity);
+ 		break;
++	}
+ 
+-	case EGGDROP_SingleNectar:
++	case EGGDROP_SingleNectar: {
+ 		BaseItem* nectarItem = ItemHoney::mgr->birth();
+ 		if (nectarItem) {
+ 			ItemHoney::Item* nectar = static_cast<ItemHoney::Item*>(nectarItem);
+@@ -315,8 +317,9 @@ void Obj::genItem()
+ 			nectar->setVelocity(velocity);
+ 		}
+ 		break;
++	}
+ 
+-	case EGGDROP_DoubleNectar:
++	case EGGDROP_DoubleNectar: {
+ 		f32 angle = TAU * randFloat();
+ 
+ 		for (int i = 0; i < 2; i++) {
+@@ -336,8 +339,9 @@ void Obj::genItem()
+ 		}
+ 
+ 		break;
++	}
+ 
+-	case EGGDROP_Mitites:
++	case EGGDROP_Mitites: {
+ 		TamagoMushi::Mgr* mititeMgr = static_cast<TamagoMushi::Mgr*>(generalEnemyMgr->getEnemyMgr(EnemyTypeID::EnemyID_TamagoMushi));
+ 		if (mititeMgr) {
+ 			EnemyBirthArg birthArg;
+@@ -360,6 +364,7 @@ void Obj::genItem()
+ 		}
+ 
+ 		break;
++	}
+ 
+ 	case EGGDROP_Spicy:
+ 	case EGGDROP_Bitter:
+diff --git a/src/plugProjectMorimuraU/kingChappy.cpp b/src/plugProjectMorimuraU/kingChappy.cpp
+index 2f78cef25..64e08a55f 100644
+--- a/src/plugProjectMorimuraU/kingChappy.cpp
++++ b/src/plugProjectMorimuraU/kingChappy.cpp
+@@ -1253,13 +1253,15 @@ void Obj::createEffect(int effectID)
+ 		mEfxCryInd->setGlobalScale(mScaleModifier);
+ 		break;
+ 
+-	case 4: // explosion after eating a bomb
++	case 4: {
++		// explosion after eating a bomb
+ 		efx::ArgScale fxArgScale(mPosition, mScaleModifier);
+ 
+ 		efx::TKchDamage damageFX(mMouthJoint2->getWorldMatrix());
+ 		damageFX.create(&fxArgScale);
+ 		damageFX.mMtx = mMouthJoint2->getWorldMatrix();
+ 		break;
++	}
+ 
+ 	case 5: // nostril smoke
+ 		mEfxSmoke->create(&fxArg);
+diff --git a/src/plugProjectMorimuraU/kingChappyState.cpp b/src/plugProjectMorimuraU/kingChappyState.cpp
+index 3e3006c40..173ca273a 100644
+--- a/src/plugProjectMorimuraU/kingChappyState.cpp
++++ b/src/plugProjectMorimuraU/kingChappyState.cpp
+@@ -302,12 +302,13 @@ void StateDead::exec(EnemyBase* enemy)
+ 			OBJ(enemy)->endBlendAnimation();
+ 			break;
+ 
+-		case KEYEVENT_2:
++		case KEYEVENT_2: {
+ 			OBJ(enemy)->createBounceEffect();
+ 			Vector3f pos = enemy->getPosition();
+ 			cameraMgr->startVibration(VIBTYPE_LightMidShort, pos, CAMNAVI_Both);
+ 			rumbleMgr->startRumble(RUMBLETYPE_Fixed11, pos, RUMBLEID_Both);
+ 			break;
++		}
+ 
+ 		case KEYEVENT_END:
+ 			enemy->kill(nullptr);
+@@ -360,7 +361,7 @@ void StateFlick::exec(EnemyBase* enemy)
+ 			OBJ(enemy)->endBlendAnimation();
+ 			break;
+ 
+-		case KEYEVENT_2:
++		case KEYEVENT_2: {
+ 			Vector3f pos = enemy->getPosition();
+ 			f32 faceDir  = enemy->getFaceDir();
+ 			efx::ArgRotYScale argScale(pos, faceDir, enemy->mScaleModifier);
+@@ -383,8 +384,9 @@ void StateFlick::exec(EnemyBase* enemy)
+ 			}
+ 
+ 			break;
++		}
+ 
+-		case KEYEVENT_3:
++		case KEYEVENT_3: {
+ 			f32 yMax         = 25.0f + OBJ(enemy)->mFootPosition.y;
+ 			f32 yMin         = yMax - 30.0f;
+ 			Vector3f footPos = OBJ(enemy)->mFootPosition;
+@@ -439,6 +441,7 @@ void StateFlick::exec(EnemyBase* enemy)
+ 				enemy->disableEvent(0, EB_NoInterrupt);
+ 			}
+ 			break;
++		}
+ 
+ 		case KEYEVENT_END:
+ 			transit(enemy, KINGCHAPPY_Walk, nullptr);
+@@ -495,7 +498,7 @@ void StateWarCry::exec(EnemyBase* enemy)
+ 			OBJ(enemy)->createEffect(Obj::KingEfx_RoarInd);
+ 			break;
+ 
+-		case KEYEVENT_3:
++		case KEYEVENT_3: {
+ 			OBJ(enemy)->createEffect(Obj::KingEfx_Roar);
+ 			OBJ(enemy)->requestTransit(KINGCHAPPY_Appear);
+ 			OBJ(enemy)->requestTransit(KINGCHAPPY_WarCry);
+@@ -503,8 +506,9 @@ void StateWarCry::exec(EnemyBase* enemy)
+ 			cameraMgr->startVibration(VIBTYPE_HardFastLong, rumblePos, CAMNAVI_Both);
+ 			rumbleMgr->startRumble(RUMBLETYPE_Whistle, rumblePos, RUMBLEID_Both);
+ 			break;
++		}
+ 
+-		case KEYEVENT_4:
++		case KEYEVENT_4: {
+ 			Vector3f kingPos = enemy->getPosition();
+ 			f32 roarDist;
+ 			f32 roarAngle;
+@@ -544,6 +548,7 @@ void StateWarCry::exec(EnemyBase* enemy)
+ 
+ 			enemy->mFlickTimer = 0.0f;
+ 			break;
++		}
+ 
+ 		case KEYEVENT_5:
+ 			OBJ(enemy)->fadeEffect(Obj::KingEfx_Roar);
+@@ -623,11 +628,12 @@ void StateDamage::exec(EnemyBase* enemy)
+ 			OBJ(enemy)->createEffect(Obj::KingEfx_NoseSmoke);
+ 			break;
+ 
+-		case KEYEVENT_4:
++		case KEYEVENT_4: {
+ 			int pikiNum = OBJ(enemy)->getPikminInMouth(true);
+ 			enemy->addDamage(pikiNum * CG_PROPERPARMS(enemy).mBombDamage.mValue, 1.0f);
+ 			enemy->mFlickTimer = 0.0f;
+ 			break;
++		}
+ 
+ 		case KEYEVENT_5:
+ 			OBJ(enemy)->createBounceEffect();
+@@ -967,7 +973,7 @@ void StateAppear::exec(EnemyBase* enemy)
+ 			// probably some commented out code
+ 			break;
+ 
+-		case KEYEVENT_3:
++		case KEYEVENT_3: {
+ 			mHasNotShaken   = false;
+ 			f32 shakePower  = CG_PROPERPARMS(enemy).mAppearanceShakeOffPower.mValue;
+ 			f32 shakeDamage = CG_GENERALPARMS(enemy).mShakeDamage.mValue;
+@@ -976,13 +982,15 @@ void StateAppear::exec(EnemyBase* enemy)
+ 			EnemyFunc::flickNearbyPikmin(enemy, shakeRange, shakePower, shakeDamage, FLICK_BACKWARD_ANGLE, nullptr);
+ 			EnemyFunc::flickNearbyNavi(enemy, shakeRange, shakePower, shakeDamage, FLICK_BACKWARD_ANGLE, nullptr);
+ 			break;
++		}
+ 
+-		case KEYEVENT_4:
++		case KEYEVENT_4: {
+ 			OBJ(enemy)->createBounceEffect();
+ 			Vector3f pos = enemy->getPosition();
+ 			cameraMgr->startVibration(VIBTYPE_LightFastShort, pos, CAMNAVI_Both);
+ 			rumbleMgr->startRumble(RUMBLETYPE_Fixed11, pos, RUMBLEID_Both);
+ 			break;
++		}
+ 
+ 		case KEYEVENT_END:
+ 			transit(enemy, KINGCHAPPY_Caution, nullptr);
+diff --git a/src/plugProjectMorimuraU/miulinState.cpp b/src/plugProjectMorimuraU/miulinState.cpp
+index 8df9a51fa..f5b5c25e9 100644
+--- a/src/plugProjectMorimuraU/miulinState.cpp
++++ b/src/plugProjectMorimuraU/miulinState.cpp
+@@ -261,7 +261,7 @@ void StateAttacking::exec(EnemyBase* enemy)
+ 
+ 	if (enemy->mCurAnim->mIsPlaying) {
+ 		switch (enemy->mCurAnim->mType) {
+-		case KEYEVENT_2:
++		case KEYEVENT_2: {
+ 			mIsTransitioning = false;
+ 			pos              = enemy->getPosition();
+ 			const f32 theta  = enemy->getFaceDir();
+@@ -328,6 +328,7 @@ void StateAttacking::exec(EnemyBase* enemy)
+ 			OBJ(enemy)->attackEffect(effectPos);
+ 			rumbleMgr->startRumble(RUMBLETYPE_Fixed12, pos, RUMBLEID_Both);
+ 			break;
++		}
+ 
+ 		case KEYEVENT_3:
+ 			effectPos = Vector3f(11.0f, 0.0f, 56.0f);
+diff --git a/src/plugProjectMorimuraU/umiMushiState.cpp b/src/plugProjectMorimuraU/umiMushiState.cpp
+index 24b8d4ff3..ebc059872 100644
+--- a/src/plugProjectMorimuraU/umiMushiState.cpp
++++ b/src/plugProjectMorimuraU/umiMushiState.cpp
+@@ -553,7 +553,7 @@ void StateAttack::exec(EnemyBase* enemy)
+ 			}
+ 			break;
+ 
+-		case KEYEVENT_6:
++		case KEYEVENT_6: {
+ 			f32 rate      = CG_GENERALPARMS(enemy).mShakeChance.mValue;
+ 			f32 knockback = CG_GENERALPARMS(enemy).mShakeKnockback.mValue;
+ 			f32 damage    = CG_GENERALPARMS(enemy).mShakeDamage.mValue;
+@@ -565,6 +565,7 @@ void StateAttack::exec(EnemyBase* enemy)
+ 			enemy->mFlickTimer = 0.0f;
+ 			mIsTongueActive    = false;
+ 			break;
++		}
+ 
+ 		case KEYEVENT_END:
+ 			if (mTongueHasPiki) {
+diff --git a/src/plugProjectMorimuraU/zukan2D.cpp b/src/plugProjectMorimuraU/zukan2D.cpp
+index 6bfa385ad..5ac4107b9 100644
+--- a/src/plugProjectMorimuraU/zukan2D.cpp
++++ b/src/plugProjectMorimuraU/zukan2D.cpp
+@@ -3056,7 +3056,7 @@ bool TItemZukan::doUpdate()
+ 	if (mIsInDemo && mCanInput) {
+ 		mColorAnmItem->update();
+ 		switch (mDemoState) {
+-		case ZUKANDEMO_Init:
++		case ZUKANDEMO_Init: {
+ 			int id = mSelection;
+ 			if (mCategoryShowUnlock[id]) {
+ 				mEfxTimer  = 0;
+@@ -3085,12 +3085,13 @@ bool TItemZukan::doUpdate()
+ 				}
+ 			}
+ 			break;
++		}
+ 		case ZUKANDEMO_Scrolling:
+ 			demoSet();
+ 			break;
+ 		case 2:
+ 			break;
+-		case ZUKANDEMO_Reading:
++		case ZUKANDEMO_Reading: {
+ 			if (mController->getButtonDown() & (Controller::PRESS_A | Controller::PRESS_B)) {
+ 				mEfxTimer  = 0;
+ 				mDemoState = ZUKANDEMO_AppearEffect;
+@@ -3119,6 +3120,7 @@ bool TItemZukan::doUpdate()
+ 			}
+ #endif
+ 			break;
++		}
+ 		case ZUKANDEMO_AppearEffect:
+ 			if (mWindow->mState == TZukanWindow::STATE_Inactive) {
+ 				if (mEfxTimer == 0) {
+diff --git a/src/plugProjectNishimuraU/SnakeCrow.cpp b/src/plugProjectNishimuraU/SnakeCrow.cpp
+index 857c0a63c..5a1a2c4c1 100644
+--- a/src/plugProjectNishimuraU/SnakeCrow.cpp
++++ b/src/plugProjectNishimuraU/SnakeCrow.cpp
+@@ -747,14 +747,16 @@ void Obj::createAppearEffect(int effectID)
+ {
+ 	efx::Arg fxArg(mPosition);
+ 	switch (effectID) {
+-	case 0:
++	case 0: {
+ 		efx::THebiAphd_appear1 appear1;
+ 		appear1.create(&fxArg);
+ 		break;
+-	case 1:
++	}
++	case 1: {
+ 		efx::THebiAphd_appear2_first appear2;
+ 		appear2.create(&fxArg);
+ 		break;
++	}
+ 	case 2:
+ 		efx::THebiAphd_appear2_late appear3;
+ 		appear3.create(&fxArg);
+diff --git a/src/plugProjectNishimuraU/SnakeWhole.cpp b/src/plugProjectNishimuraU/SnakeWhole.cpp
+index 6ea9fad96..0269114b7 100644
+--- a/src/plugProjectNishimuraU/SnakeWhole.cpp
++++ b/src/plugProjectNishimuraU/SnakeWhole.cpp
+@@ -814,14 +814,16 @@ void Obj::createAppearEffect(int effectID)
+ {
+ 	efx::Arg fxArg(mPosition);
+ 	switch (effectID) {
+-	case 0:
++	case 0: {
+ 		efx::THebiAphd_appear1 appear1;
+ 		appear1.create(&fxArg);
+ 		break;
+-	case 1:
++	}
++	case 1: {
+ 		efx::THebiAphd_appear2_first appear2;
+ 		appear2.create(&fxArg);
+ 		break;
++	}
+ 	case 2:
+ 		efx::THebiAphd_appear2_late appear3;
+ 		appear3.create(&fxArg);
+diff --git a/src/plugProjectOgawaU/ogLifeGauge.cpp b/src/plugProjectOgawaU/ogLifeGauge.cpp
+index 145c8b977..168fe18b6 100644
+--- a/src/plugProjectOgawaU/ogLifeGauge.cpp
++++ b/src/plugProjectOgawaU/ogLifeGauge.cpp
+@@ -119,7 +119,7 @@ void CallBack_LifeGauge::setType(LifeGaugeType lifeGaugeType)
+ 	mLifeGaugeType = lifeGaugeType;
+ 
+ 	switch (lifeGaugeType) {
+-	case LIFEGAUGE_LOUIE:
++	case LIFEGAUGE_LOUIE: {
+ 		JUTTexture* texture1 = mPaneLouieIcon->getTexture(0);
+ 		mPaneOlimarIcon->changeTexture(texture1->mTexInfo, 0);
+ 
+@@ -129,6 +129,7 @@ void CallBack_LifeGauge::setType(LifeGaugeType lifeGaugeType)
+ 		mPaneLouieBorder->getCornerColor(color);
+ 		mPaneOlimarBorder->setCornerColor(color);
+ 		break;
++	}
+ 
+ 	case LIFEGAUGE_PRESIDENT:
+ 		JUTTexture* texture2 = mPanePresidentIcon->getTexture(0);
+diff --git a/src/plugProjectOgawaU/ogObjAnaDemo.cpp b/src/plugProjectOgawaU/ogObjAnaDemo.cpp
+index 8cc9cb912..a57e213a5 100644
+--- a/src/plugProjectOgawaU/ogObjAnaDemo.cpp
++++ b/src/plugProjectOgawaU/ogObjAnaDemo.cpp
+@@ -122,7 +122,7 @@ ObjAnaDemo::ObjAnaDemo(const char* name)
+ 	mScreen            = nullptr;
+ 	mMenuMgr           = nullptr;
+ 	mAnimGroup         = nullptr;
+-	mUnusedObj         = nullptr;
++	mUnusedObj         = 0;
+ 	mMenuSelTitle      = nullptr;
+ 	mMenuSelYes        = nullptr;
+ 	mMenuSelNo         = nullptr;
+@@ -567,7 +567,7 @@ bool ObjAnaDemo::doUpdate()
+ 		}
+ 		break;
+ 
+-	case ANADEMOSTATE_ErrorWait:
++	case ANADEMOSTATE_ErrorWait: {
+ 		bool anyButtonDown = false;
+ 		u32 input          = pad->mButton.mButtonDown; // getButtonDown doesnt cooperate here
+ 		if (input & Controller::PRESS_A || input & Controller::PRESS_B || input & Controller::PRESS_X || input & Controller::PRESS_Y
+@@ -581,6 +581,7 @@ bool ObjAnaDemo::doUpdate()
+ 			ogSound->setClose();
+ 		}
+ 		break;
++	}
+ 
+ 	case ANADEMOSTATE_ErrorTimed:
+ 		if (mTimer3 >= 1.0f) {
+diff --git a/src/plugProjectOgawaU/ogObjFloor.cpp b/src/plugProjectOgawaU/ogObjFloor.cpp
+index d8e8d89c0..4fadece3a 100644
+--- a/src/plugProjectOgawaU/ogObjFloor.cpp
++++ b/src/plugProjectOgawaU/ogObjFloor.cpp
+@@ -445,12 +445,13 @@ void ObjFloor::doCreate(JKRArchive* arc)
+ 		mTitle->mYOffset = msVal.mChallengeTitleYOffset;
+ 		break;
+ 
+-	case FLOOR_Story:
++	case FLOOR_Story: {
+ 		TitleMsgWave* msg = new TitleMsgWave(mScreenFont, mScreenName->search('title'), mTextTag);
+ 		msg->setParam(msVal.mScaleParm1, msVal.mScaleParm2, msVal.mScaleParm3, msVal.mScaleParm4);
+ 		msg->mYOffset = msVal.mStoryTitleYOffset;
+ 		mTitle        = msg;
+ 		break;
++	}
+ 
+ 	case FLOOR_Versus:
+ 		mTitle           = new TitleMsgClash(mScreenFont, mScreenName->search('title'), mTextTag);
+diff --git a/src/plugProjectOgawaU/ogObjSMenuBase.cpp b/src/plugProjectOgawaU/ogObjSMenuBase.cpp
+index 47b47c09f..666ecbdbc 100644
+--- a/src/plugProjectOgawaU/ogObjSMenuBase.cpp
++++ b/src/plugProjectOgawaU/ogObjSMenuBase.cpp
+@@ -391,7 +391,7 @@ bool ObjSMenuBase::updateFadeIn()
+ 	bool ret        = false;
+ 	Controller* pad = getGamePad();
+ 	switch (mState) {
+-	case MENUSTATE_OpenL:
++	case MENUSTATE_OpenL: {
+ 		mFadeLevel += sys->mDeltaTime;
+ 		if (mFadeLevel > msBaseVal.mFadeInOutTime) {
+ 			ret = true;
+@@ -402,8 +402,9 @@ bool ObjSMenuBase::updateFadeIn()
+ 		f32 calc2 = (1.0f - og::Screen::calcSmooth0to1(mFadeLevel, msBaseVal.mFadeInOutTime));
+ 		mMovePos  = 800.0f * calc2;
+ 		break;
++	}
+ 
+-	case MENUSTATE_OpenR:
++	case MENUSTATE_OpenR: {
+ 		mFadeLevel += sys->mDeltaTime;
+ 		if (mFadeLevel > msBaseVal.mFadeInOutTime) {
+ 			ret = true;
+@@ -414,6 +415,7 @@ bool ObjSMenuBase::updateFadeIn()
+ 		f32 calc = (1.0f - og::Screen::calcSmooth0to1(mFadeLevel, msBaseVal.mFadeInOutTime));
+ 		mMovePos = -800.0f * calc;
+ 		break;
++	}
+ 
+ 	case MENUSTATE_Default:
+ 		break;
+@@ -465,7 +467,7 @@ bool ObjSMenuBase::updateFadeOut()
+ {
+ 	bool ret = false;
+ 	switch (mState) {
+-	case MENUSTATE_CloseL:
++	case MENUSTATE_CloseL: {
+ 		mFadeLevel += sys->mDeltaTime;
+ 		if (mFadeLevel > msBaseVal.mFadeInOutTime) {
+ 			ret = true;
+@@ -473,7 +475,8 @@ bool ObjSMenuBase::updateFadeOut()
+ 		f32 calc = og::Screen::calcSmooth0to1(mFadeLevel, msBaseVal.mFadeInOutTime);
+ 		mMovePos = -800.0f * calc;
+ 		break;
+-	case MENUSTATE_CloseR:
++	}
++	case MENUSTATE_CloseR: {
+ 		mFadeLevel += sys->mDeltaTime;
+ 		if (mFadeLevel > msBaseVal.mFadeInOutTime) {
+ 			ret = true;
+@@ -481,6 +484,7 @@ bool ObjSMenuBase::updateFadeOut()
+ 		f32 calc2 = og::Screen::calcSmooth0to1(mFadeLevel, msBaseVal.mFadeInOutTime);
+ 		mMovePos  = 800.0f * calc2;
+ 		break;
++	}
+ 	case MENUSTATE_Default:
+ 		break;
+ 
+diff --git a/src/plugProjectOgawaU/ogObjSMenuPause.cpp b/src/plugProjectOgawaU/ogObjSMenuPause.cpp
+index e4b111ba7..ef1e82489 100644
+--- a/src/plugProjectOgawaU/ogObjSMenuPause.cpp
++++ b/src/plugProjectOgawaU/ogObjSMenuPause.cpp
+@@ -433,7 +433,7 @@ bool ObjSMenuPause::doStart(::Screen::StartSceneArg const* arg)
+ 
+ 	setYajiName('6050_00', '6051_00', '6052_00'); // "Radar" "Items" "Menu"
+ 	stopYaji();
+-	start_LR(arg);
++	return start_LR(arg);
+ }
+ 
+ /**
+@@ -487,7 +487,7 @@ void ObjSMenuPause::doUpdateFadeoutFinish()
+ 		setFinishState(og::Screen::MENUFINISH_GetFromSubMember);
+ 		break;
+ 
+-	case MENUCLOSE_None:
++	case MENUCLOSE_None: {
+ 		SceneSMenuBase* scene = static_cast<SceneSMenuBase*>(getOwner());
+ 		switch (mDisp->mExitStatus) {
+ 		case og::Screen::MENUFINISH_ContinueGround:
+@@ -503,6 +503,7 @@ void ObjSMenuPause::doUpdateFadeoutFinish()
+ 		}
+ 		setFinishState(mDisp->mExitStatus);
+ 		break;
++	}
+ 
+ 	default:
+ 		JUT_PANICLINE(670, "updateFinish ERR!\n");
+diff --git a/src/plugProjectOgawaU/ogObjSMenuPauseDoukutu.cpp b/src/plugProjectOgawaU/ogObjSMenuPauseDoukutu.cpp
+index 54358d6f6..b99fad558 100644
+--- a/src/plugProjectOgawaU/ogObjSMenuPauseDoukutu.cpp
++++ b/src/plugProjectOgawaU/ogObjSMenuPauseDoukutu.cpp
+@@ -190,7 +190,7 @@ bool ObjSMenuPauseDoukutu::doStart(::Screen::StartSceneArg const* arg)
+ 
+ 	setYajiName('6050_00', '6051_00', '6052_00'); // "Radar" "Items" "Menu"
+ 	stopYaji();
+-	start_LR(arg);
++	return start_LR(arg);
+ }
+ 
+ /**
+@@ -245,7 +245,7 @@ void ObjSMenuPauseDoukutu::doUpdateFadeoutFinish()
+ 		setFinishState(og::Screen::MENUFINISH_GetFromSubMember);
+ 		break;
+ 
+-	case MENUCLOSE_None:
++	case MENUCLOSE_None: {
+ 		SceneSMenuBase* scene = static_cast<SceneSMenuBase*>(getOwner());
+ 		switch (mDisp->mExitStatus) {
+ 		case og::Screen::MENUFINISH_ContinueCave:
+@@ -262,6 +262,7 @@ void ObjSMenuPauseDoukutu::doUpdateFadeoutFinish()
+ 		}
+ 		setFinishState(mDisp->mExitStatus);
+ 		break;
++	}
+ 
+ 	default:
+ 		JUT_PANICLINE(456, "updateFinish ERR!\n");
+diff --git a/src/plugProjectOgawaU/ogOtakaraSensor.cpp b/src/plugProjectOgawaU/ogOtakaraSensor.cpp
+index 59978185d..f0052ab14 100644
+--- a/src/plugProjectOgawaU/ogOtakaraSensor.cpp
++++ b/src/plugProjectOgawaU/ogOtakaraSensor.cpp
+@@ -304,7 +304,7 @@ void OtakaraSensor::calcGrayColor()
+ 			mCanIncNoise = true;
+ 			break;
+ 
+-		case 4:
++		case 4: {
+ 			col1.set(255, 0, 200, 255);
+ 			f32 timeFactor = sys->mDeltaTime * TAU;
+ 			mNoiseTimer += newScreen::ObjCave::msVal.mTreasureRadarNoiseModifierHigh * timeFactor;
+@@ -313,6 +313,7 @@ void OtakaraSensor::calcGrayColor()
+ 			mNoiseLevel  = (sinf(mNoiseTimer) + 1.0f) * newScreen::ObjCave::msVal.mTreasureRadarNoiseModifierLow / 2;
+ 			mCanIncNoise = true;
+ 			break;
++		}
+ 
+ 		default:
+ 			if (mCanIncNoise && mState == 0) {
+diff --git a/src/plugProjectYamashitaU/ChappyBase.cpp b/src/plugProjectYamashitaU/ChappyBase.cpp
+index 368205dd2..d1c10dbdb 100644
+--- a/src/plugProjectYamashitaU/ChappyBase.cpp
++++ b/src/plugProjectYamashitaU/ChappyBase.cpp
+@@ -274,7 +274,8 @@ bool Obj::isWakeup()
+ 	bool shouldWakeup = false;
+ 
+ 	switch (getEnemyTypeID()) {
+-	case EnemyTypeID::EnemyID_BlueChappy: // Orange bulborb
++	case EnemyTypeID::EnemyID_BlueChappy: {
++		// Orange bulborb
+ 		f32 radius = C_PROPERPARMS.mBulborbWakeRadius.mValue;
+ 		Sys::Sphere detectionSphere(mPosition, radius);
+ 
+@@ -295,6 +296,7 @@ bool Obj::isWakeup()
+ 			}
+ 		}
+ 		break;
++	}
+ 	default:
+ 		if (isEvent(0, EB_TakingDamage) || isEvent(0, EB_Colliding)) {
+ 			shouldWakeup = true;
+diff --git a/src/plugProjectYamashitaU/carryInfoMgr.cpp b/src/plugProjectYamashitaU/carryInfoMgr.cpp
+index 00aba5c12..8c5006693 100644
+--- a/src/plugProjectYamashitaU/carryInfoMgr.cpp
++++ b/src/plugProjectYamashitaU/carryInfoMgr.cpp
+@@ -187,7 +187,7 @@ void CarryInfo::draw(Graphics& gfx, CarryInfoParam& param)
+ 		GXLoadPosMtxImm(gxPosMtx, GX_PNMTX0);
+ 
+ 		switch (param.mUseType) {
+-		case CINFOTYPE_Table:
++		case CINFOTYPE_Table: {
+ 			// take colors from color table based on stored carry color/type
+ 			f32 yOffsetTop, yOffsetBottom;
+ 			f32 scaleTop, scaleBottom;
+@@ -216,8 +216,9 @@ void CarryInfo::draw(Graphics& gfx, CarryInfoParam& param)
+ 			drawNumber(gfx, 0.0f, yOffsetTop, param.mCurrentWeight, colortop, scaleTop);
+ 			drawNumber(gfx, 0.0f, yOffsetBottom, param.mMaxWeight, colorbottom, scaleBottom);
+ 			break;
++		}
+ 
+-		case CINFOTYPE_Scale:
++		case CINFOTYPE_Scale: {
+ 			// calculate color based on stored counter (for pokos)
+ 			f32 angle       = (TAU * (f32)(mCounter % 32)) / 32;
+ 			f32 colorFactor = (1.0f + sinf(angle)) * 0.5f; // sin function between 0 and 1 centered at 0.5
+@@ -232,6 +233,7 @@ void CarryInfo::draw(Graphics& gfx, CarryInfoParam& param)
+ 			f32 num = drawNumber(gfx, 7.0f, 0.0f, param.mValue, baseColor, 1.0f);
+ 			drawNumberPrim(gfx, -num * 0.5f - 3.0f, 0.0f, 11, oscColor, 1.0f);
+ 			break;
++		}
+ 
+ 		default:
+ 			JUT_PANICLINE(403, "Illegal useType %d\n", param.mUseType);
+diff --git a/src/plugProjectYamashitaU/chappyState.cpp b/src/plugProjectYamashitaU/chappyState.cpp
+index ee8ef8d65..5a3c562c0 100644
+--- a/src/plugProjectYamashitaU/chappyState.cpp
++++ b/src/plugProjectYamashitaU/chappyState.cpp
+@@ -473,7 +473,7 @@ void StateAttack::exec(EnemyBase* enemy)
+ 		switch (enemy->getCurrAnimIndex()) {
+ 		case CHAPPYANIM_Attack: {
+ 			switch (enemy->mCurAnim->mType) {
+-			case KEYEVENT_2:
++			case KEYEVENT_2: {
+ 				int attackCheck = 0;
+ 				attackCheck
+ 				    += EnemyFunc::attackNavi(enemy, CG_GENERALPARMS(enemy).mAttackRadius(), CG_GENERALPARMS(enemy).mAttackHitAngle(),
+@@ -485,6 +485,7 @@ void StateAttack::exec(EnemyBase* enemy)
+ 
+ 				OBJ(enemy)->flickAttackFail();
+ 				break;
++			}
+ 			case KEYEVENT_3:
+ 				EnemyFunc::swallowPikmin(enemy, CG_PROPERPARMS(enemy).mPoisonDamage(), nullptr);
+ 				break;
+diff --git a/src/plugProjectYamashitaU/enemyBase.cpp b/src/plugProjectYamashitaU/enemyBase.cpp
+index 7fb05a7a1..3a34b28c8 100644
+--- a/src/plugProjectYamashitaU/enemyBase.cpp
++++ b/src/plugProjectYamashitaU/enemyBase.cpp
+@@ -3296,10 +3296,11 @@ bool EnemyBase::eatWhitePikminCallBack(Creature* creature, f32 damage)
+ 
+ 				efx::ArgScale arg(effectPosition, scale);
+ 				switch (drawInfo.mObjInfo->mSize) {
+-				case ENEMYSTONE_FX_SIZE_LARGE:
++				case ENEMYSTONE_FX_SIZE_LARGE: {
+ 					efx::TEnemyPoisonL poisonL;
+ 					poisonL.create(&arg);
+ 					break;
++				}
+ 				case ENEMYSTONE_FX_SIZE_SMALL:
+ 					efx::TEnemyPoisonS poisonS;
+ 					poisonS.create(&arg);
+diff --git a/src/plugProjectYamashitaU/enemyStoneDrawInfo.cpp b/src/plugProjectYamashitaU/enemyStoneDrawInfo.cpp
+index 205ca7602..8aad452f0 100644
+--- a/src/plugProjectYamashitaU/enemyStoneDrawInfo.cpp
++++ b/src/plugProjectYamashitaU/enemyStoneDrawInfo.cpp
+@@ -74,10 +74,11 @@ void FSMStateExpansion::exec(DrawInfo* drawInfo)
+ 			efx::ArgScale argScale(pos, scale);
+ 
+ 			switch (drawInfo->mObjInfo->mSize) {
+-			case ENEMYSTONE_FX_SIZE_LARGE:
++			case ENEMYSTONE_FX_SIZE_LARGE: {
+ 				efx::TSekikaLOn stoneFXL;
+ 				stoneFXL.create(&argScale);
+ 				break;
++			}
+ 			case ENEMYSTONE_FX_SIZE_SMALL:
+ 				efx::TSekikaSOn stoneFXS;
+ 				stoneFXS.create(&argScale);
+@@ -230,7 +231,7 @@ void FSMStateShake::exec(DrawInfo* drawInfo)
+ 
+ 	switch (_10) {
+ 	case 0:
+-	case 2:
++	case 2: {
+ 		int intRatio = (int)(ratio * 10.0f);
+ 		if (intRatio % 4) {
+ 			return;
+@@ -238,8 +239,9 @@ void FSMStateShake::exec(DrawInfo* drawInfo)
+ 
+ 		PSSystem::getSeMgrInstance()->mSetSeList[3]->startSound(DrawInfo::sOwnerEnemy->mSoundObj, PSSE_EN_DOPING_ROCK_FLICK, 0);
+ 		break;
++	}
+ 	case 4:
+-		intRatio = (int)(ratio * 100.0f);
++		int intRatio = (int)(ratio * 100.0f);
+ 		if (intRatio % 10) {
+ 			return;
+ 		}
+@@ -281,7 +283,7 @@ void FSMStateShake::makeMatrix(DrawInfo* drawInfo, Matrixf* mtx)
+ 		p2 = TAU * 10.0f;
+ 		p3 = p1 * 30.0f;
+ 		break;
+-	case 2:
++	case 2: {
+ 		f32 t = sinf(theta * TAU * 1.5f);
+ 		p1    = t * 0.1f;
+ 		if (p1 < 0.0f) {
+@@ -290,6 +292,7 @@ void FSMStateShake::makeMatrix(DrawInfo* drawInfo, Matrixf* mtx)
+ 		p2 = TAU * 20.0f;
+ 		p3 = p1 * 30.0f;
+ 		break;
++	}
+ 	case 1:
+ 	case 3:
+ 		p1 = 0.0f;
+diff --git a/src/plugProjectYamashitaU/kochappyState.cpp b/src/plugProjectYamashitaU/kochappyState.cpp
+index 0e843ade7..fa671dd12 100644
+--- a/src/plugProjectYamashitaU/kochappyState.cpp
++++ b/src/plugProjectYamashitaU/kochappyState.cpp
+@@ -495,7 +495,7 @@ void StateFlick::exec(EnemyBase* enemy)
+ 
+ 	if (obj->mCurAnim->mIsPlaying) {
+ 		switch (obj->mCurAnim->mType) {
+-		case 2:
++		case 2: {
+ 			EnemyParmsBase* parm = CG_PARMS(obj);
+ 			EnemyFunc::flickStickPikmin(obj, parm->mGeneral.mShakeChance, parm->mGeneral.mShakeKnockback, parm->mGeneral.mShakeDamage,
+ 			                            FLICK_BACKWARD_ANGLE, nullptr);
+@@ -508,6 +508,7 @@ void StateFlick::exec(EnemyBase* enemy)
+ 			obj->mFlickTimer = 0.0f;
+ 			obj->setEnemyNonStone();
+ 			break;
++		}
+ 		case 3:
+ 			obj->resetEnemyNonStone();
+ 			break;
+diff --git a/src/plugProjectYamashitaU/pelplantState.cpp b/src/plugProjectYamashitaU/pelplantState.cpp
+index 73b7818bb..596f0842e 100644
+--- a/src/plugProjectYamashitaU/pelplantState.cpp
++++ b/src/plugProjectYamashitaU/pelplantState.cpp
+@@ -292,25 +292,29 @@ void StateGrow::init(EnemyBase* enemy, StateArg* stateArg)
+ 	efx::Arg effectArg(position);
+ 
+ 	switch (mNextState) {
+-	case PELPLANT_WaitMiddle:
++	case PELPLANT_WaitMiddle: {
+ 		efx::TPplGrow1 grow1;
+ 		grow1.create(&effectArg);
+ 		enemy->startMotion(mAnimIdx, nullptr);
+ 		return;
++	}
+ 	case PELPLANT_WaitFull:
+ 		switch (OBJ(enemy)->mSize) {
+-		case PELLET_NUMBER_ONE:
++		case PELLET_NUMBER_ONE: {
+ 			efx::TPplGrow2 grow2;
+ 			grow2.create(&effectArg);
+ 			break;
+-		case PELLET_NUMBER_FIVE:
++		}
++		case PELLET_NUMBER_FIVE: {
+ 			efx::TPpl5Grow2 grow5;
+ 			grow5.create(&effectArg);
+ 			break;
+-		case PELLET_NUMBER_TEN:
++		}
++		case PELLET_NUMBER_TEN: {
+ 			efx::TPpl10Grow2 grow10;
+ 			grow10.create(&effectArg);
+ 			break;
++		}
+ 		case PELLET_NUMBER_TWENTY:
+ 			efx::TPpl20Grow2 grow20;
+ 			grow20.create(&effectArg);
+diff --git a/src/sysGCU/JSTObjectGameActor.cpp b/src/sysGCU/JSTObjectGameActor.cpp
+index 91ce4b4d1..01a161b4e 100644
+--- a/src/sysGCU/JSTObjectGameActor.cpp
++++ b/src/sysGCU/JSTObjectGameActor.cpp
+@@ -122,11 +122,12 @@ void ObjectGameActor::update()
+ 	}
+ 
+ 	switch (mSRTCommand) {
+-	case 5:
++	case 5: {
+ 		Vector3f pos = Vector3f(moviePlayer->mTransform);
+ 		mGameObject->movieSetTranslation(pos, moviePlayer->mTransformAngle);
+ 		mDoExtraSetTranslate = true;
+ 		break;
++	}
+ 	case 4:
+ 		JUT_PANICLINE(365, "DON'T USE [SRT_COMMAND_GOTO]\n");
+ 		if (mapMgr) {
+@@ -141,10 +142,11 @@ void ObjectGameActor::update()
+ 			mSRTCommand = 0;
+ 		}
+ 		break;
+-	case 3:
++	case 3: {
+ 		f32 calc = mRotation2.y * DEG2RAD * PI;
+ 		mGameObject->movieSetTranslation(mTranslation2, calc);
+ 		break;
++	}
+ 	case 1:
+ 		mGameObject->movieSetTranslation(mTranslation2, moviePlayer->mTransformAngle);
+ 		break;
+diff --git a/src/sysGCU/JSTObjectSystem.cpp b/src/sysGCU/JSTObjectSystem.cpp
+index 738e97a8a..6a91c7c0c 100644
+--- a/src/sysGCU/JSTObjectSystem.cpp
++++ b/src/sysGCU/JSTObjectSystem.cpp
+@@ -241,7 +241,7 @@ int ObjectSystem::JSGFindObject(JStage::TObject** outObject, const char* name, J
+ 	case JStage::TEO_Camera:
+ 		newObj = new ObjectCamera(name, mMoviePlayer);
+ 		break;
+-	default:
++	default: {
+ 		JGadget::TList_pointer<JStage::TObject*>::iterator iterStart = mObjListPointer.begin();
+ 		JGadget::TList_pointer<JStage::TObject*>::iterator iterEnd   = mObjListPointer.end();
+ 		while (iterStart != iterEnd) {
+@@ -252,6 +252,7 @@ int ObjectSystem::JSGFindObject(JStage::TObject** outObject, const char* name, J
+ 		}
+ 		JUT_PANICLINE(449, "JSGFindObject---- %d not found\n"); // nice oopsie
+ 		break;
++	}
+ 	case JStage::TEO_System:
+ 	case JStage::TEO_AmbientLight:
+ 	case JStage::TEO_Light:
+@@ -273,7 +274,7 @@ int ObjectSystem::JSGFindObject(JStage::TObject** outObject, const char* name, J
+  * @note Address: 0x80431348
+  * @note Size: 0x8
+  */
+-char* ObjectSystem::JSGGetName() const
++const char* ObjectSystem::JSGGetName() const
+ {
+ 	return const_cast<char*>(mName);
+ }
+diff --git a/src/sysGCU/messageRendering.cpp b/src/sysGCU/messageRendering.cpp
+index 7131ffeb0..fa9ad06a4 100644
+--- a/src/sysGCU/messageRendering.cpp
++++ b/src/sysGCU/messageRendering.cpp
+@@ -646,7 +646,7 @@ bool TRenderingProcessor::tagImage(u16 p1, const void* p2, u32 p3)
+ 			JUtility::TColor color2(mImageColorB);
+ 			JUtility::TColor color1(mImageColorA);
+ 			switch (type) {
+-			case 0:
++			case 0: {
+ 				GXColor* colorA = &cBtnIconColor[firstByte].a;
+ 				GXColor* colorB = &cBtnIconColor[firstByte].b;
+ 				if (firstByte < 8) {
+@@ -659,6 +659,7 @@ bool TRenderingProcessor::tagImage(u16 p1, const void* p2, u32 p3)
+ 					mColorData5.set(colorB->r, colorB->g, colorB->b, colorB->a);
+ 				}
+ 				break;
++			}
+ 			default:
+ 				if (mCurrColorIndex == 0) {
+ 					mColorData4 = mDefaultCharColor;
+@@ -738,7 +739,7 @@ f32 TRenderingProcessor::doDrawLetter(f32 p1, f32 p2, f32 p3, f32 p4, int p5, bo
+ 	calcColorCoe(mColorData2, &topColor);
+ 
+ 	mMainFont->setGradColor(bottomColor, topColor);
+-	mMainFont->drawChar_scale(p1, p2, p3, p4, p5, p6);
++	return mMainFont->drawChar_scale(p1, p2, p3, p4, p5, p6);
+ }
+ 
+ /**
+@@ -751,7 +752,7 @@ f32 TRenderingProcessor::doDrawRuby(f32 p1, f32 p2, f32 p3, f32 p4, int p5, bool
+ 	mColorData3.a = 255.0f * mBaseAlphaModifier;
+ 	calcColorCoe(mColorData3, &charColor);
+ 	mRubyFont->setCharColor(charColor);
+-	mRubyFont->drawChar_scale(p1, p2, p3, p4, p5, p6);
++	return mRubyFont->drawChar_scale(p1, p2, p3, p4, p5, p6);
+ }
+ 
+ /**
+diff --git a/src/sysGCU/messageSequence.cpp b/src/sysGCU/messageSequence.cpp
+index f968e9726..1412c2e8e 100644
+--- a/src/sysGCU/messageSequence.cpp
++++ b/src/sysGCU/messageSequence.cpp
+@@ -257,7 +257,7 @@ bool TSequenceProcessor::tagControl(u16 arg0, const void* arg1, u32 arg2)
+ 		P2ASSERTLINE(608, !arg2);
+ 		setAbtnWait();
+ 		break;
+-	case 1:
++	case 1: {
+ 		u8 byte = (s8) * ((s8*)arg1);
+ 		if (byte == 0xFF) {
+ 			mPageFinishWaitDuration = 0.11f;
+@@ -266,6 +266,7 @@ bool TSequenceProcessor::tagControl(u16 arg0, const void* arg1, u32 arg2)
+ 		}
+ 		mPageFinishWaitTimer = mPageFinishWaitDuration;
+ 		break;
++	}
+ 	case 2:
+ 		mFastSeType = *(s8*)arg1;
+ 		break;
+diff --git a/src/sysGCU/sysShapeModel.cpp b/src/sysGCU/sysShapeModel.cpp
+index fe369798f..b6b6b97ee 100644
+--- a/src/sysGCU/sysShapeModel.cpp
++++ b/src/sysGCU/sysShapeModel.cpp
+@@ -48,7 +48,7 @@ void Model::enableMaterialAnim(J3DModelData* data, int type)
+ void Model::enableMaterialAnim(int type)
+ {
+ 	switch (type) {
+-	case 0:
++	case 0: {
+ 		J3DModelData* data = mJ3dModel->getModelData();
+ 		for (u16 i = 0; i < data->getMaterialNum(); i++) {
+ 			J3DMaterialAnm* anm = new J3DMaterialAnm;
+@@ -56,6 +56,7 @@ void Model::enableMaterialAnim(int type)
+ 			data->getMaterialNodePointer(i)->setMaterialAnm(anm);
+ 		}
+ 		break;
++	}
+ 	case 1:
+ 		JUT_PANICLINE(100, "manda\n");
+ 	}
+diff --git a/src/utilityU/PSMainSide_BossMgr.cpp b/src/utilityU/PSMainSide_BossMgr.cpp
+index ba064a196..665b9b0bf 100644
+--- a/src/utilityU/PSMainSide_BossMgr.cpp
++++ b/src/utilityU/PSMainSide_BossMgr.cpp
+@@ -221,7 +221,7 @@ void Mgr::exec()
+ 
+ 		break;
+ 
+-	case TypedProc::PROC_Fade:
++	case TypedProc::PROC_Fade: {
+ 		// fade out boss sound + fade back in other sound
+ 		f32 bossVolume  = mTypedProc.getBossFadeVolume();
+ 		f32 otherVolume = 1.0f - bossVolume;
+@@ -236,6 +236,7 @@ void Mgr::exec()
+ 		}
+ 
+ 		break;
++	}
+ 
+ 	case TypedProc::PROC_None: // no boss sound
+ 		if (mainSound) {
+diff --git a/src/utilityU/PSMainSide_DirectorMgr.cpp b/src/utilityU/PSMainSide_DirectorMgr.cpp
+index 9139c4855..08cea2a4d 100644
+--- a/src/utilityU/PSMainSide_DirectorMgr.cpp
++++ b/src/utilityU/PSMainSide_DirectorMgr.cpp
+@@ -277,7 +277,7 @@ PSSystem::DirectorBase* DirectorMgr_Battle::newDirector(u8 flag, PSSystem::Direc
+ 	bool boss               = static_cast<PSGame::PikSceneMgr*>(mgr)->curSceneIsBigBossFloor();
+ 
+ 	switch (flag) {
+-	case DirectorBoss_PikminAttack:
++	case DirectorBoss_PikminAttack: {
+ 		if (boss) {
+ 			trackID  = 14;
+ 			trackNum = 1;
+@@ -296,6 +296,7 @@ PSSystem::DirectorBase* DirectorMgr_Battle::newDirector(u8 flag, PSSystem::Direc
+ 		}
+ 
+ 		break;
++	}
+ 	case DirectorBoss_Excite:
+ 		if (boss) {
+ 			trackID  = 15;
+diff --git a/src/utilityU/PSMainSide_Factory.cpp b/src/utilityU/PSMainSide_Factory.cpp
+index 4038199d9..e4ca3c99a 100644
+--- a/src/utilityU/PSMainSide_Factory.cpp
++++ b/src/utilityU/PSMainSide_Factory.cpp
+@@ -336,7 +336,7 @@ void SceneMgr::initEnvironmentSe(PSM::Scene_Game* scene)
+ 	EnvSeObjBuilder builder(JGeometry::TBox3f(info->mBounds));
+ 
+ 	switch (type) {
+-	case PSGame::SceneInfo::CHALLENGE_MODE:
++	case PSGame::SceneInfo::CHALLENGE_MODE: {
+ 		mgr = new PSSystem::EnvSeMgr;
+ 
+ 		PersEnvManager* persMgr = new PersEnvManager(mgr);
+@@ -365,6 +365,7 @@ void SceneMgr::initEnvironmentSe(PSM::Scene_Game* scene)
+ 		Env_Pollutin* pollutin2 = new Env_Pollutin(PSSE_EV_POLUTION_MIX02, 1.0f, 0.0f);
+ 		mgr->mEnvList.append(pollutin2);
+ 		break;
++	}
+ 
+ 	case PSGame::SceneInfo::TWO_PLAYER_BATTLE:
+ 		break;
+diff --git a/src/utilityU/PSMainSide_ObjCalc.cpp b/src/utilityU/PSMainSide_ObjCalc.cpp
+index 3c01d4c76..c1e02a0c9 100644
+--- a/src/utilityU/PSMainSide_ObjCalc.cpp
++++ b/src/utilityU/PSMainSide_ObjCalc.cpp
+@@ -51,7 +51,7 @@ u8 ObjCalc_2PGame::getPlayerNo(Vec& pos)
+ 	case OBJCALC_1:
+ 		return 0;
+ 
+-	case OBJCALC_0:
++	case OBJCALC_0: {
+ 		f32 dists[2] = { 100000.0f, 1000000.0f };
+ 		Iterator<Game::Navi> it(Game::naviMgr);
+ 		int i = 0;
+@@ -69,6 +69,7 @@ u8 ObjCalc_2PGame::getPlayerNo(Vec& pos)
+ 			return 0;
+ 		}
+ 		return 1;
++	}
+ 	default:
+ 		P2ASSERTLINE(77, false);
+ 		return 0;

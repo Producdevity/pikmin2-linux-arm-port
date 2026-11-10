@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:34:30 +0100
+Subject: [PATCH] PSSystem: archive file entries and BAS records big-endian;
+ scene load wait offers a scheduling point
+
+---
+ include/JSystem/JAudio/JAI/JAIAnimeSound.h | 20 +++++++++++---------
+ src/plugProjectHikinoU/PSAutoBgm.cpp       | 10 ++++++++++
+ src/plugProjectHikinoU/PSScene.cpp         |  8 ++++++++
+ src/plugProjectHikinoU/PSSeq.cpp           | 14 ++++++++++++++
+ 4 files changed, 43 insertions(+), 9 deletions(-)
+
+diff --git a/include/JSystem/JAudio/JAI/JAIAnimeSound.h b/include/JSystem/JAudio/JAI/JAIAnimeSound.h
+index def822bfe..cae46f03a 100644
+--- a/include/JSystem/JAudio/JAI/JAIAnimeSound.h
++++ b/include/JSystem/JAudio/JAI/JAIAnimeSound.h
+@@ -3,16 +3,17 @@
+ 
+ #include "JSystem/JAudio/JAI/JAInter/Object.h"
+ #include "JSystem/JAudio/JAI/JAInter.h"
++#include "native/big_endian.h"
+ 
+ struct JAIBasic;
+ 
+-// frame sound record in a BAS animation sound file
++// frame sound record in a BAS animation sound file, big-endian
+ struct JAIAnimeFrameSoundData {
+-	u32 mSoundID;        // _00
+-	f32 mStartTime;      // _04
+-	f32 mEndTime;        // _08
+-	f32 mPitch;          // _0C
+-	u32 mPlayFlags;      // _10
++	BEu32 mSoundID;      // _00
++	BEf32 mStartTime;    // _04
++	BEf32 mEndTime;      // _08
++	BEf32 mPitch;        // _0C
++	BEu32 mPlayFlags;    // _10
+ 	u8 mVolume;          // _14
+ 	s8 mPitchScale;      // _15
+ 	u8 mActivationFrame; // _16
+@@ -20,12 +21,13 @@ struct JAIAnimeFrameSoundData {
+ 	s8 mVolumeScale;     // _18
+ 	u8 _19[0x7];         // _19
+ };
++static_assert(sizeof(JAIAnimeFrameSoundData) == 0x20, "BAS frame sound record");
+ 
+ // BAS header followed by mEntryNum frame sound records
+ struct JAIAnimeSoundData {
+-	u16 mEntryNum;                         // _00
+-	u16 _02;                               // _02
+-	u32 _04;                               // _04
++	BEu16 mEntryNum;                       // _00
++	BEu16 _02;                             // _02
++	BEu32 _04;                             // _04
+ 	JAIAnimeFrameSoundData mSndEntries[1]; // _08, variable-length
+ };
+ 
+diff --git a/src/plugProjectHikinoU/PSAutoBgm.cpp b/src/plugProjectHikinoU/PSAutoBgm.cpp
+index 65c978c61..7486a4f87 100644
+--- a/src/plugProjectHikinoU/PSAutoBgm.cpp
++++ b/src/plugProjectHikinoU/PSAutoBgm.cpp
+@@ -713,9 +713,15 @@ void AutoBgm::loadConductor(PSSystem::TaskChecker* task)
+ 	P2ASSERTLINE(1192, arc);
+ 
+ 	// todo: struct for cnd file?
++#ifdef PIKMIN2_NATIVE
++	JKRArchive::SDIFileEntry* file = arc->findNameResource(mConductorFilePath);
++	JUT_ASSERTLINE(1195, file, "not find(%s)", mConductorFilePath);
++	u32 size = OSRoundUp32B(file->mSize);
++#else
+ 	int* file = (int*)arc->findNameResource(mConductorFilePath);
+ 	JUT_ASSERTLINE(1195, file, "not find(%s)", mConductorFilePath);
+ 	u32 size = OSRoundUp32B(file[3]);
++#endif
+ 
+ 	P2ASSERTLINE(1205, !mHeap);
+ 	mHeap = (JKRHeap*)JKRHeap::alloc(size, -0x20, nullptr);
+@@ -726,7 +732,11 @@ void AutoBgm::loadConductor(PSSystem::TaskChecker* task)
+ 		task->advanceTask();
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	int res = JASResArcLoader::loadResourceAsync(arc, file->mFileID, (u8*)mHeap, size, loadedCallback, ptr);
++#else
+ 	int res = JASResArcLoader::loadResourceAsync(arc, ((u16*)file)[0], (u8*)mHeap, size, loadedCallback, ptr);
++#endif
+ 	if (res == 1) {
+ 		mTaskChecker = task;
+ 	} else if (task) {
+diff --git a/src/plugProjectHikinoU/PSScene.cpp b/src/plugProjectHikinoU/PSScene.cpp
+index 9c311b1c6..413e508b1 100644
+--- a/src/plugProjectHikinoU/PSScene.cpp
++++ b/src/plugProjectHikinoU/PSScene.cpp
+@@ -163,7 +163,15 @@ void Scene::scene1stLoadSync()
+ 	task.mTaskIndex = 0;
+ 	scene1st((TaskChecker*)&task);
+ 
++#ifdef PIKMIN2_NATIVE
++	// The console preempts this loop when an interrupt readies a higher-priority thread (the loaders that rewind the task);
++	// the port's guest scheduler switches only inside OS calls, so offer it the same switch point each pass.
++	while (task.mTaskIndex) {
++		OSRestoreInterrupts(OSDisableInterrupts());
++	}
++#else
+ 	while (task.mTaskIndex) { }
++#endif
+ }
+ 
+ /**
+diff --git a/src/plugProjectHikinoU/PSSeq.cpp b/src/plugProjectHikinoU/PSSeq.cpp
+index 3387f2364..6f1f262e3 100644
+--- a/src/plugProjectHikinoU/PSSeq.cpp
++++ b/src/plugProjectHikinoU/PSSeq.cpp
+@@ -218,9 +218,15 @@ void SeqHeap::loadSeqAsync(TaskChecker* task)
+ 	task = mTask; // this is so dumb but necessary for register allocation
+ 	PSAdvanceTask(task);
+ 
++#ifdef PIKMIN2_NATIVE
++	int size     = static_cast<JKRArchive::SDIFileEntry*>(mOwnerSeq->getFileEntry())->mSize;
++	u8* fileData = mFileData;
++	int offs     = static_cast<JKRArchive::SDIFileEntry*>(mOwnerSeq->getFileEntry())->mFileID;
++#else
+ 	int size     = ((int*)(mOwnerSeq->getFileEntry()))[3];
+ 	u8* fileData = mFileData;
+ 	int offs     = ((u16*)(mOwnerSeq->getFileEntry()))[0];
++#endif
+ 	int res
+ 	    = JASResArcLoader::loadResourceAsync(JAInter::SequenceMgr::getArchivePointer(), offs, fileData, size, &loadedCallback, (u32)this);
+ 	JUT_ASSERTLINE(266, res == 1, "SeqBase::loadSeqAsync() fault loading sequence");
+@@ -299,7 +305,11 @@ void SeqBase::init()
+ 		if (SeqDataList::sInstance) {
+ 			mSoundInfo.mVolume = SeqDataList::sInstance->getSeqVolume(mBmsFileName);
+ 		}
++#ifdef PIKMIN2_NATIVE
++		mSeqHeap = new SeqHeap(static_cast<JKRArchive::SDIFileEntry*>(getFileEntry())->mSize, this);
++#else
+ 		mSeqHeap = new SeqHeap(((int*)getFileEntry())[3], this);
++#endif
+ 	}
+ }
+ 
+@@ -462,7 +472,11 @@ void SeqBase::onPlayingFrame()
+ void SeqBase::startSeq()
+ {
+ 	OSLockMutex(&mMutex);
++#ifdef PIKMIN2_NATIVE
++	int flag = static_cast<JKRArchive::SDIFileEntry*>(getFileEntry())->mFileID;
++#else
+ 	int flag = ((u16*)getFileEntry())[0];
++#endif
+ 	flag |= getSeqType();
+ 	JAISequence** handle = (JAISequence**)getHandleP();
+ 

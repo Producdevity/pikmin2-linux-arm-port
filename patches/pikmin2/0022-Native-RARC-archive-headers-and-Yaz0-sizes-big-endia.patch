@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:59:22 +0100
+Subject: [PATCH] Native: RARC archive headers and Yaz0 sizes big-endian;
+ 32-bit links in heap blocks
+
+---
+ include/JSystem/JKernel/JKRArchive.h          | 69 ++++++++++---------
+ include/JSystem/JKernel/JKRHeap.h             |  7 ++
+ .../JUtility/JUTResFONT_Ascfont_fix12.h       |  2 +-
+ src/JSystem/JKernel/JKRDecomp.cpp             |  9 +++
+ src/JSystem/JKernel/JKRExpHeap.cpp            |  2 +-
+ .../JUtility/JUTFontData_Ascfont_fix12.cpp    |  2 +-
+ 6 files changed, 54 insertions(+), 37 deletions(-)
+
+diff --git a/include/JSystem/JKernel/JKRArchive.h b/include/JSystem/JKernel/JKRArchive.h
+index 72ab7e0bd..28d92bbba 100644
+--- a/include/JSystem/JKernel/JKRArchive.h
++++ b/include/JSystem/JKernel/JKRArchive.h
+@@ -5,6 +5,7 @@
+ #include "JSystem/JKernel/JKRFileLoader.h"
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JKRArcFinder;
+ 
+@@ -59,12 +60,12 @@ struct JKRArchive : public JKRFileLoader {
+ 		bool getFlag10() { return mFlag >> 0x18 & 0x10; }
+ 		bool getFlag80() { return mFlag >> 0x18 & 0x80; }
+ 
+-		u16 mFileID;     // _00
+-		u16 mHash;       // _02
+-		u32 mFlag;       // _04
+-		u32 mDataOffset; // _08
+-		u32 mSize;       // _0C
+-		void* mData;     // _10
++		BEu16 mFileID;     // _00
++		BEu16 mHash;       // _02
++		BEu32 mFlag;       // _04
++		BEu32 mDataOffset; // _08
++		BEu32 mSize;       // _0C
++		Ptr32<void> mData; // _10, loaded data, set at run time
+ 	};
+ 
+ 	struct SDirEntry {
+@@ -75,36 +76,36 @@ struct JKRArchive : public JKRFileLoader {
+ 	};
+ 
+ 	struct SDIDirEntry {
+-		u32 mType;     // _00
+-		u32 mOffset;   // _04
+-		u16 _08;       // _08
+-		u16 mNum;      // _0A
+-		u32 mFirstIdx; // _0C
++		BEu32 mType;     // _00
++		BEu32 mOffset;   // _04
++		BEu16 _08;       // _08
++		BEu16 mNum;      // _0A
++		BEu32 mFirstIdx; // _0C
+ 	};
+ 
+ 	// NB: Fabricated name
+ 	struct SArcDataInfo {
+-		u32 mNumDirEntries;   // _00
+-		u32 mDirEntryOffset;  // _04
+-		u32 mNumFileEntries;  // _08
+-		u32 mFileEntryOffset; // _0C
+-		u32 mStrTableLength;  // _10
+-		u32 mStrTableOffset;  // _14
+-		u16 mNextFreeFileID;  // _18
++		BEu32 mNumDirEntries;   // _00
++		BEu32 mDirEntryOffset;  // _04
++		BEu32 mNumFileEntries;  // _08
++		BEu32 mFileEntryOffset; // _0C
++		BEu32 mStrTableLength;  // _10
++		BEu32 mStrTableOffset;  // _14
++		BEu16 mNextFreeFileID;  // _18
+ 		bool mIsSyncIDs;      // _1A
+ 		u8 _1B[5];            // _1B, unknown
+ 	};
+ 
+ 	// NB: Fabricated name
+ 	struct SArcHeader {
+-		u32 mSignature;      // _00
+-		u32 mFileLength;     // _04
+-		u32 mHeaderLength;   // _08
+-		u32 mFileDataOffset; // _0C
+-		u32 mFileDataLength; // _10
+-		u32 _14;             // _14, unknown
+-		u32 _18;             // _18, unknown
+-		u32 _1C;             // _1C, unknown
++		BEu32 mSignature;      // _00
++		BEu32 mFileLength;     // _04
++		BEu32 mHeaderLength;   // _08
++		BEu32 mFileDataOffset; // _0C
++		BEu32 mFileDataLength; // _10
++		BEu32 _14;             // _14, unknown
++		BEu32 _18;             // _18, unknown
++		BEu32 _1C;             // _1C, unknown
+ 	};
+ 
+ 	JKRArchive(s32 entryNum, EMountMode mountMode);
+@@ -208,14 +209,14 @@ enum JKRMemBreakFlag { MBF_0 = 0, MBF_1 = 1 };
+ 
+ struct JKRMemArchive : public JKRArchive {
+ 	struct SArcHeader {
+-		u32 mSignature;      // _00
+-		u32 mFileLength;     // _04
+-		u32 mHeaderLength;   // _08
+-		u32 mFileDataOffset; // _0C
+-		u32 mFileDataLength; // _10
+-		u32 _14;             // _14
+-		u32 _18;             // _18
+-		u32 _1C;             // _1C
++		BEu32 mSignature;      // _00
++		BEu32 mFileLength;     // _04
++		BEu32 mHeaderLength;   // _08
++		BEu32 mFileDataOffset; // _0C
++		BEu32 mFileDataLength; // _10
++		BEu32 _14;             // _14
++		BEu32 _18;             // _18
++		BEu32 _1C;             // _1C
+ 	};
+ 
+ 	JKRMemArchive(); // unused/inlined
+diff --git a/include/JSystem/JKernel/JKRHeap.h b/include/JSystem/JKernel/JKRHeap.h
+index 66d1b3d52..52d2f251d 100644
+--- a/include/JSystem/JKernel/JKRHeap.h
++++ b/include/JSystem/JKernel/JKRHeap.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JKR_JKRHEAP_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ #include "Dolphin/os.h"
+ #include "JSystem/JKernel/JKRDisposer.h"
+ #include "JSystem/JSupport/JSUList.h"
+@@ -236,8 +237,14 @@ struct JKRExpHeap : public JKRHeap {
+ 		u8 mFlags;           // _02, a|bbbbbbb = a=temp, b=aln
+ 		u8 mGroupID;         // _03
+ 		int mAllocatedSpace; // _04
++#ifdef PIKMIN2_NATIVE
++		// 32-bit links keep the console's 16-byte block header (game memory is below 4 GiB).
++		Ptr32<CMemBlock> mPrev; // _08
++		Ptr32<CMemBlock> mNext; // _0C
++#else
+ 		CMemBlock* mPrev;    // _08
+ 		CMemBlock* mNext;    // _0C
++#endif
+ 	};
+ 
+ 	JKRExpHeap(void*, u32, JKRHeap*, bool);
+diff --git a/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h b/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
+index 9034e2268..fa8c8b291 100644
+--- a/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
++++ b/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
+@@ -3,7 +3,7 @@
+ 
+ #ifdef PIKMIN2_NATIVE
+ #include "native/big_endian.h"
+-extern const BE<int> JUTResFONT_Ascfont_fix12[];
++extern const BETable<int> JUTResFONT_Ascfont_fix12[];
+ #else
+ extern const int JUTResFONT_Ascfont_fix12[];
+ #endif
+diff --git a/src/JSystem/JKernel/JKRDecomp.cpp b/src/JSystem/JKernel/JKRDecomp.cpp
+index fb2380cc0..3f9f99c6f 100644
+--- a/src/JSystem/JKernel/JKRDecomp.cpp
++++ b/src/JSystem/JKernel/JKRDecomp.cpp
+@@ -1,5 +1,6 @@
+ #include "Dolphin/os.h"
+ #include "JSystem/JKernel/JKRDecomp.h"
++#include "native/big_endian.h"
+ #include "JSystem/JKernel/JKRAram.h"
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "types.h"
+@@ -201,7 +202,11 @@ void JKRDecomp::decodeSZP(u8* src, u8* dst, u32 srcLength, u32 dstLength)
+ void JKRDecomp::decodeSZS(u8* src_buffer, u8* dst_buffer, u32 srcSize, u32 dstSize)
+ {
+ 
++#ifdef PIKMIN2_NATIVE
++	u8* decompEnd = dst_buffer + read_be<s32>(src_buffer + 4) - dstSize;
++#else
+ 	u8* decompEnd = dst_buffer + *(int*)(src_buffer + 4) - dstSize;
++#endif
+ 	u8* copyStart;
+ 	s32 copyByteCount;
+ 	s32 chunkBitsLeft = 0;
+@@ -209,7 +214,11 @@ void JKRDecomp::decodeSZS(u8* src_buffer, u8* dst_buffer, u32 srcSize, u32 dstSi
+ 
+ 	if (srcSize == 0)
+ 		return;
++#ifdef PIKMIN2_NATIVE
++	if (dstSize > read_be<u32>(src_buffer))
++#else
+ 	if (dstSize > *(u32*)src_buffer)
++#endif
+ 		return;
+ 
+ 	u8* curSrcPos = src_buffer + 0x10;
+diff --git a/src/JSystem/JKernel/JKRExpHeap.cpp b/src/JSystem/JKernel/JKRExpHeap.cpp
+index 60dc16535..027ad1b25 100644
+--- a/src/JSystem/JKernel/JKRExpHeap.cpp
++++ b/src/JSystem/JKernel/JKRExpHeap.cpp
+@@ -790,7 +790,7 @@ bool JKRExpHeap::check()
+ 				ok = false;
+ 				JUTWarningConsole_f(":::addr %08x: bad previous pointer (%08x)\n", block->mNext, block->mNext->mPrev);
+ 			}
+-			if ((u32)block + block->mAllocatedSpace + sizeof(CMemBlock) > (u32)block->mNext) {
++			if ((u32)block + block->mAllocatedSpace + sizeof(CMemBlock) > (u32)block->mNext.get()) {
+ 				ok = false;
+ 				JUTWarningConsole_f(":::addr %08x: bad block size (%08x)\n", block, block->mAllocatedSpace);
+ 			}
+diff --git a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
+index a9d25736e..4d78afb39 100644
+--- a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
++++ b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
+@@ -5,7 +5,7 @@
+ #ifdef PIKMIN2_NATIVE
+ // The font file's words, kept in the file's (big-endian) byte order.
+ #include "native/big_endian.h"
+-const BE<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
++const BETable<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
+ #else
+ const int JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
+ #endif

@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:43:47 +0100
+Subject: [PATCH] Game: big-endian binary streams on a little-endian host; flag
+ bytes, IDs, colours and section IDs in console byte order
+
+---
+ include/BitFlag.h         | 31 ++++++++++++++++++++++++-------
+ include/Color4.h          | 10 ++++++++++
+ include/GameFlow.h        |  6 ++++++
+ include/id32.h            |  6 ++++++
+ include/stream.h          |  5 +++++
+ src/sysCommonU/id32.cpp   |  3 +++
+ src/sysCommonU/stream.cpp | 11 +++++++++++
+ 7 files changed, 65 insertions(+), 7 deletions(-)
+
+diff --git a/include/BitFlag.h b/include/BitFlag.h
+index d41bd5a21..db28d70c8 100644
+--- a/include/BitFlag.h
++++ b/include/BitFlag.h
+@@ -4,6 +4,23 @@
+ #include "types.h"
+ #include "stream.h"
+ 
++#ifdef PIKMIN2_NATIVE
++/* byteView index of the console's k-th byte of an array of T words: the
++ * console stored each word big-endian, the host stores it in its own order.
++ * Saves and bit numbers use the console's byte order. */
++template <typename T> inline int BitFlagConsoleByte(int k)
++{
++#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++	return k;
++#else
++	return (k / (int)sizeof(T)) * (int)sizeof(T) + ((int)sizeof(T) - 1 - k % (int)sizeof(T));
++#endif
++}
++#define BITFLAG_BYTE(T, k) BitFlagConsoleByte<T>(k)
++#else
++#define BITFLAG_BYTE(T, k) (k)
++#endif
++
+ /**
+  * @brief A template struct representing a bit flag.
+  *
+@@ -49,7 +66,7 @@ struct BitFlag {
+ 	inline void readBytes(Stream& stream)
+ 	{
+ 		for (int i = 0; i < sizeof(T); i++) {
+-			byteView[i] = stream.readByte();
++			byteView[BITFLAG_BYTE(T, i)] = stream.readByte();
+ 		}
+ 	}
+ 
+@@ -63,7 +80,7 @@ struct BitFlag {
+ 	inline void writeBytes(Stream& stream)
+ 	{
+ 		for (int i = 0; i < sizeof(T); i++) {
+-			stream.writeByte(byteView[i]);
++			stream.writeByte(byteView[BITFLAG_BYTE(T, i)]);
+ 		}
+ 	}
+ 
+@@ -98,7 +115,7 @@ struct BitFlag {
+ 	{
+ 		if (id < (int)(sizeof(T) * 8)) {
+ 			int byte = id >> 3;
+-			byteView[sizeof(T) - 1 - byte] |= 1 << (id - byte * 8);
++			byteView[BITFLAG_BYTE(T, sizeof(T) - 1 - byte)] |= 1 << (id - byte * 8);
+ 		}
+ 	}
+ 
+@@ -110,7 +127,7 @@ struct BitFlag {
+ 	inline bool isBitSet(int id) const
+ 	{
+ 		int byte = id >> 3;
+-		return ((1 << (id - byte * 8)) & byteView[sizeof(T) - 1 - byte]) != 0;
++		return ((1 << (id - byte * 8)) & byteView[BITFLAG_BYTE(T, sizeof(T) - 1 - byte)]) != 0;
+ 	}
+ 
+ 	union {
+@@ -148,14 +165,14 @@ struct BitFlag2 {
+ 	inline void readBytes(Stream& stream)
+ 	{
+ 		for (int i = 0; i < sizeof(T) * I; i++) {
+-			byteView[i] = stream.readByte();
++			byteView[BITFLAG_BYTE(T, i)] = stream.readByte();
+ 		}
+ 	}
+ 
+ 	inline void writeBytes(Stream& stream)
+ 	{
+ 		for (int i = 0; i < sizeof(T) * I; i++) {
+-			stream.writeByte(byteView[i]);
++			stream.writeByte(byteView[BITFLAG_BYTE(T, i)]);
+ 		}
+ 	}
+ 
+@@ -163,7 +180,7 @@ struct BitFlag2 {
+ 	inline void set(int i, T value) { typeView[i] |= value; }
+ 	inline void unset(int i, T value) { typeView[i] &= ~value; }
+ 
+-	inline u8& getBytes(int i) { return byteView[i]; }
++	inline u8& getBytes(int i) { return byteView[BITFLAG_BYTE(T, i)]; }
+ 
+ 	inline void setBit(int id)
+ 	{
+diff --git a/include/Color4.h b/include/Color4.h
+index b79970f96..464ea1278 100644
+--- a/include/Color4.h
++++ b/include/Color4.h
+@@ -14,7 +14,17 @@ struct Color4 {
+ 	    , a(alpha)
+ 	{
+ 	}
++#ifdef PIKMIN2_NATIVE
++	inline Color4(u32 col)
++	    : r(col >> 24)
++	    , g(col >> 16)
++	    , b(col >> 8)
++	    , a(col)
++	{
++	}
++#else
+ 	inline Color4(u32 col) { *(u32*)this = col; }
++#endif
+ 
+ 	inline GXColor toGXColor()
+ 	{
+diff --git a/include/GameFlow.h b/include/GameFlow.h
+index 1aecfb297..b808c2fd5 100644
+--- a/include/GameFlow.h
++++ b/include/GameFlow.h
+@@ -4,6 +4,7 @@
+ #include "types.h"
+ #include "Section.h"
+ #include "JSystem/JKernel/JKRHeap.h"
++#include "native/big_endian.h"
+ 
+ struct ISection;
+ struct Section;
+@@ -17,7 +18,12 @@ struct SectionInfo {
+ 	char* mName; // _00
+ 
+ 	union {
++#ifdef PIKMIN2_NATIVE
++		// The byte view reads the word in the console's (big-endian) byte order.
++		BETable<u32> abcd;
++#else
+ 		u32 abcd;
++#endif
+ 		u8 mSectionId[4];
+ 	} mId; // _04
+ };
+diff --git a/include/id32.h b/include/id32.h
+index 311034358..2243d90b7 100644
+--- a/include/id32.h
++++ b/include/id32.h
+@@ -4,6 +4,7 @@
+ #include "PowerPC_EABI_Support/Runtime/runtime.h"
+ #include "types.h"
+ #include "stream.h"
++#include "native/big_endian.h"
+ 
+ /**
+  * @class ID32
+@@ -24,7 +25,12 @@ private:
+ 
+ 	union {
+ 		char mStrView[4];
++#ifdef PIKMIN2_NATIVE
++		// The string view is the console's memory order of the word.
++		BE<u32> mIntView;
++#else
+ 		u32 mIntView;
++#endif
+ 	} mId; // _08
+ 
+ 	void updateString();
+diff --git a/include/stream.h b/include/stream.h
+index 2a6cd9212..44a97e043 100644
+--- a/include/stream.h
++++ b/include/stream.h
+@@ -33,7 +33,12 @@ struct Stream {
+ 	virtual bool eof();                 // _0C
+ 	virtual u32 getPending();           // _10
+ 
++#ifdef PIKMIN2_NATIVE
++	// "Differs from the host": the console was big-endian, this host is not.
++	bool differentEndian() { return mEndian != (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__ ? STREAM_BIG_ENDIAN : STREAM_LITTLE_ENDIAN); }
++#else
+ 	bool differentEndian() { return mEndian != STREAM_BIG_ENDIAN; }
++#endif
+ 	bool isSpace(char);
+ 	char skipSpace();
+ 	void copyToTextBuffer();
+diff --git a/src/sysCommonU/id32.cpp b/src/sysCommonU/id32.cpp
+index 1e11ba013..f877005c9 100644
+--- a/src/sysCommonU/id32.cpp
++++ b/src/sysCommonU/id32.cpp
+@@ -51,6 +51,9 @@ void ID32::setID(u32 set_id)
+  */
+ bool ID32::match(u32 id, char exception)
+ {
++#ifdef PIKMIN2_NATIVE
++	id = p2_native::to_big_endian(id);
++#endif
+ 	char* p_id = reinterpret_cast<char*>(&id);
+ 	char* c_id = reinterpret_cast<char*>(&mId.mIntView);
+ 
+diff --git a/src/sysCommonU/stream.cpp b/src/sysCommonU/stream.cpp
+index 563a8f9fd..247ab5ebc 100644
+--- a/src/sysCommonU/stream.cpp
++++ b/src/sysCommonU/stream.cpp
+@@ -1,6 +1,7 @@
+ #include "types.h"
+ #include "stream.h"
+ #include "string.h"
++#include "native/big_endian.h"
+ 
+ /**
+  * Checks if the given character is a whitespace character.
+@@ -443,6 +444,9 @@ f32 Stream::readFloat()
+ 	_read(&outFloat, sizeof(float));
+ 
+ 	if (differentEndian()) {
++#ifdef PIKMIN2_NATIVE
++		outFloat = p2_native::swap_bytes(outFloat);
++#else
+ 		int outInt = *(u32*)&outFloat;
+ 		int byte1  = ((u32)outInt >> 24) & 0x000000FF;
+ 		int byte2  = ((u32)outInt >> 8) & 0x0000FF00;
+@@ -451,6 +455,7 @@ f32 Stream::readFloat()
+ 
+ 		outInt   = (byte4 | byte3 | byte2 | byte1);
+ 		outFloat = *(f32*)&outInt;
++#endif
+ 	}
+ 
+ 	return outFloat;
+@@ -628,6 +633,11 @@ void Stream::writeFloat(f32 inputFloat)
+ 		printf("%f ", inputFloat);
+ 	} else {
+ 		if (differentEndian()) {
++#ifdef PIKMIN2_NATIVE
++			f32 swapped = p2_native::swap_bytes(inputFloat);
++			_write(&swapped, sizeof(float));
++			return;
++#else
+ 			u32 data   = *(u32*)&inputFloat;
+ 			int byte1  = (data >> 24) & 0x000000FF;
+ 			int byte2  = (data >> 8) & 0x0000FF00;
+@@ -637,6 +647,7 @@ void Stream::writeFloat(f32 inputFloat)
+ 
+ 			_write(&intVal, sizeof(float));
+ 			return;
++#endif
+ 		}
+ 
+ 		_write(&inputFloat, sizeof(float));

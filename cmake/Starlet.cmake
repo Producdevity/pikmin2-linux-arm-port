@@ -1,0 +1,8 @@
+option(P2_GLES "Build the OpenGL ES 3.1 renderer" OFF)
+set(P2_STARLET_DIR "${CMAKE_SOURCE_DIR}/third_party/starlet" CACHE PATH "Starlet source tree")
+if(NOT EXISTS "${P2_STARLET_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "Starlet not found at ${P2_STARLET_DIR}; set P2_STARLET_DIR")
+endif()
+set(STARLET_GLES ${P2_GLES})
+set(STARLET_TESTS ${BUILD_TESTING})
+add_subdirectory("${P2_STARLET_DIR}" "${CMAKE_BINARY_DIR}/starlet")

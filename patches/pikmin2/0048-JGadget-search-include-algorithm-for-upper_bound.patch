@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 06:06:11 +0100
+Subject: [PATCH] JGadget search: include algorithm for upper_bound
+
+---
+ include/JSystem/JGadget/search.h | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/include/JSystem/JGadget/search.h b/include/JSystem/JGadget/search.h
+index 667ffc95d..4c6455856 100644
+--- a/include/JSystem/JGadget/search.h
++++ b/include/JSystem/JGadget/search.h
+@@ -4,6 +4,9 @@
+ #include "types.h"
+ #include "stl/functional.h"
+ #include "stl/iterator.h"
++#if PIKMIN2_NATIVE
++#include <algorithm>
++#endif
+ 
+ namespace JGadget {
+ 

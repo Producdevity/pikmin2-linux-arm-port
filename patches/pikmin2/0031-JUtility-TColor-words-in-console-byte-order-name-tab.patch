@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:41:13 +0100
+Subject: [PATCH] JUtility: TColor words in console byte order; name tables
+ big-endian
+
+---
+ include/JSystem/JUtility/JUTNameTab.h | 10 ++++++----
+ include/JSystem/JUtility/TColor.h     |  9 +++++++++
+ 2 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/include/JSystem/JUtility/JUTNameTab.h b/include/JSystem/JUtility/JUTNameTab.h
+index ae3fc1e9e..309466635 100644
+--- a/include/JSystem/JUtility/JUTNameTab.h
++++ b/include/JSystem/JUtility/JUTNameTab.h
+@@ -1,16 +1,18 @@
+ #ifndef _JSYSTEM_JUT_JUTNAMEPAD_H
+ #define _JSYSTEM_JUT_JUTNAMEPAD_H
+ 
++#include "native/big_endian.h"
+ #include "types.h"
+ 
++// Overlays a big-endian name table in file data.
+ struct ResNTAB {
+ 	inline const char* getName(u32 index) const { return ((const char*)mEntries) + mEntries[index].mOffs - 4; }
+ 
+-	u16 mEntryNum; // _00
+-	u16 mPad0;     // _02
++	BEu16 mEntryNum; // _00
++	BEu16 mPad0;     // _02
+ 	struct Entry {
+-		u16 mKeyCode; // _04
+-		u16 mOffs;    // _06
++		BEu16 mKeyCode; // _04
++		BEu16 mOffs;    // _06
+ 	} mEntries[1];
+ };
+ 
+diff --git a/include/JSystem/JUtility/TColor.h b/include/JSystem/JUtility/TColor.h
+index 4c20c47bd..adced5db7 100644
+--- a/include/JSystem/JUtility/TColor.h
++++ b/include/JSystem/JUtility/TColor.h
+@@ -38,7 +38,12 @@ struct TColor : public GXColor {
+ 	}
+ 
+ 	operator u32() const { return toUInt32(); }
++#ifdef PIKMIN2_NATIVE
++	// The console reads the four bytes as one big-endian word: 0xRRGGBBAA.
++	u32 toUInt32() const { return RGBA_TO_U32(r, g, b, a); }
++#else
+ 	u32 toUInt32() const { return GXCOLOR_AS_U32(*this); }
++#endif
+ 
+ 	void set(u8 cR, u8 cG, u8 cB, u8 cA)
+ 	{
+@@ -48,7 +53,11 @@ struct TColor : public GXColor {
+ 		a = cA;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	void set(u32 u32Color) { set(u32Color >> 24, u32Color >> 16, u32Color >> 8, u32Color); }
++#else
+ 	void set(u32 u32Color) { GXCOLOR_AS_U32(*this) = u32Color; }
++#endif
+ 
+ 	void setU64(u64 u64Color)
+ 	{

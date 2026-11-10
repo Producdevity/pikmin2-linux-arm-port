@@ -1,0 +1,25 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace pikmin2::setup {
+
+// FIPS 180-4 SHA-1, used only to verify prepared files against pinned digests.
+class Sha1 {
+public:
+    void update(const void* data, std::size_t size);
+    std::array<std::uint8_t, 20> finish();
+    std::string hex();
+
+private:
+    void block(const std::uint8_t* data);
+    std::array<std::uint32_t, 5> state_{0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0};
+    std::array<std::uint8_t, 64> pending_{};
+    std::size_t used_ = 0;
+    std::uint64_t length_ = 0;
+};
+
+} // namespace pikmin2::setup

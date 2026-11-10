@@ -1,0 +1,334 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] Two-phase template lookup: this->, typename and template<>
+
+MWCC looked names up in dependent bases and parsed template bodies
+lazily. Qualify dependent-base members with this->, mark dependent types
+with typename, give explicit specializations template<> (inline in
+headers), and fix template bodies MWCC never instantiated (InfoMgr,
+EnemyIterator, PrmLink, StateMachine, TLinkList_factory).
+---
+ include/Container.h                    |  4 ++--
+ include/Game/EnemyIterator.h           |  4 ++--
+ include/Game/StateMachine.h            |  2 +-
+ include/InfoList.h                     |  2 +-
+ include/JSystem/JGadget/enumerator.h   | 10 +++++-----
+ include/JSystem/JGadget/linklist.h     |  8 ++++----
+ include/JSystem/JGeometry.h            | 24 ++++++++++++------------
+ include/JSystem/JSupport/JSUList.h     | 14 +++++++-------
+ include/Matrixf.h                      |  2 +-
+ include/MonoObjectMgr.h                |  2 +-
+ include/PSAutoBgm/PSAutoBgm.h          |  2 +-
+ include/PSSystem/MutexList.h           |  4 ++--
+ src/JSystem/JAudio/JAS/JASBankMgr.cpp  |  7 ++++---
+ src/JSystem/JMath/JMATrigonometric.cpp |  4 ++--
+ 14 files changed, 45 insertions(+), 44 deletions(-)
+
+diff --git a/include/Container.h b/include/Container.h
+index 37fce5cb2..597bc141c 100644
+--- a/include/Container.h
++++ b/include/Container.h
+@@ -50,7 +50,7 @@ template <typename T>
+ struct ArrayContainer : public Container<T> {
+ 	inline ArrayContainer()
+ 	{
+-		_18      = 1;
++		this->_18      = 1;
+ 		mLimit   = 0;
+ 		mCount   = 0;
+ 		mObjects = nullptr;
+@@ -62,7 +62,7 @@ struct ArrayContainer : public Container<T> {
+ 
+ 	virtual void write(Stream& output) // _34 (weak)
+ 	{
+-		output.textBeginGroup(const_cast<char*>(mName));
++		output.textBeginGroup(const_cast<char*>(this->mName));
+ 		output.textWriteTab(output.mTabCount);
+ 		output.writeInt(mLimit);
+ 		output.textWriteText("\r\n");
+diff --git a/include/Game/EnemyIterator.h b/include/Game/EnemyIterator.h
+index ab8e56794..76ba1349f 100644
+--- a/include/Game/EnemyIterator.h
++++ b/include/Game/EnemyIterator.h
+@@ -53,13 +53,13 @@ struct EnemyIterator {
+ 	}
+ 	///////////////// VTABLE END
+ 
+-	inline Iterator<T>& operator++()
++	inline EnemyIterator<T>& operator++()
+ 	{
+ 		mIndex = mContainer->getNext(mIndex);
+ 		return *this;
+ 	}
+ 
+-	inline bool satisfy() { return mCondition->satisfy(mContainer->get(mIndex)); }
++	inline bool satisfy() { return mCondition->satisfy((T*)mContainer->getObject(mIndex)); }
+ 
+ 	// VTBL _00
+ 	void* mIndex;                 // _04
+diff --git a/include/Game/StateMachine.h b/include/Game/StateMachine.h
+index be6d97e5d..f3fcf1e02 100644
+--- a/include/Game/StateMachine.h
++++ b/include/Game/StateMachine.h
+@@ -60,7 +60,7 @@ struct StateMachine {
+ 
+ 	inline void initState(T* obj, int index, StateArg* settings)
+ 	{
+-		T::StateType* state = static_cast<T::StateType*>(getState(index));
++		typename T::StateType* state = static_cast<typename T::StateType*>(getState(index));
+ 		obj->setCurrState(state);
+ 		state->init(obj, settings);
+ 	}
+diff --git a/include/InfoList.h b/include/InfoList.h
+index 0c5c38cb1..2e34cc709 100644
+--- a/include/InfoList.h
++++ b/include/InfoList.h
+@@ -192,7 +192,7 @@ InfoMgr<Owner, List>::InfoMgr(int num)
+ {
+ 	mCount = num;
+ 	for (int i = 0; i < mCount; i++) {
+-		List* list = new CarryInfoList;
++		List* list = new List;
+ 		addInactiveList(list);
+ 	}
+ }
+diff --git a/include/JSystem/JGadget/enumerator.h b/include/JSystem/JGadget/enumerator.h
+index 8cf77d0ad..91bd0abdc 100644
+--- a/include/JSystem/JGadget/enumerator.h
++++ b/include/JSystem/JGadget/enumerator.h
+@@ -60,9 +60,9 @@ struct TEnumerator2 {
+ };
+ 
+ template <typename T, int I>
+-struct TContainerEnumerator : public TEnumerator2<TLinkList<T, I>::iterator, T> {
++struct TContainerEnumerator : public TEnumerator2<typename TLinkList<T, I>::iterator, T> {
+ 	TContainerEnumerator(TLinkList<T, I>* list)
+-	    : TEnumerator2<TLinkList<T, I>::iterator, T>(list->begin(), list->end())
++	    : TEnumerator2<typename TLinkList<T, I>::iterator, T>(list->begin(), list->end())
+ 	{
+ 	}
+ 
+@@ -70,9 +70,9 @@ struct TContainerEnumerator : public TEnumerator2<TLinkList<T, I>::iterator, T>
+ };
+ 
+ template <typename T, int I>
+-struct TContainerEnumerator_const : public TEnumerator2<TLinkList<T, I>::const_iterator, const T> {
++struct TContainerEnumerator_const : public TEnumerator2<typename TLinkList<T, I>::const_iterator, const T> {
+ 	inline TContainerEnumerator_const(const TLinkList<T, I>* list)
+-	    : TEnumerator2<TLinkList<T, I>::const_iterator, const T>(list->begin(), list->end())
++	    : TEnumerator2<typename TLinkList<T, I>::const_iterator, const T>(list->begin(), list->end())
+ 	{
+ 	}
+ 
+@@ -96,7 +96,7 @@ struct TContainerEnumerator_ {
+ 	    : enumerator(a.begin(), a.end())
+ 	{
+ 	}
+-	JGadget::TEnumerator<T::iterator> enumerator;
++	JGadget::TEnumerator<typename T::iterator> enumerator;
+ };
+ } // namespace JGadget
+ 
+diff --git a/include/JSystem/JGadget/linklist.h b/include/JSystem/JGadget/linklist.h
+index a0193c863..8bbe660be 100644
+--- a/include/JSystem/JGadget/linklist.h
++++ b/include/JSystem/JGadget/linklist.h
+@@ -316,15 +316,15 @@ struct TLinkList_factory : public TLinkList<T, Offset> {
+ 
+ 	void Clear_destroy()
+ 	{
+-		while (!empty()) {
+-			T* item = &front();
++		while (!this->empty()) {
++			T* item = &this->front();
+ 			Do_destroy(item);
+ 		}
+ 	}
+ 
+-	TLinkList<T, Offset>::iterator Erase_destroy(T* param_0)
++	typename TLinkList<T, Offset>::iterator Erase_destroy(T* param_0)
+ 	{
+-		TLinkList<T, Offset>::iterator spC(Erase(param_0));
++		typename TLinkList<T, Offset>::iterator spC(this->Erase(param_0));
+ 		Do_destroy(param_0);
+ 		return spC;
+ 	}
+diff --git a/include/JSystem/JGeometry.h b/include/JSystem/JGeometry.h
+index cf64492ae..36bf37e8b 100644
+--- a/include/JSystem/JGeometry.h
++++ b/include/JSystem/JGeometry.h
+@@ -559,36 +559,36 @@ struct TBox2 : TBox<TVec2<T> > {
+ 	TBox2() { }
+ 	TBox2(const TVec2<T>& i_, const TVec2<T>& f_)
+ 	{
+-		i.set(i_);
+-		f.set(f_);
++		this->i.set(i_);
++		this->f.set(f_);
+ 	}
+ 
+ 	TBox2(const TVec3<T>& i_, const TVec3<T>& f_)
+ 	{
+-		i.set(i_.x, i_.y);
+-		f.set(f_.x, f_.y);
++		this->i.set(i_.x, i_.y);
++		this->f.set(f_.x, f_.y);
+ 	}
+ 
+ 	TBox2(f32 x0, f32 y0, f32 x1, f32 y1) { set(x0, y0, x1, y1); }
+ 	TBox2(f32 x0, f32 y0, TVec2<f32>& f) { set(x0, y0, x0 + f.x, y0 + f.y); }
+ 	TBox2(f32 val)
+ 	{
+-		f.y = val;
+-		f.x = val;
+-		i.y = val;
+-		i.x = val;
++		this->f.y = val;
++		this->f.x = val;
++		this->i.y = val;
++		this->i.x = val;
+ 	}
+ 
+ 	void setI(TVec2<T>& in)
+ 	{
+-		i.x = in.x;
+-		i.y = in.y;
++		this->i.x = in.x;
++		this->i.y = in.y;
+ 	}
+ 
+ 	void setF(TVec2<T>& in)
+ 	{
+-		f.x = in.x;
+-		f.y = in.y;
++		this->f.x = in.x;
++		this->f.y = in.y;
+ 	}
+ 
+ 	void absolute()
+diff --git a/include/JSystem/JSupport/JSUList.h b/include/JSystem/JSupport/JSUList.h
+index f547b5649..0060f4bfb 100644
+--- a/include/JSystem/JSupport/JSUList.h
++++ b/include/JSystem/JSupport/JSUList.h
+@@ -223,15 +223,15 @@ struct JSUTree : public JSUList<T>, public JSULink<T> {
+ 	bool removeChild(JSUTree<T>* child) { return this->remove(child); }
+ 	bool insertChild(JSUTree<T>* before, JSUTree<T>* child) { return this->insert(before, child); }
+ 
+-	JSUTree<T>* getFirstChild() const { return (JSUTree<T>*)getFirstLink(); }
+-	JSUTree<T>* getLastChild() const { return (JSUTree<T>*)getLast(); }
+-	JSUTree<T>* getNextChild() const { return (JSUTree<T>*)mNext; }
+-	JSUTree<T>* getPrevChild() const { return (JSUTree<T>*)getPrev(); }
++	JSUTree<T>* getFirstChild() const { return (JSUTree<T>*)this->getFirstLink(); }
++	JSUTree<T>* getLastChild() const { return (JSUTree<T>*)this->getLast(); }
++	JSUTree<T>* getNextChild() const { return (JSUTree<T>*)this->mNext; }
++	JSUTree<T>* getPrevChild() const { return (JSUTree<T>*)this->getPrev(); }
+ 	JSUTree<T>* getEndChild() const { return nullptr; }
+ 
+-	u32 getNumChildren() const { return mLinkCount; }
+-	T* getObject() const { return (T*)mValue; }
+-	JSUTree<T>* getParent() const { return (JSUTree<T>*)getList(); }
++	u32 getNumChildren() const { return this->mLinkCount; }
++	T* getObject() const { return (T*)this->mValue; }
++	JSUTree<T>* getParent() const { return (JSUTree<T>*)this->getList(); }
+ 
+ 	// JSUList at _00
+ 	// JSULink at _0C
+diff --git a/include/Matrixf.h b/include/Matrixf.h
+index 46e92ace9..a3233c8b0 100644
+--- a/include/Matrixf.h
++++ b/include/Matrixf.h
+@@ -508,7 +508,7 @@ struct Matrixf {
+  *
+  * @param other The Matrixf object to multiply with.
+  */
+-inline void Vector3f::operator*=(Matrixf& other)
++template <> inline void Vector3f::operator*=(Matrixf& other)
+ {
+ 	*this = other * *this;
+ }
+diff --git a/include/MonoObjectMgr.h b/include/MonoObjectMgr.h
+index 57009223c..080f7283d 100644
+--- a/include/MonoObjectMgr.h
++++ b/include/MonoObjectMgr.h
+@@ -68,7 +68,7 @@ struct MonoObjectMgr : public ObjectMgr<T> {
+ template <typename T>
+ MonoObjectMgr<T>::MonoObjectMgr()
+ {
+-	_18          = 1;
++	this->_18          = 1;
+ 	mMax         = 0;
+ 	mActiveCount = 0;
+ 	mArray       = nullptr;
+diff --git a/include/PSAutoBgm/PSAutoBgm.h b/include/PSAutoBgm/PSAutoBgm.h
+index d2d0f5465..073e7caf8 100644
+--- a/include/PSAutoBgm/PSAutoBgm.h
++++ b/include/PSAutoBgm/PSAutoBgm.h
+@@ -20,7 +20,7 @@ namespace PSAutoBgm {
+ template <typename T>
+ struct PrmLink : public JSULink<T> {
+ 	PrmLink()
+-	    : JSULink(&_10)
++	    : JSULink<T>(&_10)
+ 	{
+ 	}
+ 
+diff --git a/include/PSSystem/MutexList.h b/include/PSSystem/MutexList.h
+index 3f4fcd77b..3452078d3 100644
+--- a/include/PSSystem/MutexList.h
++++ b/include/PSSystem/MutexList.h
+@@ -24,7 +24,7 @@ template <typename T>
+ bool MutexList<T>::append_Lock(JSULink<T>* link)
+ {
+ 	OSLockMutex(&mMutex);
+-	bool result = append(link);
++	bool result = this->append(link);
+ 	OSUnlockMutex(&mMutex);
+ 	return result;
+ }
+@@ -33,7 +33,7 @@ template <typename T>
+ bool MutexList<T>::remove_Lock(JSULink<T>* link)
+ {
+ 	OSLockMutex(&mMutex);
+-	bool result = remove(link);
++	bool result = this->remove(link);
+ 	OSUnlockMutex(&mMutex);
+ 	return result;
+ }
+diff --git a/src/JSystem/JAudio/JAS/JASBankMgr.cpp b/src/JSystem/JAudio/JAS/JASBankMgr.cpp
+index bbf1c08a6..2bea1e45a 100644
+--- a/src/JSystem/JAudio/JAS/JASBankMgr.cpp
++++ b/src/JSystem/JAudio/JAS/JASBankMgr.cpp
+@@ -246,6 +246,7 @@ size_t getUsedHeapSize()
+ } // namespace JASBankMgr
+ 
+ // TODO: this probably should spawn automatically from a template header thing somehow but idk how yet - HP.
+-WEAKFUNC
+-JASMemPool<JASChannel, JASThreadingModel::SingleThreaded>*
+-    JASSingletonHolder<JASMemPool<JASChannel, JASThreadingModel::SingleThreaded>, JASCreationPolicy::NewFromRootHeap>::sInstance;
++template <>
++WEAKFUNC JASMemPool<JASChannel, JASThreadingModel::SingleThreaded>*
++    JASSingletonHolder<JASMemPool<JASChannel, JASThreadingModel::SingleThreaded>, JASCreationPolicy::NewFromRootHeap>::sInstance
++    = nullptr;
+diff --git a/src/JSystem/JMath/JMATrigonometric.cpp b/src/JSystem/JMath/JMATrigonometric.cpp
+index 60cfc5fe0..ec985f902 100644
+--- a/src/JSystem/JMath/JMATrigonometric.cpp
++++ b/src/JSystem/JMath/JMATrigonometric.cpp
+@@ -5,7 +5,7 @@
+ namespace JMath {
+ 
+ // not sure why this file gets specifications, ¯\_(ツ)_/¯
+-f32 TAtanTable<1024, f32>::atan_(f32 v) const
++template <> f32 TAtanTable<1024, f32>::atan_(f32 v) const
+ {
+ 
+ 	if (v >= 0.0f) {
+@@ -26,7 +26,7 @@ f32 TAtanTable<1024, f32>::atan_(f32 v) const
+ 	}
+ }
+ 
+-f32 TAtanTable<1024, f32>::atan2_(f32 y, f32 x) const
++template <> f32 TAtanTable<1024, f32>::atan2_(f32 y, f32 x) const
+ {
+ 	return (y >= 0.0f ? calc(y, x) : calcInverse(y, x));
+ }

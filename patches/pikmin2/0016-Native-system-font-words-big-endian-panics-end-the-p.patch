@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:47:02 +0100
+Subject: [PATCH] Native: system font words big-endian; panics end the process
+ with a log
+
+---
+ src/JSystem/JUtility/JUTException.cpp              | 5 +++++
+ src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp | 6 ++++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/src/JSystem/JUtility/JUTException.cpp b/src/JSystem/JUtility/JUTException.cpp
+index 2fd930d09..bddf8d032 100644
+--- a/src/JSystem/JUtility/JUTException.cpp
++++ b/src/JSystem/JUtility/JUTException.cpp
+@@ -167,6 +167,11 @@ void JUTException::panic_f_va(const char* fileName, int lineNumber, const char*
+ 	if (sConsole != nullptr) {
+ 		sConsole->print_f("%s in \"%s\" on line %d\n", buffer, fileName, lineNumber);
+ 	}
++#ifdef PIKMIN2_NATIVE
++	// The console shows the exception screen and waits; the port ends with the
++	// message and a stack trace in its log.
++	OSPanic(fileName, lineNumber, "%s", buffer);
++#endif
+ 	OSSendMessage(&sMessageQueue, &exCallbackObject, OS_MESSAGE_BLOCK);
+ 	OSSuspendThread(OSGetCurrentThread());
+ }
+diff --git a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
+index 35a83c2a4..a9d25736e 100644
+--- a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
++++ b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
+@@ -2,7 +2,13 @@
+ 
+ #include "JSystem/JUtility/JUTResFONT_Ascfont_fix12.h"
+ 
++#ifdef PIKMIN2_NATIVE
++// The font file's words, kept in the file's (big-endian) byte order.
++#include "native/big_endian.h"
++const BE<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
++#else
+ const int JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
++#endif
+     = { 0x464F4E54, 0x62666E31, 0x00004160, 0x00000004, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x494E4631, 0x00000020, 0x0000000C,
+         0x0000000C, 0x000C0000, 0x00000000, 0x9FFFFFFF, 0x7FFFFFFF, 0x57494431, 0x000000E0, 0x0000005F, 0x000C000C, 0x000C000C, 0x000C000C,
+         0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C,

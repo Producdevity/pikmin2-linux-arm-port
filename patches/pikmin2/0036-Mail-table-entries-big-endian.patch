@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:43:47 +0100
+Subject: [PATCH] Mail table entries big-endian
+
+---
+ include/kh/khDayEndResult.h | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/include/kh/khDayEndResult.h b/include/kh/khDayEndResult.h
+index 0fc255cdf..d7aa42f74 100644
+--- a/include/kh/khDayEndResult.h
++++ b/include/kh/khDayEndResult.h
+@@ -2,6 +2,7 @@
+ #define _KH_DAYENDRESULT_H
+ 
+ #include "kh/khUtil.h"
++#include "native/big_endian.h"
+ #include "Game/Result.h"
+ #include "ebi/Save.h"
+ #include "og/Screen/DispMember.h"
+@@ -646,7 +647,7 @@ struct SceneDayEndResultItem : public ::Screen::SceneBase {
+ struct MailTableDataEntry {
+ 	inline u64 getMessageID() const { return mMessageID; }
+ 
+-	u64 mMessageID;          // _00
++	BE<u64> mMessageID;      // _00
+ 	u8 mFlag[4];             // _08
+ 	const char mFileName[0]; // _0C
+ };
+@@ -673,8 +674,8 @@ struct MailTableData {
+ };
+ 
+ struct MailTableFile {
+-	int mEntries;               // _00
+-	MailTableDataEntry** mData; // _04
++	BEs32 mEntries;                   // _00
++	Ptr32<MailTableDataEntry*> mData; // _04
+ };
+ 
+ struct SceneDayEndResultMail : public ::Screen::SceneBase {

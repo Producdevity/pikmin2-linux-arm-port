@@ -1,0 +1,662 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:43:47 +0100
+Subject: [PATCH] JParticle: big-endian JPA resources; function lists sized by
+ pointer size
+
+---
+ include/JSystem/JParticle/JPABlock.h        | 107 ++++++-----
+ include/JSystem/JParticle/JPAMath.h         |   3 +-
+ include/JSystem/JParticle/JPAResource.h     |   7 +-
+ include/JSystem/JParticle/JPAShape.h        | 193 ++++++++++----------
+ src/JSystem/JParticle/JPABaseShape.cpp      |   2 +-
+ src/JSystem/JParticle/JPAKeyBlock.cpp       |   2 +-
+ src/JSystem/JParticle/JPAMath.cpp           |   2 +-
+ src/JSystem/JParticle/JPAResource.cpp       |  25 ++-
+ src/JSystem/JParticle/JPAResourceLoader.cpp |  12 +-
+ 9 files changed, 196 insertions(+), 157 deletions(-)
+
+diff --git a/include/JSystem/JParticle/JPABlock.h b/include/JSystem/JParticle/JPABlock.h
+index 5b5a2c6eb..74d7ca446 100644
+--- a/include/JSystem/JParticle/JPABlock.h
++++ b/include/JSystem/JParticle/JPABlock.h
+@@ -4,6 +4,7 @@
+ #include "JSystem/JGeometry.h"
+ #include "JSystem/JParticle/JPAField.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JKRHeap;
+ struct JPAEmitterWorkData;
+@@ -41,39 +42,50 @@ enum JPAFieldBlockType {
+ 	JPAFIELD_Spin       = 8,
+ };
+ 
++// Vectors inside .jpc file blocks (big-endian).
++struct JPAFileVec3f {
++	BEf32 x, y, z;
++};
++
++struct JPAFileVec3s {
++	BEs16 x, y, z;
++};
++
+ struct JPADynamicsBlockData {
+ 	// Representation of the contents in a .jpc file
+ 	u8 mMagic[4]; // _00
+-	u32 mSize;    // _04
+-
+-	u32 mFlags;                        // _08
+-	u32 mResUserWork;                  // _0C
+-	JGeometry::TVec3f mEmitterScl;     // _10
+-	JGeometry::TVec3f mEmitterTrs;     // _1C
+-	JGeometry::TVec3f mEmitterDir;     // _28
+-	f32 mInitialVelOmni;               // _34
+-	f32 mInitialVelAxis;               // _38
+-	f32 mInitialVelRndm;               // _3C
+-	f32 mInitialVelDir;                // _40
+-	f32 mSpread;                       // _44
+-	f32 mInitialVelRatio;              // _48
+-	f32 mRate;                         // _4C
+-	f32 mRateRndm;                     // _50
+-	f32 mLifeTimeRndm;                 // _54
+-	f32 mVolumeSweep;                  // _58
+-	f32 mVolumeMinRad;                 // _5C
+-	f32 mAirResist;                    // _60
+-	f32 mMoment;                       // _64
+-	JGeometry::TVec3<s16> mEmitterRot; // _68
+-	s16 mMaxFrame;                     // _6E
+-	s16 mStartFrame;                   // _70
+-	s16 mLifeTime;                     // _72
+-	u16 mVolumeSize;                   // _74
+-	u16 mDivNumber;                    // _76
+-	u8 mRateStep;                      // _78
+-	u32 _7C;                           // _7C
++	BEu32 mSize;  // _04
++
++	BEu32 mFlags;             // _08
++	BEu32 mResUserWork;       // _0C
++	JPAFileVec3f mEmitterScl; // _10
++	JPAFileVec3f mEmitterTrs; // _1C
++	JPAFileVec3f mEmitterDir; // _28
++	BEf32 mInitialVelOmni;    // _34
++	BEf32 mInitialVelAxis;    // _38
++	BEf32 mInitialVelRndm;    // _3C
++	BEf32 mInitialVelDir;     // _40
++	BEf32 mSpread;            // _44
++	BEf32 mInitialVelRatio;   // _48
++	BEf32 mRate;              // _4C
++	BEf32 mRateRndm;          // _50
++	BEf32 mLifeTimeRndm;      // _54
++	BEf32 mVolumeSweep;       // _58
++	BEf32 mVolumeMinRad;      // _5C
++	BEf32 mAirResist;         // _60
++	BEf32 mMoment;            // _64
++	JPAFileVec3s mEmitterRot; // _68
++	BEs16 mMaxFrame;          // _6E
++	BEs16 mStartFrame;        // _70
++	BEs16 mLifeTime;          // _72
++	BEu16 mVolumeSize;        // _74
++	BEu16 mDivNumber;         // _76
++	u8 mRateStep;             // _78
++	BEu32 _7C;                // _7C
+ };
+ 
++static_assert(sizeof(JPADynamicsBlockData) == 0x80, "JPADynamicsBlockData overlays .jpc data");
++
+ /**
+  * @size{0x8}
+  */
+@@ -126,19 +138,19 @@ struct JPADynamicsBlock {
+ struct JPAFieldBlock {
+ 	struct Data {
+ 		// Representation of the contents in a .jpc file
+-		u8 mMagic[4];                // _00
+-		u32 mSize;                   // _04
+-		u32 mFlags;                  // _08
+-		JGeometry::TVec3f mOffset;   // _0C
+-		JGeometry::TVec3f mVelocity; // _18
+-		f32 mAmplitude;              // _24
+-		f32 mMagRndm;                // _28
+-		f32 mVal1;                   // _2C
+-		f32 mFadeInTime;             // _30
+-		f32 mFadeOutTime;            // _34
+-		f32 mEnTime;                 // _38
+-		f32 mDisTime;                // _3C
+-		u8 mCycle;                   // _40
++		u8 mMagic[4];           // _00
++		BEu32 mSize;            // _04
++		BEu32 mFlags;           // _08
++		JPAFileVec3f mOffset;   // _0C
++		JPAFileVec3f mVelocity; // _18
++		BEf32 mAmplitude;       // _24
++		BEf32 mMagRndm;         // _28
++		BEf32 mVal1;            // _2C
++		BEf32 mFadeInTime;      // _30
++		BEf32 mFadeOutTime;     // _34
++		BEf32 mEnTime;          // _38
++		BEf32 mDisTime;         // _3C
++		u8 mCycle;              // _40
+ 	};
+ 
+ 	JPAFieldBlock(const u8*, JKRHeap*);
+@@ -177,8 +189,8 @@ struct JPAFieldBlock {
+ 	inline f32 getVal1() const { return mData->mVal1; }
+ 	inline u16 getCycle() const { return mData->mCycle; }
+ 
+-	inline void getPosOrig(JGeometry::TVec3f* pos) const { *pos = mData->mOffset; }
+-	inline void getDirOrig(JGeometry::TVec3f* dir) const { *dir = mData->mVelocity; }
++	inline void getPosOrig(JGeometry::TVec3f* pos) const { pos->set(mData->mOffset.x, mData->mOffset.y, mData->mOffset.z); }
++	inline void getDirOrig(JGeometry::TVec3f* dir) const { dir->set(mData->mVelocity.x, mData->mVelocity.y, mData->mVelocity.z); }
+ 	inline f32 getMagOrig() const { return mData->mAmplitude; }
+ 
+ 	const Data* mData;           // _00
+@@ -191,14 +203,17 @@ struct JPAFieldBlock {
+ };
+ 
+ struct JPAKeyBlockData {
+-	u32 mMagic;        // _00
+-	u32 mBlockSize;    // _04
++	BEu32 mMagic;      // _00
++	BEu32 mBlockSize;  // _04
+ 	u8 mFlag;          // _08
+ 	u8 mKeyFrameCount; // _09
+ 	u8 mIsLoopEnabled; // _0A
+ 	u8 _0B;            // _0B
+ };
+ 
++static_assert(sizeof(JPAFieldBlock::Data) == 0x44, "JPAFieldBlock::Data overlays .jpc data");
++static_assert(sizeof(JPAKeyBlockData) == 0xC, "JPAKeyBlockData overlays .jpc data");
++
+ /**
+  * @size{0x8}
+  */
+@@ -211,7 +226,7 @@ struct JPAKeyBlock {
+ 	void init_jpa(const u8*, JKRHeap*);
+ 
+ 	const JPAKeyBlockData* mDataStart; // _00
+-	const f32* mKeyFrameData;          // _04
++	const BEf32* mKeyFrameData;        // _04
+ };
+ 
+ #endif
+diff --git a/include/JSystem/JParticle/JPAMath.h b/include/JSystem/JParticle/JPAMath.h
+index fb41f4da3..e09c7703f 100644
+--- a/include/JSystem/JParticle/JPAMath.h
++++ b/include/JSystem/JParticle/JPAMath.h
+@@ -3,6 +3,7 @@
+ 
+ #include "Dolphin/mtx.h"
+ #include "JSystem/JGeometry.h"
++#include "native/big_endian.h"
+ 
+ f32 JPAConvertFixToFloat(s16);
+ void JPAGetDirMtx(const JGeometry::TVec3<f32>&, Mtx);
+@@ -11,7 +12,7 @@ void JPAGetXYZRotateMtx(s16, s16, s16, Mtx);
+ void JPASetRMtxfromMtx(const Mtx, Mtx);
+ void JPASetRMtxTVecfromMtx(const Mtx, Mtx, JGeometry::TVec3f*);
+ void JPASetRMtxSTVecfromMtx(const Mtx, Mtx, JGeometry::TVec3f*, JGeometry::TVec3f*);
+-f32 JPACalcKeyAnmValue(f32, u16, const f32*);
++f32 JPACalcKeyAnmValue(f32, u16, const BEf32*);
+ 
+ // there's a good chance this should just be JMath::TRandom_fast_.
+ // for now, these seem to match well for JPA stuff - may be worth back-porting them
+diff --git a/include/JSystem/JParticle/JPAResource.h b/include/JSystem/JParticle/JPAResource.h
+index d18775aad..f9e260866 100644
+--- a/include/JSystem/JParticle/JPAResource.h
++++ b/include/JSystem/JParticle/JPAResource.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JPA_JPARESOURCE_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "JSystem/JParticle/JPATexture.h"
+ 
+@@ -59,7 +60,7 @@ struct JPAResource {
+ 	JPADynamicsBlock* mDynamicsBlock;          // _2C
+ 	JPAFieldBlock** mFieldBlocks;              // _30
+ 	JPAKeyBlock** mKeyBlocks;                  // _34
+-	u16* mTextureIDList;                       // _38
++	const BEu16* mTextureIDList;               // _38, TDB1 table in the file
+ 	u16 mUsrIdx;                               // _3C
+ 	u8 mFieldBlockNum;                         // _3E
+ 	u8 mKeyBlockNum;                           // _3F
+@@ -74,8 +75,8 @@ struct JPAResource {
+ };
+ 
+ struct JPAResourceHeader {
+-	u16 mUsrIdx;       // _00
+-	u16 mBlockNum;     // _02
++	BEu16 mUsrIdx;     // _00
++	BEu16 mBlockNum;   // _02
+ 	u8 mFieldBlockNum; // _04
+ 	u8 mKeyBlockNum;   // _05
+ 	u8 mTDB1Num;       // _06
+diff --git a/include/JSystem/JParticle/JPAShape.h b/include/JSystem/JParticle/JPAShape.h
+index 001d02df2..502d08ba2 100644
+--- a/include/JSystem/JParticle/JPAShape.h
++++ b/include/JSystem/JParticle/JPAShape.h
+@@ -3,6 +3,7 @@
+ 
+ #include "Dolphin/gx.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct JKRHeap;
+ struct JPAEmitterWorkData;
+@@ -15,36 +16,36 @@ static inline u32 COLOR_MULTI(u32 a, u32 b)
+ }
+ 
+ struct JPAClrAnmKeyData {
+-	s16 index;     // _00
++	BEs16 index;   // _00
+ 	GXColor color; // _02
+ };
+ 
+ struct JPABaseShapeData {
+ 	// Representation of contents of .jpc file
+-	u8 mMagic[4];         // _00
+-	u32 mSize;            // _04
+-	u32 mFlags;           // _08
+-	s16 mClrPrmAnmOffset; // _0C
+-	s16 mClrEnvAnmOffset; // _0E
+-	f32 mBaseSizeX;       // _10
+-	f32 mBaseSizeY;       // _14
+-	u16 mBlendModeCfg;    // _18
+-	u8 mAlphaCompareCfg;  // _1A
+-	u8 mAlphaRef0;        // _1B
+-	u8 mAlphaRef1;        // _1C
+-	u8 mZModeCfg;         // _1E
+-	u8 mTexFlg;           // _1E
+-	u8 mTexAnmNum;        // _1F
+-	u8 mTexIdx;           // _20
+-	u8 mClrFlg;           // _21
+-	u8 mClrPrmKeyNum;     // _22
+-	u8 mClrEnvKeyNum;     // _23
+-	s16 mClrAnmFrmMax;    // _24
+-	GXColor mClrPrm;      // _26
+-	GXColor mClrEnv;      // _2A
+-	u8 mAnmRndm;          // _2E
+-	u8 mClrAnmRndmMask;   // _2F
+-	u8 mTexAnmRndmMask;   // _30
++	u8 mMagic[4];           // _00
++	BEu32 mSize;            // _04
++	BEu32 mFlags;           // _08
++	BEs16 mClrPrmAnmOffset; // _0C
++	BEs16 mClrEnvAnmOffset; // _0E
++	BEf32 mBaseSizeX;       // _10
++	BEf32 mBaseSizeY;       // _14
++	BEu16 mBlendModeCfg;    // _18
++	u8 mAlphaCompareCfg;    // _1A
++	u8 mAlphaRef0;          // _1B
++	u8 mAlphaRef1;          // _1C
++	u8 mZModeCfg;           // _1E
++	u8 mTexFlg;             // _1E
++	u8 mTexAnmNum;          // _1F
++	u8 mTexIdx;             // _20
++	u8 mClrFlg;             // _21
++	u8 mClrPrmKeyNum;       // _22
++	u8 mClrEnvKeyNum;       // _23
++	BEs16 mClrAnmFrmMax;    // _24
++	GXColor mClrPrm;        // _26
++	GXColor mClrEnv;        // _2A
++	u8 mAnmRndm;            // _2E
++	u8 mClrAnmRndmMask;     // _2F
++	u8 mTexAnmRndmMask;     // _30
+ };
+ 
+ /**
+@@ -116,16 +117,16 @@ struct JPABaseShape {
+ 	u32 getTexLoopOfst(u8 param_1) const { return getTexLoopOfstMask() & param_1; }
+ 	u8 getLoopOfstValue() const { return mData->mAnmRndm; }
+ 
+-	f32 getIncTransX() const { return ((f32*)mTexCrdMtxAnmTbl)[5]; }
+-	f32 getInitTransX() const { return ((f32*)mTexCrdMtxAnmTbl)[0]; }
+-	f32 getIncTransY() const { return ((f32*)mTexCrdMtxAnmTbl)[6]; }
+-	f32 getInitTransY() const { return ((f32*)mTexCrdMtxAnmTbl)[1]; }
+-	f32 getIncScaleX() const { return ((f32*)mTexCrdMtxAnmTbl)[7]; }
+-	f32 getInitScaleX() const { return ((f32*)mTexCrdMtxAnmTbl)[2]; }
+-	f32 getIncScaleY() const { return ((f32*)mTexCrdMtxAnmTbl)[8]; }
+-	f32 getInitScaleY() const { return ((f32*)mTexCrdMtxAnmTbl)[3]; }
+-	f32 getIncRot() const { return ((f32*)mTexCrdMtxAnmTbl)[9]; }
+-	f32 getInitRot() const { return ((f32*)mTexCrdMtxAnmTbl)[4]; }
++	f32 getIncTransX() const { return mTexCrdMtxAnmTbl[5]; }
++	f32 getInitTransX() const { return mTexCrdMtxAnmTbl[0]; }
++	f32 getIncTransY() const { return mTexCrdMtxAnmTbl[6]; }
++	f32 getInitTransY() const { return mTexCrdMtxAnmTbl[1]; }
++	f32 getIncScaleX() const { return mTexCrdMtxAnmTbl[7]; }
++	f32 getInitScaleX() const { return mTexCrdMtxAnmTbl[2]; }
++	f32 getIncScaleY() const { return mTexCrdMtxAnmTbl[8]; }
++	f32 getInitScaleY() const { return mTexCrdMtxAnmTbl[3]; }
++	f32 getIncRot() const { return mTexCrdMtxAnmTbl[9]; }
++	f32 getInitRot() const { return mTexCrdMtxAnmTbl[4]; }
+ 	u8 getTexAnmKeyNum() const { return mData->mTexAnmNum; }
+ 
+ 	// Unused/inlined:
+@@ -139,35 +140,35 @@ struct JPABaseShape {
+ 	static GXTevColorArg st_ca[6][4];
+ 	static GXTevAlphaArg st_aa[2][4];
+ 
+-	JPABaseShapeData* mData;      // _00
+-	const void* mTexCrdMtxAnmTbl; // _04
+-	const u8* mTexIdxAnimTbl;     // _08
+-	GXColor* mPrmClrAnmTbl;       // _0C
+-	GXColor* mEnvClrAnmTbl;       // _10
++	JPABaseShapeData* mData;       // _00
++	const BEf32* mTexCrdMtxAnmTbl; // _04, 10 floats in the file
++	const u8* mTexIdxAnimTbl;      // _08
++	GXColor* mPrmClrAnmTbl;        // _0C
++	GXColor* mEnvClrAnmTbl;        // _10
+ };
+ 
+ struct JPAChildShapeData {
+-	u8 mMagic[4];      // _00
+-	u32 mSize;         // _04
+-	u32 mFlags;        // _08
+-	f32 mPosRndm;      // _0C
+-	f32 mBaseVel;      // _10
+-	f32 mBaseVelRndm;  // _14
+-	f32 mVelInfRate;   // _18
+-	f32 mGravity;      // _1C
+-	f32 mScaleX;       // _20
+-	f32 mScaleY;       // _24
+-	f32 mInheritScale; // _28
+-	f32 mInheritAlpha; // _2C
+-	f32 mInheritRGB;   // _30
+-	GXColor mPrmClr;   // _34
+-	GXColor mEnvClr;   // _38
+-	f32 mTiming;       // _3C
+-	s16 mLife;         // _40
+-	s16 mRate;         // _44
+-	u8 mStep;          // _48
+-	u8 mTexIdx;        // _4C
+-	s16 mRotSpeed;     // _50
++	u8 mMagic[4];        // _00
++	BEu32 mSize;         // _04
++	BEu32 mFlags;        // _08
++	BEf32 mPosRndm;      // _0C
++	BEf32 mBaseVel;      // _10
++	BEf32 mBaseVelRndm;  // _14
++	BEf32 mVelInfRate;   // _18
++	BEf32 mGravity;      // _1C
++	BEf32 mScaleX;       // _20
++	BEf32 mScaleY;       // _24
++	BEf32 mInheritScale; // _28
++	BEf32 mInheritAlpha; // _2C
++	BEf32 mInheritRGB;   // _30
++	GXColor mPrmClr;     // _34
++	GXColor mEnvClr;     // _38
++	BEf32 mTiming;       // _3C
++	BEs16 mLife;         // _40
++	BEs16 mRate;         // _44
++	u8 mStep;            // _48
++	u8 mTexIdx;          // _4C
++	BEs16 mRotSpeed;     // _50
+ };
+ 
+ /**
+@@ -212,13 +213,13 @@ struct JPAChildShape {
+ 
+ struct JPAExTexShapeData {
+ 	u8 mMagic[4]; // _00
+-	u32 mSize;    // _04
++	BEu32 mSize;  // _04
+ 
+-	u32 mFlags;           // _08
+-	f32 mIndTexMtx[2][3]; // _0C
+-	s8 mExpScale;         // _24
+-	s8 mIndTexIdx;        // _25
+-	s8 mSecTexIdx;        // _26
++	BEu32 mFlags;           // _08
++	BEf32 mIndTexMtx[2][3]; // _0C
++	s8 mExpScale;           // _24
++	s8 mIndTexIdx;          // _25
++	s8 mSecTexIdx;          // _26
+ };
+ 
+ /**
+@@ -230,7 +231,7 @@ struct JPAExTexShape {
+ 	// Unused/inlined:
+ 	void init_jpa(const u8*, JKRHeap*);
+ 
+-	const f32* getIndTexMtx() const { return &mData->mIndTexMtx[0][0]; }
++	const BEf32* getIndTexMtx() const { return &mData->mIndTexMtx[0][0]; }
+ 	s8 getExpScale() const { return mData->mExpScale; }
+ 	u8 getIndTexIdx() const { return mData->mIndTexIdx; }
+ 	u8 getSecTexIdx() const { return mData->mSecTexIdx; }
+@@ -242,33 +243,39 @@ struct JPAExTexShape {
+ 
+ struct JPAExtraShapeData {
+ 	u8 mMagic[4]; // _00
+-	u32 mSize;    // _04
+-
+-	u32 mFlags;              // _08
+-	f32 mScaleInTiming;      // _0C
+-	f32 mScaleOutTiming;     // _10
+-	f32 mScaleInValueX;      // _14
+-	f32 mScaleOutValueX;     // _18
+-	f32 mScaleInValueY;      // _1C
+-	f32 mScaleOutValueY;     // _20
+-	f32 mScaleOutRandom;     // _24
+-	s16 mScaleAnmCycleX;     // _28
+-	s16 mScaleAnmCycleY;     // _2A
+-	f32 mAlphaInTiming;      // _2C
+-	f32 mAlphaOutTiming;     // _30
+-	f32 mAlphaInValue;       // _34
+-	f32 mAlphaBaseValue;     // _38
+-	f32 mAlphaOutValue;      // _3C
+-	f32 mAlphaWaveFrequency; // _40
+-	f32 mAlphaWaveRandom;    // _44
+-	f32 mAlphaWaveAmplitude; // _48
+-	f32 mRotateAngle;        // _4C
+-	f32 mRotateAngleRandom;  // _50
+-	f32 mRotateSpeed;        // _54
+-	f32 mRotateSpeedRandom;  // _58
+-	f32 mRotateDirection;    // _5C
++	BEu32 mSize;  // _04
++
++	BEu32 mFlags;              // _08
++	BEf32 mScaleInTiming;      // _0C
++	BEf32 mScaleOutTiming;     // _10
++	BEf32 mScaleInValueX;      // _14
++	BEf32 mScaleOutValueX;     // _18
++	BEf32 mScaleInValueY;      // _1C
++	BEf32 mScaleOutValueY;     // _20
++	BEf32 mScaleOutRandom;     // _24
++	BEs16 mScaleAnmCycleX;     // _28
++	BEs16 mScaleAnmCycleY;     // _2A
++	BEf32 mAlphaInTiming;      // _2C
++	BEf32 mAlphaOutTiming;     // _30
++	BEf32 mAlphaInValue;       // _34
++	BEf32 mAlphaBaseValue;     // _38
++	BEf32 mAlphaOutValue;      // _3C
++	BEf32 mAlphaWaveFrequency; // _40
++	BEf32 mAlphaWaveRandom;    // _44
++	BEf32 mAlphaWaveAmplitude; // _48
++	BEf32 mRotateAngle;        // _4C
++	BEf32 mRotateAngleRandom;  // _50
++	BEf32 mRotateSpeed;        // _54
++	BEf32 mRotateSpeedRandom;  // _58
++	BEf32 mRotateDirection;    // _5C
+ };
+ 
++static_assert(sizeof(JPAClrAnmKeyData) == 0x6, "JPAClrAnmKeyData overlays .jpc data");
++static_assert(sizeof(JPABaseShapeData) == 0x34, "JPABaseShapeData overlays .jpc data");
++static_assert(sizeof(JPAChildShapeData) == 0x48, "JPAChildShapeData overlays .jpc data");
++static_assert(sizeof(JPAExTexShapeData) == 0x28, "JPAExTexShapeData overlays .jpc data");
++static_assert(sizeof(JPAExtraShapeData) == 0x60, "JPAExtraShapeData overlays .jpc data");
++
+ /**
+  * @size{0x1C}
+  */
+diff --git a/src/JSystem/JParticle/JPABaseShape.cpp b/src/JSystem/JParticle/JPABaseShape.cpp
+index d16d99971..39712b02f 100644
+--- a/src/JSystem/JParticle/JPABaseShape.cpp
++++ b/src/JSystem/JParticle/JPABaseShape.cpp
+@@ -1680,7 +1680,7 @@ JPABaseShape::JPABaseShape(const u8* data, JKRHeap* heap)
+ 	mData = (JPABaseShapeData*)data;
+ 
+ 	if (isTexCrdAnm()) {
+-		mTexCrdMtxAnmTbl = (const void*)(data + sizeof(JPABaseShapeData));
++		mTexCrdMtxAnmTbl = (const BEf32*)(data + sizeof(JPABaseShapeData));
+ 	} else {
+ 		mTexCrdMtxAnmTbl = NULL;
+ 	}
+diff --git a/src/JSystem/JParticle/JPAKeyBlock.cpp b/src/JSystem/JParticle/JPAKeyBlock.cpp
+index 129dc903f..e54ce1972 100644
+--- a/src/JSystem/JParticle/JPAKeyBlock.cpp
++++ b/src/JSystem/JParticle/JPAKeyBlock.cpp
+@@ -7,7 +7,7 @@
+  */
+ JPAKeyBlock::JPAKeyBlock(const u8* data)
+     : mDataStart(reinterpret_cast<const JPAKeyBlockData*>(data))
+-    , mKeyFrameData(reinterpret_cast<const f32*>(&data[0xC]))
++    , mKeyFrameData(reinterpret_cast<const BEf32*>(&data[0xC]))
+ {
+ }
+ 
+diff --git a/src/JSystem/JParticle/JPAMath.cpp b/src/JSystem/JParticle/JPAMath.cpp
+index 01a027ab8..c6e38867d 100644
+--- a/src/JSystem/JParticle/JPAMath.cpp
++++ b/src/JSystem/JParticle/JPAMath.cpp
+@@ -165,7 +165,7 @@ void JPASetRMtxSTVecfromMtx(const Mtx mtx, Mtx RMtx, JGeometry::TVec3f* lengths,
+  * @note Address: 0x80093F60
+  * @note Size: 0xC8
+  */
+-f32 JPACalcKeyAnmValue(f32 currentFrame, u16 keyFrameCount, const f32* keyFrameData)
++f32 JPACalcKeyAnmValue(f32 currentFrame, u16 keyFrameCount, const BEf32* keyFrameData)
+ {
+ 	if (currentFrame < keyFrameData[0]) {
+ 		return keyFrameData[1];
+diff --git a/src/JSystem/JParticle/JPAResource.cpp b/src/JSystem/JParticle/JPAResource.cpp
+index 5ee3104bc..514d725e4 100644
+--- a/src/JSystem/JParticle/JPAResource.cpp
++++ b/src/JSystem/JParticle/JPAResource.cpp
+@@ -104,7 +104,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mCalcEmitterFuncListNum != 0) {
+-		mCalcEmitterFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mCalcEmitterFuncListNum * 4, 4);
++		mCalcEmitterFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mCalcEmitterFuncListNum * sizeof(JPAFunctionA*), 4);
+ 	}
+ 
+ 	int func_no = 0;
+@@ -200,7 +200,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mCalcParticleFuncListNum != 0) {
+-		mCalcParticleFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mCalcParticleFuncListNum * 4, 4);
++		mCalcParticleFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mCalcParticleFuncListNum * sizeof(JPAFunctionB*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -318,7 +318,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mCalcParticleChildFuncListNum != 0) {
+-		mCalcParticleChildFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mCalcParticleChildFuncListNum * 4, 4);
++		mCalcParticleChildFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mCalcParticleChildFuncListNum * sizeof(JPAFunctionB*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -361,7 +361,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mDrawEmitterFuncListNum != 0) {
+-		mDrawEmitterFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mDrawEmitterFuncListNum * 4, 4);
++		mDrawEmitterFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mDrawEmitterFuncListNum * sizeof(JPAFunctionA*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -457,7 +457,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mDrawEmitterChildFuncListNum != 0) {
+-		mDrawEmitterChildFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mDrawEmitterChildFuncListNum * 4, 4);
++		mDrawEmitterChildFuncList = (JPAFunctionA**)JKRAllocFromHeap(heap, mDrawEmitterChildFuncListNum * sizeof(JPAFunctionA*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -504,7 +504,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mDrawParticleFuncListNum != 0) {
+-		mDrawParticleFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mDrawParticleFuncListNum * 4, 4);
++		mDrawParticleFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mDrawParticleFuncListNum * sizeof(JPAFunctionB*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -606,7 +606,7 @@ void JPAResource::init(JKRHeap* heap)
+ 	}
+ 
+ 	if (mDrawParticleChildFuncListNum != 0) {
+-		mDrawParticleChildFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mDrawParticleChildFuncListNum * 4, 4);
++		mDrawParticleChildFuncList = (JPAFunctionB**)JKRAllocFromHeap(heap, mDrawParticleChildFuncListNum * sizeof(JPAFunctionB*), 4);
+ 	}
+ 
+ 	func_no = 0;
+@@ -945,7 +945,18 @@ void JPAResource::setPTev()
+ 		if (mExTexShape->isUseIndirect()) {
+ 			GXSetIndTexOrder(GX_IND_TEX_STAGE_0, GX_TEXCOORD1, GX_TEXMAP2);
+ 			GXSetIndTexCoordScale(GX_IND_TEX_STAGE_0, GX_ITS_1, GX_ITS_1);
++#ifdef PIKMIN2_NATIVE
++			f32 indTexMtx[2][3];
++			const BEf32* fileMtx = mExTexShape->getIndTexMtx();
++			for (int row = 0; row < 2; row++) {
++				for (int col = 0; col < 3; col++) {
++					indTexMtx[row][col] = fileMtx[row * 3 + col];
++				}
++			}
++			GXSetIndTexMtx(GX_ITM_0, indTexMtx, mExTexShape->getExpScale());
++#else
+ 			GXSetIndTexMtx(GX_ITM_0, (f32(*)[3])mExTexShape->getIndTexMtx(), mExTexShape->getExpScale());
++#endif
+ 
+ 			GXSetTevIndirect(GX_TEVSTAGE0, GX_IND_TEX_STAGE_0, GX_ITF_8, GX_ITB_STU, GX_ITM_0, GX_ITW_OFF, GX_ITW_OFF, 0, 0, GX_ITBA_OFF);
+ 			ind_stages++;
+diff --git a/src/JSystem/JParticle/JPAResourceLoader.cpp b/src/JSystem/JParticle/JPAResourceLoader.cpp
+index 714cdfa5c..0d796d784 100644
+--- a/src/JSystem/JParticle/JPAResourceLoader.cpp
++++ b/src/JSystem/JParticle/JPAResourceLoader.cpp
+@@ -4,7 +4,11 @@
+ #include "JSystem/JParticle/JPATexture.h"
+ #include "types.h"
+ 
++#ifdef PIKMIN2_NATIVE
++#define GetTypeFromByteStream(data, type, offset) (read_be<type>((data) + (offset)))
++#else
+ #define GetTypeFromByteStream(data, type, offset) (*(type*)((data) + (offset)))
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -21,7 +25,7 @@ JPAResourceLoader::JPAResourceLoader(const u8*, JPAResourceManager*, u16)
+  */
+ JPAResourceLoader::JPAResourceLoader(const u8* p1, JPAResourceManager* manager)
+ {
+-	if (*(int*)(p1 + 4) == '2-10') {
++	if (GetTypeFromByteStream(p1, int, 4) == '2-10') {
+ 		load_jpc(p1, manager);
+ 	}
+ }
+@@ -64,8 +68,8 @@ void JPAResourceLoader::load_jpc(const u8* p1, JPAResourceManager* manager)
+ 
+ 		resource->mUsrIdx = header->mUsrIdx;
+ 		for (int j = 0; j < header->mBlockNum; j++) {
+-			u32 magic       = *(u32*)(p1 + resourceOffset);
+-			u32 blockLength = *(u32*)(p1 + resourceOffset + 4);
++			u32 magic       = GetTypeFromByteStream(p1, u32, resourceOffset);
++			u32 blockLength = GetTypeFromByteStream(p1, u32, resourceOffset + 4);
+ 
+ 			switch (magic) {
+ 			case 'FLD1':
+@@ -92,7 +96,7 @@ void JPAResourceLoader::load_jpc(const u8* p1, JPAResourceManager* manager)
+ 				resource->mExTexShape = new (heap, 0) JPAExTexShape(p1 + resourceOffset);
+ 				break;
+ 			case 'TDB1':
+-				resource->mTextureIDList = (u16*)(p1 + resourceOffset + 8);
++				resource->mTextureIDList = (const BEu16*)(p1 + resourceOffset + 8);
+ 				break;
+ 			}
+ 			resourceOffset += blockLength;

@@ -1,0 +1,424 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:41:13 +0100
+Subject: [PATCH] JMessage: big-endian BMG blocks, entry offsets, message IDs
+ and tag payloads
+
+---
+ include/JSystem/JMessage/TResource.h          |  5 +++
+ include/JSystem/JMessage/data.h               | 34 +++++++++++++++
+ src/JSystem/JMessage/data.cpp                 |  5 +++
+ src/JSystem/JMessage/processor.cpp            | 43 +++++++++++++++++++
+ src/JSystem/JMessage/resource.cpp             | 27 ++++++++++++
+ .../JStudio_JMessage/object-message.cpp       |  6 +++
+ src/sysGCU/message.cpp                        |  8 ++++
+ src/sysGCU/messageRendering.cpp               | 13 ++++++
+ 8 files changed, 141 insertions(+)
+
+diff --git a/include/JSystem/JMessage/TResource.h b/include/JSystem/JMessage/TResource.h
+index 3944f2d19..a566d6e60 100644
+--- a/include/JSystem/JMessage/TResource.h
++++ b/include/JSystem/JMessage/TResource.h
+@@ -35,7 +35,12 @@ struct TResource : public JGadget::TLinkListNode {
+ 		return mInfo.getContent() + (messageIndex * getMessageEntrySize());
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	// An INF1 entry starts with the big-endian offset of its text in DAT1.
++	const char* getMessageText_messageEntry(const void* entry) const { return mMessages + read_be<int>(entry); }
++#else
+ 	const char* getMessageText_messageEntry(const void* entry) const { return mMessages + *(int*)entry; }
++#endif
+ 
+ 	const char* getMessageText_messageIndex(u32 messageIndex) const
+ 	{
+diff --git a/include/JSystem/JMessage/data.h b/include/JSystem/JMessage/data.h
+index 73641f68b..7fba7f365 100644
+--- a/include/JSystem/JMessage/data.h
++++ b/include/JSystem/JMessage/data.h
+@@ -2,13 +2,20 @@
+ #define _JSYSTEM_JMESSAGE_DATA_H
+ 
+ #include "JSystem/JGadget/binary.h"
++#include "native/big_endian.h"
+ 
+ using namespace JGadget::binary;
+ 
+ namespace JMessage {
+ namespace data {
++#ifdef PIKMIN2_NATIVE
++// Compared with the file bytes; the console's int constants have this byte order in memory.
++extern const char ga4cSignature[4];
++extern const char ga4cSignature_color[4];
++#else
+ extern const int ga4cSignature;
+ extern const int ga4cSignature_color;
++#endif
+ 
+ struct TParse_THeader : public TParseData_aligned<4> {
+ 	TParse_THeader(const void* data)
+@@ -20,9 +27,16 @@ struct TParse_THeader : public TParseData_aligned<4> {
+ 	char* get() const { return (char*)getRaw(); }
+ 
+ 	u32* getSignature() const { return (u32*)(get() + 0x0); }
++#ifdef PIKMIN2_NATIVE
++	// BMG data is big-endian.
++	u32 getType() const { return read_be<u32>(get() + 0x4); }
++	u32 getSize() const { return read_be<u32>(get() + 0x4); }
++	u32 getBlockNumber() const { return read_be<u32>(get() + 0xC); }
++#else
+ 	u32 getType() const { return *(u32*)(get() + 0x4); }
+ 	u32 getSize() const { return *(u32*)(get() + 0x4); }
+ 	u32 getBlockNumber() const { return *(u32*)(get() + 0xC); }
++#endif
+ 	u8 getEncoding() const { return *(u8*)(get() + 0x10); }
+ 
+ 	// _00-_04 = TParseData_aligned
+@@ -35,9 +49,17 @@ struct TParse_TBlock : public TParseData_aligned<4> {
+ 	}
+ 
+ 	const char* get() const { return (char*)getRaw(); }
++#ifdef PIKMIN2_NATIVE
++	u32 get_size() const { return read_be<u32>(get() + 0x4); }
++#else
+ 	u32 get_size() const { return *(u32*)(get() + 0x4); }
++#endif
+ 	const void* getNext() const { return (char*)getRaw() + get_size(); }
++#ifdef PIKMIN2_NATIVE
++	u32 get_type() const { return read_be<u32>(get() + 0x0); }
++#else
+ 	u32 get_type() const { return *(u32*)(get() + 0x0); }
++#endif
+ 
+ 	// _00-_04 = TParseData_aligned
+ };
+@@ -52,11 +74,19 @@ struct TParse_TBlock_info : public TParse_TBlock {
+ 
+ 	char* getContent() const { return (char*)getRaw() + 0x10; }
+ 
++#ifdef PIKMIN2_NATIVE
++	u16 getMessageEntrySize() const { return read_be<u16>(get() + 0xA); }
++
++	u16 getMessageEntryNumber() const { return read_be<u16>(get() + 0x8); }
++
++	u16 getGroupID() const { return read_be<u16>(get() + 0xC); }
++#else
+ 	u16 getMessageEntrySize() const { return *(u16*)(get() + 0xA); }
+ 
+ 	u16 getMessageEntryNumber() const { return *(u16*)(get() + 0x8); }
+ 
+ 	u16 getGroupID() const { return *(u16*)(get() + 0xC); }
++#endif
+ 
+ 	// _00-_04 = TParse_TBlock
+ };
+@@ -69,7 +99,11 @@ struct TParse_TBlock_messageID : public TParse_TBlock {
+ 
+ 	char* get() const { return (char*)getRaw(); }
+ 	u8 get_formSupplement() const { return *(u8*)(get() + 0xB); }
++#ifdef PIKMIN2_NATIVE
++	u16 get_number() const { return read_be<u16>(get() + 0x8); }
++#else
+ 	u16 get_number() const { return *(u16*)(get() + 0x8); }
++#endif
+ 	char* getContent() const { return (char*)get() + 0x10; }
+ 	u8 get_form() const { return *(u8*)(get() + 0xA) & 0xF; }
+ 	bool get_isOrdered() const { return *(u8*)(get() + 0xA) & 0xF0; }
+diff --git a/src/JSystem/JMessage/data.cpp b/src/JSystem/JMessage/data.cpp
+index 7f45b5c19..a3f04d43d 100644
+--- a/src/JSystem/JMessage/data.cpp
++++ b/src/JSystem/JMessage/data.cpp
+@@ -2,7 +2,12 @@
+ 
+ namespace JMessage {
+ namespace data {
++#ifdef PIKMIN2_NATIVE
++const char ga4cSignature[4]       = { 'M', 'E', 'S', 'G' };
++const char ga4cSignature_color[4] = { 'M', 'G', 'C', 'L' };
++#else
+ const int ga4cSignature       = 'MESG';
+ const int ga4cSignature_color = 'MGCL';
++#endif
+ } // namespace data
+ } // namespace JMessage
+diff --git a/src/JSystem/JMessage/processor.cpp b/src/JSystem/JMessage/processor.cpp
+index fabbd9c06..4aa6bce23 100644
+--- a/src/JSystem/JMessage/processor.cpp
++++ b/src/JSystem/JMessage/processor.cpp
+@@ -42,7 +42,11 @@ void TProcessor::setBegin_messageCode(u16 groupID, u16 messageIndex)
+ 	void* entry = getMessageEntry_messageCode(groupID, messageIndex);
+ 
+ 	if (entry) {
++#ifdef PIKMIN2_NATIVE
++		const char* text = getResourceCache()->mMessages + read_be<int>(entry);
++#else
+ 		const char* text = getResourceCache()->mMessages + *(int*)entry;
++#endif
+ 		setBegin_messageEntryText(getResourceCache(), entry, text);
+ 	}
+ }
+@@ -333,12 +337,22 @@ const char* TProcessor::on_message_limited(u16 messageIndex) const
+ void TProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
+ {
+ 	switch (p1) {
++#ifdef PIKMIN2_NATIVE
++	// Tag payloads are big-endian and may be unaligned.
++	case 4:
++		pushCurrent(mReference->do_word(read_be<u32>(p2)));
++		break;
++	case 5:
++		pushCurrent(on_message(read_be<u32>(p2)));
++		break;
++#else
+ 	case 4:
+ 		pushCurrent(mReference->do_word(*(u32*)p2));
+ 		break;
+ 	case 5:
+ 		pushCurrent(on_message(*(u32*)p2));
+ 		break;
++#endif
+ 	}
+ }
+ 
+@@ -799,14 +813,22 @@ bool TSequenceProcessor::do_tag_(u32 tag, const void* data, u32 size)
+ 	case 0xF8:
+ 		mProc.mBranchProc.mBranchFunc = &process_onBranch_limited_;
+ 		mProc.mBranchProc.mTargetAddr = (const void*)((u32)data + 2);
++#ifdef PIKMIN2_NATIVE
++		mProc.mBranchProc.mTarget = read_be<u16>(data);
++#else
+ 		mProc.mBranchProc.mTarget     = *(u16*)(data);
++#endif
+ 		mStatus                       = STATUS_Branch;
+ 		do_branch_query(code);
+ 		break;
+ 	case 0xF7:
+ 		mProc.mBranchProc.mBranchFunc = &process_onBranch_;
+ 		mProc.mBranchProc.mTargetAddr = (const void*)((u32)data + 2);
++#ifdef PIKMIN2_NATIVE
++		mProc.mBranchProc.mTarget = read_be<u16>(data);
++#else
+ 		mProc.mBranchProc.mTarget     = *(u16*)(data);
++#endif
+ 		mStatus                       = STATUS_Branch;
+ 		do_branch_query(code);
+ 		break;
+@@ -826,7 +848,11 @@ void TSequenceProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
+ {
+ 	switch (p1) {
+ 	case 6: {
++#ifdef PIKMIN2_NATIVE
++		u32 ptr = read_be<u32>(p2);
++#else
+ 		u32 ptr                   = *(u32*)p2;
++#endif
+ 		mStatus                   = STATUS_Jump;
+ 		mProc.mJumpProc.mJumpFunc = &process_onJump_;
+ 		mProc.mJumpProc.mTarget   = ptr;
+@@ -904,7 +930,11 @@ void* TSequenceProcessor::process_onJump_(const TSequenceProcessor* processor)
+  */
+ void* TSequenceProcessor::process_onBranch_limited_(const TSequenceProcessor* processor, u32 p2)
+ {
++#ifdef PIKMIN2_NATIVE
++	u16 v1 = read_be<u16>((u16*)processor->mProc.mBranchProc.mTargetAddr + p2);
++#else
+ 	u16 v1      = ((u16*)processor->mProc.mBranchProc.mTargetAddr)[p2];
++#endif
+ 	u16 groupID = processor->mResourceCache->getGroupID();
+ 
+ 	if (v1 >= 0xFF00) {
+@@ -921,6 +951,18 @@ void* TSequenceProcessor::process_onBranch_limited_(const TSequenceProcessor* pr
+  */
+ void* TSequenceProcessor::process_onBranch_(const TSequenceProcessor* processor, u32 p2)
+ {
++#ifdef PIKMIN2_NATIVE
++	// mJumpProc.mTarget is the storage of mBranchProc.mTargetAddr on the console.
++	u32 target = read_be<u32>((const u32*)processor->mProc.mBranchProc.mTargetAddr + p2);
++	u16 v1     = target;
++
++	if (v1 >= 0xFF00) {
++		return nullptr;
++	}
++
++	TControl* control = processor->mControl;
++	return (!control->setMessageCode_inSequence_(processor, target >> 0x10, v1)) ? nullptr : control->mEntry;
++#else
+ 	u16 v1 = ((u32*)processor->mProc.mJumpProc.mTarget)[p2];
+ 
+ 	if (v1 >= 0xFF00) {
+@@ -930,6 +972,7 @@ void* TSequenceProcessor::process_onBranch_(const TSequenceProcessor* processor,
+ 	TControl* control = processor->mControl;
+ 	return (!control->setMessageCode_inSequence_(processor, ((u32*)processor->mProc.mJumpProc.mTarget)[p2] >> 0x10, v1)) ? nullptr
+ 	                                                                                                                     : control->mEntry;
++#endif
+ }
+ 
+ /**
+diff --git a/src/JSystem/JMessage/resource.cpp b/src/JSystem/JMessage/resource.cpp
+index 2f2da3ce4..94e3fc67a 100644
+--- a/src/JSystem/JMessage/resource.cpp
++++ b/src/JSystem/JMessage/resource.cpp
+@@ -61,12 +61,22 @@ u16 JMessage::TResource::toMessageIndex_messageID(u32 lowerHalf, u32 upperHalf,
+ 		return 0xFFFF;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	// MID1 holds big-endian IDs, sorted by value when ordered.
++	const BEu32* first = (BEu32*)mMessageID.getContent();
++	const BEu32* last  = (BEu32*)(first + mMessageID.get_number());
++
++	const BEu32* lower;
++	if (mMessageID.get_isOrdered()) {
++		lower = std::lower_bound<const BEu32*, u32>(first, last, val);
++#else
+ 	const u32* first = (u32*)mMessageID.getContent();
+ 	const u32* last  = (u32*)(first + mMessageID.get_number());
+ 
+ 	const u32* lower;
+ 	if (mMessageID.get_isOrdered()) {
+ 		lower = std::lower_bound<const u32*, u32>(first, last, val);
++#endif
+ 
+ 		if (lower == last || *lower != val) {
+ 			return 0xFFFF;
+@@ -221,7 +231,12 @@ bool JMessage::TParse::parseBlock_next(const void** dataPtr, u32* outSize, u32 f
+ 		mResource->setData_block_info(header);
+ 		break;
+ 	case 'DAT1': {
++#ifdef PIKMIN2_NATIVE
++		// The text follows the 8-byte block header (two 4-byte parsers on the console).
++		mResource->setData_block_messageData((char*)header + 8);
++#else
+ 		mResource->setData_block_messageData((char*)&header[2]);
++#endif
+ 
+ 		u16 group = mResource->getGroupID();
+ 		if (flag & 0x80) {
+@@ -238,7 +253,11 @@ bool JMessage::TParse::parseBlock_next(const void** dataPtr, u32* outSize, u32 f
+ 		break;
+ 	}
+ 	case 'STR1':
++#ifdef PIKMIN2_NATIVE
++		mResource->setData_block_stringAttribute((char*)header + 8);
++#else
+ 		mResource->setData_block_stringAttribute((char*)&header[2]);
++#endif
+ 		break;
+ 	case 'MID1':
+ 		mResource->setData_block_messageID(header);
+@@ -305,11 +324,19 @@ bool JMessage::TParse_color::parseBlock_next(const void** dataPtr, u32* outSize,
+ {
+ 	const void* pData = *dataPtr;
+ 	data::TParse_TBlock block(pData);
++#ifdef PIKMIN2_NATIVE
++	*dataPtr = (const void*)((u32)pData + read_be<u32>((u32*)pData + 1));
++	*outSize = read_be<u32>((u32*)pData + 1);
++
++	TResourceContainer* container = mResourceContainer;
++	switch (read_be<int>(pData)) {
++#else
+ 	*dataPtr = (const void*)((u32)pData + ((u32*)pData)[1]);
+ 	*outSize = ((u32*)pData)[1];
+ 
+ 	TResourceContainer* container = mResourceContainer;
+ 	switch (((int*)pData)[0]) {
++#endif
+ 	case 'CLT1':
+ 		container->mColor.mBlock.setRaw(pData);
+ 		break;
+diff --git a/src/JSystem/JStudio_JMessage/object-message.cpp b/src/JSystem/JStudio_JMessage/object-message.cpp
+index 0572157d3..bee497b56 100644
+--- a/src/JSystem/JStudio_JMessage/object-message.cpp
++++ b/src/JSystem/JStudio_JMessage/object-message.cpp
+@@ -1,5 +1,6 @@
+ #include "JSystem/JStudio/TAdaptor.h"
+ #include "JSystem/JStudio_JMessage.h"
++#include "native/big_endian.h"
+ #include "types.h"
+ 
+ /**
+@@ -30,7 +31,12 @@ void JStudio_JMessage::TAdaptor_message::adaptor_do_MESSAGE(JStudio::data::TEOpe
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		// The message code comes big-endian from the STB paragraph.
++		mControl->setMessageCode(read_be<u32>(p2) >> 0x10, read_be<u32>(p2));
++#else
+ 		mControl->setMessageCode((*(u32*)p2) >> 0x10, (*(u32*)p2));
++#endif
+ 		break;
+ 	}
+ }
+diff --git a/src/sysGCU/message.cpp b/src/sysGCU/message.cpp
+index b291eded4..09d961170 100644
+--- a/src/sysGCU/message.cpp
++++ b/src/sysGCU/message.cpp
+@@ -1,5 +1,6 @@
+ #include "ctype.h"
+ #include "P2JME/P2JME.h"
++#include "native/big_endian.h"
+ 
+ namespace P2JME {
+ 
+@@ -10,7 +11,14 @@ namespace P2JME {
+ void convertU64ToMessageID(u64 inID, u32* messageID, u32* variantID)
+ {
+ 	inID = inID << 8;
++#ifdef PIKMIN2_NATIVE
++	// The ID's characters in their big-endian memory order, as the console sees them.
++	char idChars[8];
++	write_be<u64>(idChars, inID);
++	convertCharToMessageID(idChars, messageID, variantID);
++#else
+ 	convertCharToMessageID((char*)(&inID), messageID, variantID);
++#endif
+ }
+ 
+ /**
+diff --git a/src/sysGCU/messageRendering.cpp b/src/sysGCU/messageRendering.cpp
+index fa9ad06a4..2a4d09605 100644
+--- a/src/sysGCU/messageRendering.cpp
++++ b/src/sysGCU/messageRendering.cpp
+@@ -8,6 +8,7 @@
+ #include "P2Macros.h"
+ #include "stl/ctype.h"
+ #include "System.h"
++#include "native/big_endian.h"
+ 
+ namespace P2JME {
+ 
+@@ -406,7 +407,11 @@ bool TRenderingProcessor::tagColor(const void* p1, u32 p2)
+  */
+ bool TRenderingProcessor::tagSize(const void* p1, u32 p2)
+ {
++#ifdef PIKMIN2_NATIVE
++	f32 v1 = read_be<u16>(p1) / 100.0f;
++#else
+ 	f32 v1              = *static_cast<const u16*>(p1) / 100.0f;
++#endif
+ 	mFontWidthAdjusted  = v1;
+ 	mFontHeightAdjusted = v1;
+ 	return true;
+@@ -522,13 +527,21 @@ bool TRenderingProcessor::tagPosition(u16 type, const void* data, u32)
+ 		mFontHeightAdjusted = mFontHeight;
+ 		break;
+ 	case 5:
++#ifdef PIKMIN2_NATIVE
++		mFontHeightAdjusted = (f32)read_be<u16>(data) / 100.0f;
++#else
+ 		mFontHeightAdjusted = (f32)(*(u16*)data) / 100.0f;
++#endif
+ 		break;
+ 	case 6:
+ 		mFontWidthAdjusted = mFontWidth;
+ 		break;
+ 	case 7:
++#ifdef PIKMIN2_NATIVE
++		mFontWidthAdjusted = (f32)read_be<u16>(data) / 100.0f;
++#else
+ 		mFontWidthAdjusted = (f32)(*(u16*)data) / 100.0f;
++#endif
+ 		break;
+ 	}
+ 

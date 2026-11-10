@@ -1,0 +1,356 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] Host C and C++ library headers for the native build
+
+MSL C++ algorithm.h and msl_memory.h forward to libstdc++; the MSL C
+arith, strtold, strtoul and rand headers forward to the host stdlib.h,
+keeping _abs. Dolphin/stl.h includes the host headers and keeps
+DEFINE__PRINT. fdlibm.h keeps only __HI/__LO natively.
+
+stl/stdarg.h forwards outside its include guard because glibc includes
+<stdarg.h> with __need___va_list for the type alone; stl/stdio.h pulls in
+stdarg.h as MSL's printf.h did. Placement new comes from <new>.
+
+RAND_MAX keeps the game's value after the host header. isprintable and
+the archive loader's case folding use the host ctype functions, whose
+C-locale tables match MSL's.
+---
+ include/Dolphin/rand.h                        |  3 +++
+ include/Dolphin/stl.h                         | 20 ++++++++++++++++++
+ include/JSystem/JKernel/JKRHeap.h             |  4 ++++
+ .../MSL_C++/MSL_Common/Include/algorithm.h    |  8 +++++++
+ .../MSL_C++/MSL_Common/Include/msl_memory.h   |  6 ++++++
+ .../MSL_C/MSL_Common/arith.h                  | 10 +++++++++
+ .../MSL_C/MSL_Common/rand.h                   |  5 +++++
+ .../MSL_C/MSL_Common/strtold.h                |  5 +++++
+ .../MSL_C/MSL_Common/strtoul.h                |  5 +++++
+ include/stl/ctype.h                           | 13 ++++++++++++
+ include/stl/fdlibm.h                          | 21 ++++++++++++++++++-
+ include/stl/stdarg.h                          |  7 +++----
+ include/stl/stdio.h                           |  1 +
+ src/JSystem/JKernel/JKRFileLoader.cpp         |  4 ++++
+ 14 files changed, 107 insertions(+), 5 deletions(-)
+
+diff --git a/include/Dolphin/rand.h b/include/Dolphin/rand.h
+index bbbae5465..4aa9d1652 100644
+--- a/include/Dolphin/rand.h
++++ b/include/Dolphin/rand.h
+@@ -8,6 +8,9 @@
+ extern "C" {
+ #endif // ifdef __cplusplus
+ 
++#ifdef PIKMIN2_NATIVE
++#undef RAND_MAX
++#endif
+ #define RAND_MAX         (SHORT_FLOAT_MAX)
+ #define RAND_EBISAWA_MAX (32767.0f)
+ 
+diff --git a/include/Dolphin/stl.h b/include/Dolphin/stl.h
+index 8c3454d5d..29d607baa 100644
+--- a/include/Dolphin/stl.h
++++ b/include/Dolphin/stl.h
+@@ -1,6 +1,24 @@
+ #ifndef _DOLPHIN_STL_H
+ #define _DOLPHIN_STL_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include <stdarg.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <string.h>
++
++/**
++ * @note Address: N/A
++ * @note Size: 0xE0 or 0xE4, depending on param.
++ */
++#define DEFINE__PRINT(unit)               \
++	inline static void _Print(char*, ...) \
++	{                                     \
++		printf(unit);                     \
++	}
++
++#else
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif // ifdef __cplusplus
+@@ -65,4 +83,6 @@ void* memset(void* str, int c, size_t n);
+ };
+ #endif // ifdef __cplusplus
+ 
++#endif // PIKMIN2_NATIVE
++
+ #endif
+diff --git a/include/JSystem/JKernel/JKRHeap.h b/include/JSystem/JKernel/JKRHeap.h
+index 48a837752..66d1b3d52 100644
+--- a/include/JSystem/JKernel/JKRHeap.h
++++ b/include/JSystem/JKernel/JKRHeap.h
+@@ -353,10 +353,14 @@ struct JKRSolidHeap : public JKRHeap {
+ 	SolidList* mList; // _78
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++#include <new>
++#else
+ inline void* operator new(size_t size, void* mem)
+ {
+ 	return mem;
+ }
++#endif
+ void* operator new(size_t, JKRHeap*, int);
+ void* operator new(size_t byteCount, int p2);
+ void* operator new[](size_t, JKRHeap*, int);
+diff --git a/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/algorithm.h b/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/algorithm.h
+index 67bc15c6e..b238d9d9f 100644
+--- a/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/algorithm.h
++++ b/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/algorithm.h
+@@ -1,6 +1,12 @@
+ #ifndef MSL_ALGORITHM_H_
+ #define MSL_ALGORITHM_H_
+ 
++#ifdef PIKMIN2_NATIVE
++#include "mem.h"
++#include "stl/iterator.h"
++#include <algorithm>
++#else
++
+ #include "mem.h"
+ #include "stl/iterator.h"
+ 
+@@ -94,4 +100,6 @@ inline T* copy_backward(T* first, T* last, T* d_last)
+ 
+ } // namespace std
+ 
++#endif // PIKMIN2_NATIVE
++
+ #endif
+diff --git a/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/msl_memory.h b/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/msl_memory.h
+index f1288091d..5c160fc38 100644
+--- a/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/msl_memory.h
++++ b/include/PowerPC_EABI_Support/MSL_C++/MSL_Common/Include/msl_memory.h
+@@ -1,6 +1,10 @@
+ #ifndef MSL_MEMORY_H_
+ #define MSL_MEMORY_H_
+ 
++#ifdef PIKMIN2_NATIVE
++#include <memory>
++#else
++
+ namespace std {
+ 
+ template <class ForwardIt, class Size, class T>
+@@ -31,4 +35,6 @@ inline T* uninitialized_copy(T* first, T* last, T* d_first)
+ 
+ } // namespace std
+ 
++#endif // PIKMIN2_NATIVE
++
+ #endif
+diff --git a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/arith.h b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/arith.h
+index 499164f68..ee4a0f2fb 100644
+--- a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/arith.h
++++ b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/arith.h
+@@ -1,6 +1,15 @@
+ #ifndef _MSL_COMMON_ARITH_H
+ #define _MSL_COMMON_ARITH_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <stdlib.h>
++
++inline int _abs(int __x)
++{
++	return __x > 0 ? __x : -__x;
++}
++#else
+ #include "types.h"
+ 
+ #ifdef __cplusplus
+@@ -24,5 +33,6 @@ inline int _abs(int __x)
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif // PIKMIN2_NATIVE
+ 
+ #endif
+diff --git a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/rand.h b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/rand.h
+index 7ca4d5904..d3ba44308 100644
+--- a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/rand.h
++++ b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/rand.h
+@@ -1,6 +1,10 @@
+ #ifndef _MSL_RAND_H
+ #define _MSL_RAND_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <stdlib.h>
++#else
+ #include "types.h"
+ 
+ #ifdef __cplusplus
+@@ -13,5 +17,6 @@ void srand(u32 seed);
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif // PIKMIN2_NATIVE
+ 
+ #endif
+diff --git a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtold.h b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtold.h
+index 0e8314b5e..4d7c0bb0b 100644
+--- a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtold.h
++++ b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtold.h
+@@ -1,6 +1,10 @@
+ #ifndef _MSL_STRTOLD_H
+ #define _MSL_STRTOLD_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <stdlib.h>
++#else
+ #include "types.h"
+ 
+ #ifdef __cplusplus
+@@ -13,5 +17,6 @@ s32 strtol(const char* str, char** end, int base);
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif // PIKMIN2_NATIVE
+ 
+ #endif
+diff --git a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtoul.h b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtoul.h
+index af0ae5dd7..222298a79 100644
+--- a/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtoul.h
++++ b/include/PowerPC_EABI_Support/MSL_C/MSL_Common/strtoul.h
+@@ -1,6 +1,10 @@
+ #ifndef _MSL_STRTOUL_H
+ #define _MSL_STRTOUL_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <stdlib.h>
++#else
+ #include "types.h"
+ 
+ #ifdef __cplusplus
+@@ -17,5 +21,6 @@ u32 strtoul(const char* str, char** end, int base);
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif // PIKMIN2_NATIVE
+ 
+ #endif
+diff --git a/include/stl/ctype.h b/include/stl/ctype.h
+index d368423d8..25759761d 100644
+--- a/include/stl/ctype.h
++++ b/include/stl/ctype.h
+@@ -4,6 +4,19 @@
+ #ifdef PIKMIN2_NATIVE
+ #include "types.h"
+ #include_next <ctype.h>
++
++/* MSL's C-locale table marks graphic characters and space as printable, as isprint does. */
++#ifdef __cplusplus
++inline int isprintable(int c)
++{
++	return isprint((u8)c);
++}
++#else
++static inline int isprintable(int c)
++{
++	return isprint((u8)c);
++}
++#endif
+ #else
+ 
+ #include "types.h"
+diff --git a/include/stl/fdlibm.h b/include/stl/fdlibm.h
+index ed890ef51..24cb12900 100644
+--- a/include/stl/fdlibm.h
++++ b/include/stl/fdlibm.h
+@@ -14,6 +14,23 @@
+  * ====================================================
+  */
+ 
++#ifdef PIKMIN2_NATIVE
++#include <math.h>
++
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++#define __HI(x)  *(1 + (int*)&x)
++#define __LO(x)  *(int*)&x
++#define __HIp(x) *(1 + (int*)x)
++#define __LOp(x) *(int*)x
++#else
++#define __HI(x)  *(int*)&x
++#define __LO(x)  *(1 + (int*)&x)
++#define __HIp(x) *(int*)x
++#define __LOp(x) *(1 + (int*)x)
++#endif
++
++#else
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif // ifdef __cplusplus
+@@ -21,7 +38,7 @@ extern "C" {
+ /* Sometimes it's necessary to define __LITTLE_ENDIAN explicitly
+    but these catch some common cases. */
+ 
+- || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
++#if defined(i386) || defined(i486) || defined(intel) || defined(x86) || defined(i86pc) || defined(__alpha) || defined(__osf__)
+ #define __LITTLE_ENDIAN
+ #endif
+ 
+@@ -227,4 +244,6 @@ extern int __kernel_rem_pio2 __P((f64*, f64*, int, int, int, const int*));
+ };
+ #endif // ifdef __cplusplus
+ 
++#endif // PIKMIN2_NATIVE
++
+ #endif
+diff --git a/include/stl/stdarg.h b/include/stl/stdarg.h
+index ed6186f4f..d7dcedd01 100644
+--- a/include/stl/stdarg.h
++++ b/include/stl/stdarg.h
+@@ -1,10 +1,9 @@
+-#ifndef _STDARG_H__PIKMIN2_STL
+-#define _STDARG_H__PIKMIN2_STL
+-
+ #ifdef PIKMIN2_NATIVE
+-#include "types.h"
++/* Outside the guard: glibc includes <stdarg.h> with __need___va_list for the type alone. */
+ #include_next <stdarg.h>
+ #else
++#ifndef _STDARG_H__PIKMIN2_STL
++#define _STDARG_H__PIKMIN2_STL
+ 
+ #ifdef __cplusplus
+ extern "C" {
+diff --git a/include/stl/stdio.h b/include/stl/stdio.h
+index 22b713259..d16bfb4a0 100644
+--- a/include/stl/stdio.h
++++ b/include/stl/stdio.h
+@@ -3,6 +3,7 @@
+ 
+ #ifdef PIKMIN2_NATIVE
+ #include "types.h"
++#include <stdarg.h>
+ #include_next <stdio.h>
+ #else
+ 
+diff --git a/src/JSystem/JKernel/JKRFileLoader.cpp b/src/JSystem/JKernel/JKRFileLoader.cpp
+index f33462a61..c6eda3040 100644
+--- a/src/JSystem/JKernel/JKRFileLoader.cpp
++++ b/src/JSystem/JKernel/JKRFileLoader.cpp
+@@ -123,7 +123,11 @@ const char* JKRFileLoader::fetchVolumeName(char* nameBuffer, s32 bufferLength, c
+ 				if (ch == -1) {
+ 					lower_char = -1;
+ 				} else {
++#ifdef PIKMIN2_NATIVE
++					lower_char = tolower(ch & 0xFF);
++#else
+ 					lower_char = __lower_map[ch & 0xFF];
++#endif
+ 				}
+ 
+ 				*nameBuffer = lower_char;

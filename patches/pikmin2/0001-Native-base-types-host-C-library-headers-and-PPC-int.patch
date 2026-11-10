@@ -1,0 +1,675 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 02:44:07 +0100
+Subject: [PATCH] Native base types, host C library headers and PPC intrinsics
+
+---
+ include/JSystem/JSupport/JSUStream.h |  6 ++++++
+ include/sqrt.h                       |  3 +++
+ include/stl/algorithm.h              | 10 +++++++--
+ include/stl/ctype.h                  | 11 ++++++++--
+ include/stl/errno.h                  | 10 +++++++--
+ include/stl/extras.h                 |  9 ++++++--
+ include/stl/fdlibm.h                 |  6 +++---
+ include/stl/float.h                  | 10 +++++++--
+ include/stl/functional.h             | 10 +++++++--
+ include/stl/iterator.h               | 10 +++++++--
+ include/stl/limits.h                 | 12 +++++++++--
+ include/stl/locale.h                 | 11 ++++++++--
+ include/stl/math.h                   | 25 ++++++++++++++++++----
+ include/stl/mem.h                    |  8 +++++--
+ include/stl/signal.h                 | 10 +++++++--
+ include/stl/stdarg.h                 | 10 +++++++--
+ include/stl/stdio.h                  | 10 +++++++--
+ include/stl/stdlib.h                 | 10 +++++++--
+ include/stl/string.h                 | 15 ++++++++-----
+ include/stl/utility.h                | 10 +++++++--
+ include/stl/wchar.h                  | 10 +++++++--
+ include/stream.h                     |  1 +
+ include/types.h                      | 32 +++++++++++++++++++++++++++-
+ 23 files changed, 204 insertions(+), 45 deletions(-)
+
+diff --git a/include/JSystem/JSupport/JSUStream.h b/include/JSystem/JSupport/JSUStream.h
+index 556d024c4..aef3f3687 100644
+--- a/include/JSystem/JSupport/JSUStream.h
++++ b/include/JSystem/JSupport/JSUStream.h
+@@ -3,6 +3,12 @@
+ 
+ #include "JSystem/JKernel/JKRFile.h"
+ #include "types.h"
++#ifdef PIKMIN2_NATIVE
++#include <stdio.h>
++#undef SEEK_SET
++#undef SEEK_CUR
++#undef SEEK_END
++#endif
+ 
+ // Named after standard C++ constants with the exact same meaning.
+ enum JSUStreamSeekFrom { SEEK_SET = 0, SEEK_CUR, SEEK_END };
+diff --git a/include/sqrt.h b/include/sqrt.h
+index f5cadcfd6..34a888c30 100644
+--- a/include/sqrt.h
++++ b/include/sqrt.h
+@@ -12,6 +12,7 @@
+ 
+ // these all seem to be required in various places (unfortunately)
+ 
++#ifndef PIKMIN2_NATIVE
+ // approximate square root (without changing input)
+ inline f32 sqrtf(const f32& input)
+ {
+@@ -27,6 +28,8 @@ inline f32 sqrtf(const f32& input)
+ 	return value;
+ }
+ 
++#endif
++
+ // approximate square root (in-place)
+ inline f32 sqrtfInPlace(f32& value)
+ {
+diff --git a/include/stl/algorithm.h b/include/stl/algorithm.h
+index 13dd784d1..4555425d0 100644
+--- a/include/stl/algorithm.h
++++ b/include/stl/algorithm.h
+@@ -1,5 +1,10 @@
+-#ifndef _STD_ALGORITHM_H
+-#define _STD_ALGORITHM_H
++#ifndef _STD_ALGORITHM_H_PIKMIN2_STL
++#define _STD_ALGORITHM_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <algorithm>
++#else
+ 
+ #include "types.h"
+ 
+@@ -12,5 +17,6 @@ static inline InputIterator find_if(InputIterator first, InputIterator last, Pre
+ }
+ 
+ } // namespace std
++#endif
+ 
+ #endif
+diff --git a/include/stl/ctype.h b/include/stl/ctype.h
+index ae753488e..d368423d8 100644
+--- a/include/stl/ctype.h
++++ b/include/stl/ctype.h
+@@ -1,5 +1,10 @@
+-#ifndef _CTYPE_H
+-#define _CTYPE_H
++#ifndef _CTYPE_H_PIKMIN2_STL
++#define _CTYPE_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <ctype.h>
++#else
+ 
+ #include "types.h"
+ #include "locale.h"
+@@ -49,3 +54,5 @@ inline int toupper(int c)
+ }
+ #endif
+ #endif
++
++#endif
+diff --git a/include/stl/errno.h b/include/stl/errno.h
+index 7a28c1ef4..9ce1edb54 100644
+--- a/include/stl/errno.h
++++ b/include/stl/errno.h
+@@ -1,5 +1,10 @@
+-#ifndef _ERRNO_H
+-#define _ERRNO_H
++#ifndef _ERRNO_H_PIKMIN2_STL
++#define _ERRNO_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <errno.h>
++#else
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -55,5 +60,6 @@ extern int errno;
+ #ifdef __cplusplus
+ }
+ #endif
++#endif
+ 
+ #endif
+diff --git a/include/stl/extras.h b/include/stl/extras.h
+index 1748e5898..0b402222d 100644
+--- a/include/stl/extras.h
++++ b/include/stl/extras.h
+@@ -1,11 +1,16 @@
+-#ifndef _EXTRAS_H
+-#define _EXTRAS_H
++#ifndef _EXTRAS_H_PIKMIN2_STL
++#define _EXTRAS_H_PIKMIN2_STL
+ #include "types.h"
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+ 
++#ifdef PIKMIN2_NATIVE
++#include <strings.h>
++static inline int stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
++#else
+ int stricmp(const char*, const char*);
++#endif
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/include/stl/fdlibm.h b/include/stl/fdlibm.h
+index 997427f97..ed890ef51 100644
+--- a/include/stl/fdlibm.h
++++ b/include/stl/fdlibm.h
+@@ -1,5 +1,5 @@
+-#ifndef _FDLIBM_H
+-#define _FDLIBM_H
++#ifndef _FDLIBM_H_PIKMIN2_STL
++#define _FDLIBM_H_PIKMIN2_STL
+ 
+ #include "types.h"
+ 
+@@ -21,7 +21,7 @@ extern "C" {
+ /* Sometimes it's necessary to define __LITTLE_ENDIAN explicitly
+    but these catch some common cases. */
+ 
+-#if defined(i386) || defined(i486) || defined(intel) || defined(x86) || defined(i86pc) || defined(__alpha) || defined(__osf__)
++ || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+ #define __LITTLE_ENDIAN
+ #endif
+ 
+diff --git a/include/stl/float.h b/include/stl/float.h
+index 3a02b356f..9b2e3d1eb 100644
+--- a/include/stl/float.h
++++ b/include/stl/float.h
+@@ -1,5 +1,10 @@
+-#ifndef _FLOAT_H
+-#define _FLOAT_H
++#ifndef _FLOAT_H_PIKMIN2_STL
++#define _FLOAT_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <float.h>
++#else
+ 
+ #include "types.h"
+ 
+@@ -57,5 +62,6 @@ extern int __float_epsilon[];
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif
+ 
+ #endif
+diff --git a/include/stl/functional.h b/include/stl/functional.h
+index 9c74735b1..b73cd9569 100644
+--- a/include/stl/functional.h
++++ b/include/stl/functional.h
+@@ -1,5 +1,10 @@
+-#ifndef _STD_FUNCTIONAL_H
+-#define _STD_FUNCTIONAL_H
++#ifndef _STD_FUNCTIONAL_H_PIKMIN2_STL
++#define _STD_FUNCTIONAL_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <functional>
++#else
+ 
+ #include "types.h"
+ 
+@@ -16,5 +21,6 @@ struct less : public binary_function<T, T, bool> {
+ 	bool operator()(const T& lhs, const T& rhs) const { return lhs < rhs; }
+ };
+ } // namespace std
++#endif
+ 
+ #endif
+diff --git a/include/stl/iterator.h b/include/stl/iterator.h
+index aad48199d..fa668153a 100644
+--- a/include/stl/iterator.h
++++ b/include/stl/iterator.h
+@@ -1,5 +1,10 @@
+-#ifndef _STD_ITERATOR_H
+-#define _STD_ITERATOR_H
++#ifndef _STD_ITERATOR_H_PIKMIN2_STL
++#define _STD_ITERATOR_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <iterator>
++#else
+ 
+ #ifdef __cplusplus
+ namespace std {
+@@ -93,5 +98,6 @@ inline typename iterator_traits<InputIterator>::difference_type distance(InputIt
+ 
+ } // namespace std
+ #endif
++#endif
+ 
+ #endif
+diff --git a/include/stl/limits.h b/include/stl/limits.h
+index 699191c2e..d2ca4be0b 100644
+--- a/include/stl/limits.h
++++ b/include/stl/limits.h
+@@ -1,7 +1,13 @@
+-#ifndef _LIMITS_H
+-#define _LIMITS_H
++#ifndef _LIMITS_H_PIKMIN2_STL
++#define _LIMITS_H_PIKMIN2_STL
+ #include "types.h"
+ #include "stl/iterator.h"
++#ifdef PIKMIN2_NATIVE
++#include_next <limits.h>
++#ifdef __cplusplus
++#include <limits>
++#endif
++#else
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -102,3 +108,5 @@ public:
+ } // namespace std
+ #endif
+ #endif
++
++#endif
+diff --git a/include/stl/locale.h b/include/stl/locale.h
+index 9e1a5504a..3322e3c92 100644
+--- a/include/stl/locale.h
++++ b/include/stl/locale.h
+@@ -1,5 +1,10 @@
+-#ifndef _LOCALE_H
+-#define _LOCALE_H
++#ifndef _LOCALE_H_PIKMIN2_STL
++#define _LOCALE_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <locale.h>
++#else
+ 
+ #include "types.h"
+ #include "stdlib.h"
+@@ -120,3 +125,5 @@ extern struct lconv __lconv;
+ }
+ #endif
+ #endif
++
++#endif
+diff --git a/include/stl/math.h b/include/stl/math.h
+index 1e786ab58..b3a7fd9bd 100644
+--- a/include/stl/math.h
++++ b/include/stl/math.h
+@@ -1,8 +1,13 @@
+-#ifndef _MATH_H
+-#define _MATH_H
++#ifndef _MATH_H_PIKMIN2_STL
++#define _MATH_H_PIKMIN2_STL
+ 
+-#include "PowerPC_EABI_Support/MSL_C/MSL_Common/math_api.h"
+ #include "types.h"
++#ifdef PIKMIN2_NATIVE
++#include_next <math.h>
++#include "native/ppc_float.h"
++#else
++#include "PowerPC_EABI_Support/MSL_C/MSL_Common/math_api.h"
++#endif
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -15,11 +20,17 @@ extern "C" {
+ #define VECTOR_SQUARE_MAG(v)            (SQUARE(v.x) + SQUARE(v.y) + SQUARE(v.z))
+ 
+ #define SIGNBIT(x)     ((int)(__HI(x) & 0x80000000))
++#ifdef PIKMIN2_NATIVE
++#define IS_POSITIVE(x) (signbit(x) != 0)
++#else
+ #define IS_POSITIVE(x) ((((u8*)&x)[0] & 0x80) != 0)
++#endif
+ 
++#ifndef PIKMIN2_NATIVE
+ #define INFINITY (*(f32*)__float_huge)
+ #define NAN      (*(f32*)__float_nan)
+ #define HUGE_VAL (*(f64*)__double_huge)
++#endif
+ 
+ #define LONG_PI     3.1415926535897932
+ #define LONG_TAU    6.2831854820251465
+@@ -39,6 +50,7 @@ extern "C" {
+ #define TORADIANS(degrees) (PI * (DEG2RAD * degrees))
+ #define TODEGREES(radians) (RAD2DEG * radians)
+ 
++#ifndef PIKMIN2_NATIVE
+ extern int __float_nan[];
+ extern int __float_huge[];
+ extern int __double_huge[];
+@@ -111,11 +123,16 @@ f64 __setflm(f64);
+ 
+ #define FABS(x) (f32) __fabs(x)
+ #define fabs(x) __fabs(x)
++#else
++#define FABS(x) (f32) __fabs(x)
++#endif
+ 
++#ifndef PIKMIN2_NATIVE
+ inline f128 fabsl(f128 x)
+ {
+ 	return __fabs((f64)x);
+ }
++#endif
+ 
+ /**
+  * kludges for emulating inlined f versions of funcs.
+@@ -172,7 +189,7 @@ static inline f32 dolsqrtfull(f32 mag)
+ 		return mag * tmpd;
+ 	} else if (mag < 0.0) {
+ 		return NAN;
+-	} else if (fpclassify(mag) == 1) {
++	} else if (isnan(mag)) {
+ 		return NAN;
+ 	} else {
+ 		return mag;
+diff --git a/include/stl/mem.h b/include/stl/mem.h
+index fe15fff8b..f608cebe3 100755
+--- a/include/stl/mem.h
++++ b/include/stl/mem.h
+@@ -1,7 +1,10 @@
+-#ifndef _MEM_H
+-#define _MEM_H
++#ifndef _MEM_H_PIKMIN2_STL
++#define _MEM_H_PIKMIN2_STL
+ 
+ #include "types.h"
++#ifdef PIKMIN2_NATIVE
++#include_next <string.h>
++#else
+ #include "PowerPC_EABI_Support/Runtime/__mem.h"
+ 
+ #ifdef __cplusplus
+@@ -17,5 +20,6 @@ void* memset(void* dest, int val, size_t count);
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif
+ 
+ #endif
+diff --git a/include/stl/signal.h b/include/stl/signal.h
+index b7b10ebfc..d8f15c6d0 100644
+--- a/include/stl/signal.h
++++ b/include/stl/signal.h
+@@ -1,5 +1,10 @@
+-#ifndef _SIGNAL_H
+-#define _SIGNAL_H
++#ifndef _SIGNAL_H_PIKMIN2_STL
++#define _SIGNAL_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <signal.h>
++#else
+ 
+ #include "types.h"
+ 
+@@ -16,5 +21,6 @@ int raise(int sig);
+ #ifdef __cplusplus
+ }
+ #endif
++#endif
+ 
+ #endif
+diff --git a/include/stl/stdarg.h b/include/stl/stdarg.h
+index 0e7d8bef0..ed6186f4f 100644
+--- a/include/stl/stdarg.h
++++ b/include/stl/stdarg.h
+@@ -1,6 +1,10 @@
++#ifndef _STDARG_H__PIKMIN2_STL
++#define _STDARG_H__PIKMIN2_STL
+ 
+-#ifndef _STDARG_H_
+-#define _STDARG_H_
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <stdarg.h>
++#else
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -37,3 +41,5 @@ typedef __builtin_va_list va_list;
+ }
+ #endif
+ #endif
++
++#endif
+diff --git a/include/stl/stdio.h b/include/stl/stdio.h
+index d0bb022f0..22b713259 100644
+--- a/include/stl/stdio.h
++++ b/include/stl/stdio.h
+@@ -1,5 +1,10 @@
+-#ifndef _STDIO_H
+-#define _STDIO_H
++#ifndef _STDIO_H_PIKMIN2_STL
++#define _STDIO_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <stdio.h>
++#else
+ 
+ #include "types.h"
+ #ifdef __cplusplus
+@@ -15,5 +20,6 @@ extern "C" {
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif
+ 
+ #endif
+diff --git a/include/stl/stdlib.h b/include/stl/stdlib.h
+index f573b4565..3e1876523 100644
+--- a/include/stl/stdlib.h
++++ b/include/stl/stdlib.h
+@@ -1,5 +1,10 @@
+-#ifndef _STDLIB_H
+-#define _STDLIB_H
++#ifndef _STDLIB_H_PIKMIN2_STL
++#define _STDLIB_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <stdlib.h>
++#else
+ 
+ #include "types.h"
+ #ifdef __cplusplus
+@@ -16,5 +21,6 @@ extern "C" {
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif
+ 
+ #endif
+diff --git a/include/stl/string.h b/include/stl/string.h
+index 173d5ad90..d9edc5532 100644
+--- a/include/stl/string.h
++++ b/include/stl/string.h
+@@ -1,9 +1,12 @@
+-#ifndef _STRING_H
+-#define _STRING_H
++#ifndef _STRING_H_PIKMIN2_STL
++#define _STRING_H_PIKMIN2_STL
+ 
+ #include "types.h"
+ #include "mem.h"
+ #include "extras.h"
++#ifdef PIKMIN2_NATIVE
++#include_next <string.h>
++#else
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -19,11 +22,13 @@ char* strchr(const char*, int);
+ char* strrchr(const char* str, int chr);
+ size_t strlen(const char*);
+ 
++#ifdef __cplusplus
++}
++#endif
++#endif
++
+ #define IS_SAME_STRING(a, b)        (strcmp(a, b) == 0)
+ #define IS_SAME_STRING_N(a, b, n)   (strncmp(a, b, n) == 0)
+ #define IS_SAME_STRING_PREFIX(a, b) (IS_SAME_STRING_N(a, b, sizeof(b) - 1))
+ 
+-#ifdef __cplusplus
+-}
+-#endif
+ #endif
+diff --git a/include/stl/utility.h b/include/stl/utility.h
+index 2fe0f3de3..8c1bcca6f 100644
+--- a/include/stl/utility.h
++++ b/include/stl/utility.h
+@@ -1,5 +1,10 @@
+-#ifndef _STD_PAIR_H
+-#define _STD_PAIR_H
++#ifndef _STD_PAIR_H_PIKMIN2_STL
++#define _STD_PAIR_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include <utility>
++#else
+ 
+ namespace std {
+ template <typename T1, typename T2>
+@@ -24,5 +29,6 @@ struct pair<f32, f32> {
+ 	f32 second;
+ };
+ } // namespace std
++#endif
+ 
+ #endif
+diff --git a/include/stl/wchar.h b/include/stl/wchar.h
+index 2df951877..ede07be42 100644
+--- a/include/stl/wchar.h
++++ b/include/stl/wchar.h
+@@ -1,5 +1,10 @@
+-#ifndef _WCHAR_H
+-#define _WCHAR_H
++#ifndef _WCHAR_H_PIKMIN2_STL
++#define _WCHAR_H_PIKMIN2_STL
++
++#ifdef PIKMIN2_NATIVE
++#include "types.h"
++#include_next <wchar.h>
++#else
+ 
+ #include "types.h"
+ 
+@@ -12,5 +17,6 @@ extern "C" {
+ #ifdef __cplusplus
+ };
+ #endif // ifdef __cplusplus
++#endif
+ 
+ #endif
+diff --git a/include/stream.h b/include/stream.h
+index 29685c9e5..2a6cd9212 100644
+--- a/include/stream.h
++++ b/include/stream.h
+@@ -5,6 +5,7 @@
+ #include "P2Macros.h"
+ #include "stl/string.h"
+ #include "stl/stdio.h"
++#include "JSystem/JKernel/JKRDvdRipper.h"
+ 
+ #define STREAM_MODE_BINARY 0
+ #define STREAM_MODE_TEXT   1
+diff --git a/include/types.h b/include/types.h
+index 5ee8c0720..68866b5df 100644
+--- a/include/types.h
++++ b/include/types.h
+@@ -10,9 +10,22 @@
+ // r2 is  8051E360
+ // r13 is 8051C680
+ 
++#ifdef PIKMIN2_NATIVE
++#include <stddef.h>
++#include <stdint.h>
+ typedef int BOOL;
+ typedef unsigned int uint;
+ 
++typedef int8_t s8;
++typedef int16_t s16;
++typedef int32_t s32;
++typedef int64_t s64;
++typedef uint8_t u8;
++typedef uint16_t u16;
++typedef uint32_t u32;
++typedef uint64_t u64;
++#include "native/ppc_intrinsics.h"
++#else
+ typedef signed char s8;
+ typedef signed short s16;
+ typedef signed long s32;
+@@ -21,6 +34,7 @@ typedef unsigned char u8;
+ typedef unsigned short u16;
+ typedef unsigned long u32;
+ typedef unsigned long long u64;
++#endif
+ 
+ typedef volatile u8 vu8;
+ typedef volatile u16 vu16;
+@@ -33,15 +47,21 @@ typedef volatile s64 vs64;
+ 
+ typedef float f32;
+ typedef double f64;
++#ifdef PIKMIN2_NATIVE
++typedef double f128;
++#else
+ typedef long double f128;
++#endif
+ typedef volatile f32 vf32;
+ typedef volatile f64 vf64;
+ typedef volatile f128 vf128;
+ 
++#ifndef PIKMIN2_NATIVE
+ typedef u32 size_t;
++#endif
+ typedef u32 unknown;
+ 
+-#ifndef __cplusplus
++#if !defined(__cplusplus) && !defined(PIKMIN2_NATIVE)
+ typedef u16 wchar_t;
+ #endif
+ 
+@@ -53,8 +73,14 @@ typedef u16 wchar_t;
+ // Basic defines to allow newer-like C++ code to be written
+ #define TRUE    1
+ #define FALSE   0
++#ifdef PIKMIN2_NATIVE
++#ifndef __cplusplus
++#define nullptr ((void*)0)
++#endif
++#else
+ #define NULL    ((void*)0)
+ #define nullptr 0
++#endif
+ 
+ // Maximum length of a path in engine
+ #define PATH_MAX (256)
+@@ -104,4 +130,8 @@ typedef u16 wchar_t;
+ #define BUMP_VAR(value) ((void)0)
+ #endif
+ 
++#ifdef PIKMIN2_NATIVE
++#include <math.h>
++#endif
++
+ #endif // _TYPES_H

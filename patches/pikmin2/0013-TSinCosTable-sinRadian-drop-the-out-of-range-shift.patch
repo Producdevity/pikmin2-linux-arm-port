@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:44:07 +0100
+Subject: [PATCH] TSinCosTable::sinRadian: drop the out-of-range shift
+
+(1 << LENGTH) - 1 shifts by the table length (1024 and up), which is
+undefined in C++. MWCC folded it to an all-ones mask, as the original
+code shows (rlwinm keeps only the & 0x7ff); drop the term.
+---
+ include/JSystem/JMath.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/include/JSystem/JMath.h b/include/JSystem/JMath.h
+index bb5d57f42..ee229adcd 100644
+--- a/include/JSystem/JMath.h
++++ b/include/JSystem/JMath.h
+@@ -242,8 +242,8 @@ struct TSinCosTable {
+ 	// some questionable differences here compared to the TP version, but it works
+ 	inline T sinRadian(T radian) const
+ 	{
+-		return (radian < 0.0f) ? -mTable[(int)(radsToLUTInv() * radian) & 0x7ff & ((1 << LENGTH) - 1)].first
+-		                       : mTable[(int)(radsToLUT() * radian) & 0x7ff & ((1 << LENGTH) - 1)].first;
++		return (radian < 0.0f) ? -mTable[(int)(radsToLUTInv() * radian) & 0x7ff].first
++		                       : mTable[(int)(radsToLUT() * radian) & 0x7ff].first;
+ 	}
+ 
+ 	/**

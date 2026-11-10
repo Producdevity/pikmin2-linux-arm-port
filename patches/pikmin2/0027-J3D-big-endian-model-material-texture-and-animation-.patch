@@ -1,0 +1,2766 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:35:29 +0100
+Subject: [PATCH] J3D: big-endian model, material, texture and animation file
+ data
+
+Structs that overlay BMD/BDL and J3D animation blocks take BE field types;
+offsets in block headers are BEu32 (they were void*), runtime pointers into
+file tables are BE pointers. Records whose native form is a runtime type
+(joint transforms, texture matrices, fog, NBT scale, indirect matrices, TEV
+colours, current matrix info, GX vertex lists) get BE views that convert
+when the loader copies them. Envelope inverse binds, keyframe interpolation
+and display-list words are read big-endian.
+---
+ include/JSystem/J3D/J3DAnmBase.h           |  85 +++---
+ include/JSystem/J3D/J3DAnmCluster.h        |  20 +-
+ include/JSystem/J3D/J3DAnmColor.h          |  76 +++---
+ include/JSystem/J3D/J3DAnmTevRegKey.h      |  74 +++---
+ include/JSystem/J3D/J3DAnmTexPattern.h     |  14 +-
+ include/JSystem/J3D/J3DAnmTextureSRTKey.h  |  66 ++---
+ include/JSystem/J3D/J3DAnmTransform.h      |  46 ++--
+ include/JSystem/J3D/J3DAnmVisibilityFull.h |   6 +-
+ include/JSystem/J3D/J3DAnmVtxColor.h       |  55 ++--
+ include/JSystem/J3D/J3DColorBlock.h        |  17 ++
+ include/JSystem/J3D/J3DDrawMtxData.h       |   9 +-
+ include/JSystem/J3D/J3DFileBlock.h         | 268 +++++++++++--------
+ include/JSystem/J3D/J3DGD.h                |   1 +
+ include/JSystem/J3D/J3DJointFactory.h      |  33 ++-
+ include/JSystem/J3D/J3DJointTree.h         |  13 +-
+ include/JSystem/J3D/J3DMaterialFactory.h   | 293 +++++++++++++++------
+ include/JSystem/J3D/J3DModel.h             |   6 +-
+ include/JSystem/J3D/J3DShape.h             |  31 +--
+ include/JSystem/J3D/J3DShapeFactory.h      |  26 +-
+ include/JSystem/J3D/J3DTypes.h             |   6 +
+ include/JSystem/J3D/J3DVertexData.h        |  33 +--
+ include/JSystem/ResTIMG.h                  |  13 +-
+ include/JSystem/ResTLUT.h                  |   5 +-
+ src/JSystem/J3D/J3DAnimation.cpp           |   9 +
+ src/JSystem/J3D/J3DAnmLoader.cpp           | 182 +++++++------
+ src/JSystem/J3D/J3DJointFactory.cpp        |   2 +-
+ src/JSystem/J3D/J3DJointTree.cpp           |   4 +-
+ src/JSystem/J3D/J3DMaterialFactory.cpp     |  22 +-
+ src/JSystem/J3D/J3DMaterialFactory_v21.cpp |  18 +-
+ src/JSystem/J3D/J3DModelLoader.cpp         |  51 ++--
+ src/JSystem/J3D/J3DModelLoaderCalcSize.cpp |   2 +-
+ src/JSystem/J3D/J3DMtxBuffer.cpp           |  27 +-
+ src/JSystem/J3D/J3DShape.cpp               |  36 ++-
+ src/JSystem/J3D/J3DShapeFactory.cpp        |   8 +-
+ src/JSystem/J3D/J3DShapeMtx.cpp            |   6 +
+ src/JSystem/J3D/J3DSkinDeform.cpp          |   2 +-
+ src/JSystem/J3D/J3DTevs.cpp                |   5 +
+ 37 files changed, 957 insertions(+), 613 deletions(-)
+
+diff --git a/include/JSystem/J3D/J3DAnmBase.h b/include/JSystem/J3D/J3DAnmBase.h
+index 45fc13989..5088b58ae 100644
+--- a/include/JSystem/J3D/J3DAnmBase.h
++++ b/include/JSystem/J3D/J3DAnmBase.h
+@@ -61,49 +61,41 @@ struct J3DAnmBase {
+ };
+ 
+ struct J3DAnmFullData : public J3DFileBlockBase {
+-	u8 mAttribute;        // _08
+-	u8 mRotationScale;    // _09
+-	s16 mTotalFrameCount; // _0A
+-	u16 mExtraInfo1;      // _0C
+-	u16 mExtraInfo2;      // _0E
++	u8 mAttribute;          // _08
++	u8 mRotationScale;      // _09
++	BEs16 mTotalFrameCount; // _0A
++	BEu16 mExtraInfo1;      // _0C
++	BEu16 mExtraInfo2;      // _0E
+ };
+ 
+ struct J3DAnmKeyTableBase {
+-	u16 mMaxFrame; // _00
+-	u16 mOffset;   // _02
+-	u16 mType;     // _04
++	BEu16 mMaxFrame; // _00
++	BEu16 mOffset;   // _02
++	BEu16 mType;     // _04
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// Key values lie big-endian in the animation file.
+ template <typename T>
+-inline f32 J3DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
++inline f32 J3DHermiteInterpolation(f32, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*);
+ 
+ template <>
+-inline f32 J3DHermiteInterpolation<f32>(f32 f1, f32* f2, f32* f3, f32* f4, f32* f5, f32* f6, f32* f7)
++inline f32 J3DHermiteInterpolation<f32>(f32 f1, BEf32* f2, BEf32* f3, BEf32* f4, BEf32* f5, BEf32* f6, BEf32* f7)
+ {
+ 	return JMAHermiteInterpolation(f1, *f2, *f3, *f4, *f5, *f6, *f7);
+ }
+ 
+ template <>
+-inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, register s16* pp3, register s16* pp4, register s16* pp5,
+-                                        register s16* pp6, register s16* pp7)
++inline f32 J3DHermiteInterpolation<s16>(f32 p1, BEs16* p2, BEs16* p3, BEs16* p4, BEs16* p5, BEs16* p6, BEs16* p7)
+ {
+-	register f32 p1 = pp1;
+-	register f32 ff8;
+-	register f32 ff7;
+-	register f32 ff6;
+-	register f32 ff5;
+-	register f32 ff4;
+-	register f32 ff3;
+-	register f32 ff2;
+-	register f32 ff0;
+-	register f32 fout;
+-	register s16* p2 = pp2;
+-	register s16* p3 = pp3;
+-	register s16* p4 = pp4;
+-	register s16* p5 = pp5;
+-	register s16* p6 = pp6;
+-	register s16* p7 = pp7;
+-#ifdef PIKMIN2_NATIVE
++	f32 ff7;
++	f32 ff6;
++	f32 ff5;
++	f32 ff4;
++	f32 ff3;
++	f32 ff2;
++	f32 ff0;
++	f32 fout;
+ 	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
+ 	ff2  = (f32)*p2;
+ 	ff0  = (f32)*p5;
+@@ -125,7 +117,39 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ 	fout = __builtin_fmaf(fout, ff3, ff7);
+ 	fout = __builtin_fmaf(ff4, ff2, fout);
+ 	fout = fout - ff0;
+-#elif defined(__MWERKS__) // clang-format off
++	return fout;
++}
++#else
++template <typename T>
++inline f32 J3DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
++
++template <>
++inline f32 J3DHermiteInterpolation<f32>(f32 f1, f32* f2, f32* f3, f32* f4, f32* f5, f32* f6, f32* f7)
++{
++	return JMAHermiteInterpolation(f1, *f2, *f3, *f4, *f5, *f6, *f7);
++}
++
++template <>
++inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, register s16* pp3, register s16* pp4, register s16* pp5,
++                                        register s16* pp6, register s16* pp7)
++{
++	register f32 p1 = pp1;
++	register f32 ff8;
++	register f32 ff7;
++	register f32 ff6;
++	register f32 ff5;
++	register f32 ff4;
++	register f32 ff3;
++	register f32 ff2;
++	register f32 ff0;
++	register f32 fout;
++	register s16* p2 = pp2;
++	register s16* p3 = pp3;
++	register s16* p4 = pp4;
++	register s16* p5 = pp5;
++	register s16* p6 = pp6;
++	register s16* p7 = pp7;
++#if defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l ff2, 0(p2), 0x1, 5
+ 		psq_l ff0, 0(p5), 0x1, 5
+@@ -151,5 +175,6 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ #endif // clang-format on
+ 	return fout;
+ }
++#endif
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DAnmCluster.h b/include/JSystem/J3D/J3DAnmCluster.h
+index 0787b3dc3..6676438f6 100644
+--- a/include/JSystem/J3D/J3DAnmCluster.h
++++ b/include/JSystem/J3D/J3DAnmCluster.h
+@@ -17,12 +17,12 @@ struct J3DAnmCluster : public J3DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_0C = J3DAnmBase
+-	f32* mWeights; // _0C
++	BEf32* mWeights; // _0C
+ };
+ 
+ struct J3DAnmClusterFullTable {
+-	u16 mMaxFrame; // _00
+-	u16 mOffset;   // _02
++	BEu16 mMaxFrame; // _00
++	BEu16 mOffset;   // _02
+ };
+ 
+ /**
+@@ -46,8 +46,8 @@ struct J3DAnmClusterFull : public J3DAnmCluster {
+ };
+ 
+ struct J3DAnmClusterFullData : J3DAnmFullData {
+-	void* mTablesOffset;  // _10
+-	void* mWeightsOffset; // _14
++	BEu32 mTablesOffset;  // _10
++	BEu32 mWeightsOffset; // _14
+ };
+ 
+ struct J3DAnmClusterKeyTable : public J3DAnmKeyTableBase {
+@@ -73,11 +73,11 @@ struct J3DAnmClusterKey : public J3DAnmCluster {
+ };
+ 
+ struct J3DAnmClusterKeyData : public J3DFileBlockBase {
+-	u8 mAttribute;        // _08
+-	s16 mTotalFrameCount; // _0A
+-	u8 _0C[4];            // _0C - unknown/filler
+-	void* mTableOffset;   // _10
+-	void* mWeightsOffset; // _14
++	u8 mAttribute;          // _08
++	BEs16 mTotalFrameCount; // _0A
++	u8 _0C[4];              // _0C - unknown/filler
++	BEu32 mTableOffset;     // _10
++	BEu32 mWeightsOffset;   // _14
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DAnmColor.h b/include/JSystem/J3D/J3DAnmColor.h
+index 3bc050b0e..b9e1d8866 100644
+--- a/include/JSystem/J3D/J3DAnmColor.h
++++ b/include/JSystem/J3D/J3DAnmColor.h
+@@ -34,13 +34,13 @@ struct J3DAnmColor : public J3DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_0C = J3DAnmBase
+-	u16 _0C;                // _0C
+-	u16 _0E;                // _0E
+-	u16 _10;                // _10
+-	u16 _12;                // _12
+-	u16 mUpdateMaterialNum; // _14
+-	u16* mUpdateMaterialID; // _18
+-	JUTNameTab mNameTab;    // _1C
++	u16 _0C;                  // _0C
++	u16 _0E;                  // _0E
++	u16 _10;                  // _10
++	u16 _12;                  // _12
++	u16 mUpdateMaterialNum;   // _14
++	BEu16* mUpdateMaterialID; // _18
++	JUTNameTab mNameTab;      // _1C
+ };
+ 
+ struct J3DAnmColorFullTable {
+@@ -95,18 +95,18 @@ struct J3DAnmColorFull : public J3DAnmColor {
+ };
+ 
+ struct J3DAnmColorFullData : J3DFileBlockBase {
+-	u8 _08;                      // _08
+-	u8 _09[3];                   // _09
+-	s16 mFrameMax;               // _0C
+-	u16 mUpdateMaterialNum;      // _0E
+-	u8 _12[0x18 - 0x10];         // _10
+-	s32 mTableOffset;            // _18
+-	s32 mUpdateMaterialIDOffset; // _1C
+-	s32 mNameTabOffset;          // _20
+-	s32 mRValuesOffset;          // _24
+-	s32 mGValuesOffset;          // _28
+-	s32 mBValuesOffset;          // _2C
+-	s32 mAValuesOffset;          // _30
++	u8 _08;                        // _08
++	u8 _09[3];                     // _09
++	BEs16 mFrameMax;               // _0C
++	BEu16 mUpdateMaterialNum;      // _0E
++	u8 _12[0x18 - 0x10];           // _10
++	BEs32 mTableOffset;            // _18
++	BEs32 mUpdateMaterialIDOffset; // _1C
++	BEs32 mNameTabOffset;          // _20
++	BEs32 mRValuesOffset;          // _24
++	BEs32 mGValuesOffset;          // _28
++	BEs32 mBValuesOffset;          // _2C
++	BEs32 mAValuesOffset;          // _30
+ };
+ 
+ /**
+@@ -126,29 +126,29 @@ struct J3DAnmColorKey : public J3DAnmColor {
+ 	virtual J3DAnmKind getKind() const { return J3DAnmKind_ColorKey; } // _0C (weak)
+ 	virtual void getColor(u16, GXColor*) const;                        // _10
+ 
+-	s16* mRedValue;              // _2C
+-	s16* mGreenValue;            // _30
+-	s16* mBlueValue;             // _34
+-	s16* mAlphaValue;            // _38
++	BEs16* mRedValue;            // _2C
++	BEs16* mGreenValue;          // _30
++	BEs16* mBlueValue;           // _34
++	BEs16* mAlphaValue;          // _38
+ 	J3DAnmColorKeyTable* mTable; // _3C
+ };
+ 
+ struct J3DAnmColorKeyData : J3DFileBlockBase {
+-	u8 mAttribute;               // _08
+-	u8 _09[3];                   // _09
+-	s16 mTotalFrameCount;        // _0C
+-	u16 mUpdateMaterialNum;      // _0E
+-	u16 _10;                     // _10
+-	u16 _12;                     // _12
+-	u16 _14;                     // _14
+-	u16 _16;                     // _16
+-	s32 mTableOffset;            // _18
+-	s32 mUpdateMaterialIDOffset; // _1C
+-	s32 mNameTabOffset;          // _20
+-	s32 mRValOffset;             // _24
+-	s32 mGValOffset;             // _28
+-	s32 mBValOffset;             // _2C
+-	s32 mAValOffset;             // _30
++	u8 mAttribute;                 // _08
++	u8 _09[3];                     // _09
++	BEs16 mTotalFrameCount;        // _0C
++	BEu16 mUpdateMaterialNum;      // _0E
++	BEu16 _10;                     // _10
++	BEu16 _12;                     // _12
++	BEu16 _14;                     // _14
++	BEu16 _16;                     // _16
++	BEs32 mTableOffset;            // _18
++	BEs32 mUpdateMaterialIDOffset; // _1C
++	BEs32 mNameTabOffset;          // _20
++	BEs32 mRValOffset;             // _24
++	BEs32 mGValOffset;             // _28
++	BEs32 mBValOffset;             // _2C
++	BEs32 mAValOffset;             // _30
+ };
+ 
+ /**
+diff --git a/include/JSystem/J3D/J3DAnmTevRegKey.h b/include/JSystem/J3D/J3DAnmTevRegKey.h
+index 19c59168e..93cedb6d6 100644
+--- a/include/JSystem/J3D/J3DAnmTevRegKey.h
++++ b/include/JSystem/J3D/J3DAnmTevRegKey.h
+@@ -68,50 +68,50 @@ struct J3DAnmTevRegKey : public J3DAnmBase {
+ 	u16 _1A;                           // _1A
+ 	u16 _1C;                           // _1C
+ 	u16 _1E;                           // _1E
+-	u16* mCRegUpdateMaterialID;        // _20
++	BEu16* mCRegUpdateMaterialID;      // _20
+ 	JUTNameTab mCRegNameTable;         // _24
+-	u16* mKRegUpdateMaterialID;        // _34
++	BEu16* mKRegUpdateMaterialID;      // _34
+ 	JUTNameTab mKRegNameTable;         // _38
+ 	J3DAnmCRegKeyTable* mCRegKeyTable; // _48
+ 	J3DAnmKRegKeyTable* mKRegKeyTable; // _4C
+-	s16* mCRedVals;                    // _50
+-	s16* mCGreenVals;                  // _54
+-	s16* mCBlueVals;                   // _58
+-	s16* mCAlphaVals;                  // _5C
+-	s16* mKRedVals;                    // _60
+-	s16* mKGreenVals;                  // _64
+-	s16* mKBlueVals;                   // _68
+-	s16* mKAlphaVals;                  // _6C
++	BEs16* mCRedVals;                  // _50
++	BEs16* mCGreenVals;                // _54
++	BEs16* mCBlueVals;                 // _58
++	BEs16* mCAlphaVals;                // _5C
++	BEs16* mKRedVals;                  // _60
++	BEs16* mKGreenVals;                // _64
++	BEs16* mKBlueVals;                 // _68
++	BEs16* mKAlphaVals;                // _6C
+ };
+ 
+ struct J3DAnmTevRegKeyData : J3DFileBlockBase {
+-	u8 mAttribute;                   // _08
+-	u8 _09;                          // _09
+-	s16 mTotalFrameCount;            // _0A
+-	u16 mCRegUpdateMaterialNum;      // _0C
+-	u16 mKRegUpdateMaterialNum;      // _0E
+-	u16 _10;                         // _10
+-	u16 _12;                         // _12
+-	u16 _14;                         // _14
+-	u16 _16;                         // _16
+-	u16 _18;                         // _18
+-	u16 _1A;                         // _1A
+-	u16 _1C;                         // _1C
+-	u16 _1E;                         // _1E
+-	s32 mCRegTableOffset;            // _20
+-	s32 mKRegTableOffset;            // _24
+-	s32 mCRegUpdateMaterialIDOffset; // _28
+-	s32 mKRegUpdateMaterialIDOffset; // _2C
+-	s32 mCRegNameTabOffset;          // _30
+-	s32 mKRegNameTabOffset;          // _34
+-	s32 mCRValuesOffset;             // _38
+-	s32 mCGValuesOffset;             // _3C
+-	s32 mCBValuesOffset;             // _40
+-	s32 mCAValuesOffset;             // _44
+-	s32 mKRValuesOffset;             // _48
+-	s32 mKGValuesOffset;             // _4C
+-	s32 mKBValuesOffset;             // _50
+-	s32 mKAValuesOffset;             // _54
++	u8 mAttribute;                     // _08
++	u8 _09;                            // _09
++	BEs16 mTotalFrameCount;            // _0A
++	BEu16 mCRegUpdateMaterialNum;      // _0C
++	BEu16 mKRegUpdateMaterialNum;      // _0E
++	BEu16 _10;                         // _10
++	BEu16 _12;                         // _12
++	BEu16 _14;                         // _14
++	BEu16 _16;                         // _16
++	BEu16 _18;                         // _18
++	BEu16 _1A;                         // _1A
++	BEu16 _1C;                         // _1C
++	BEu16 _1E;                         // _1E
++	BEs32 mCRegTableOffset;            // _20
++	BEs32 mKRegTableOffset;            // _24
++	BEs32 mCRegUpdateMaterialIDOffset; // _28
++	BEs32 mKRegUpdateMaterialIDOffset; // _2C
++	BEs32 mCRegNameTabOffset;          // _30
++	BEs32 mKRegNameTabOffset;          // _34
++	BEs32 mCRValuesOffset;             // _38
++	BEs32 mCGValuesOffset;             // _3C
++	BEs32 mCBValuesOffset;             // _40
++	BEs32 mCAValuesOffset;             // _44
++	BEs32 mKRValuesOffset;             // _48
++	BEs32 mKGValuesOffset;             // _4C
++	BEs32 mKBValuesOffset;             // _50
++	BEs32 mKAValuesOffset;             // _54
+ };
+ 
+ /**
+diff --git a/include/JSystem/J3D/J3DAnmTexPattern.h b/include/JSystem/J3D/J3DAnmTexPattern.h
+index 1c3c5e32f..102842f53 100644
+--- a/include/JSystem/J3D/J3DAnmTexPattern.h
++++ b/include/JSystem/J3D/J3DAnmTexPattern.h
+@@ -7,7 +7,7 @@
+ #include "types.h"
+ 
+ struct J3DAnmTexPatternFullTable {
+-	typedef u16 Row[2];
++	typedef BEu16 Row[2];
+ 
+ 	Row mData[2];
+ };
+@@ -35,19 +35,19 @@ struct J3DAnmTexPattern : public J3DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_0C = J3DAnmBase
+-	u16* _0C;                             // _0C
++	BEu16* _0C;                           // _0C
+ 	J3DAnmTexPatternFullTable* mAnmTable; // _10
+ 	u16 _14;                              // _14
+ 	u16 mUpdateMaterialNum;               // _16
+-	u16* mUpdateMaterialID;               // _18
++	BEu16* mUpdateMaterialID;             // _18
+ 	JUTNameTab mNameTab;                  // _1C
+ };
+ 
+ struct J3DAnmTexPatternFullData : J3DAnmFullData {
+-	s32 mTableOffset;            // _10
+-	s32 mValuesOffset;           // _14
+-	s32 mUpdateMaterialIDOffset; // _18
+-	s32 mNameTabOffset;          // _1C
++	BEs32 mTableOffset;            // _10
++	BEs32 mValuesOffset;           // _14
++	BEs32 mUpdateMaterialIDOffset; // _18
++	BEs32 mNameTabOffset;          // _1C
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DAnmTextureSRTKey.h b/include/JSystem/J3D/J3DAnmTextureSRTKey.h
+index af0e8d6bc..ab508b23b 100644
+--- a/include/JSystem/J3D/J3DAnmTextureSRTKey.h
++++ b/include/JSystem/J3D/J3DAnmTextureSRTKey.h
+@@ -65,52 +65,52 @@ struct J3DAnmTextureSRTKey : public J3DAnmBase {
+ 	u16 mScaleNum;                               // _16
+ 	u16 mRotNum;                                 // _18
+ 	u16 mTransNum;                               // _1A
+-	f32* mScale1Vals;                            // _1C
+-	s16* mRotation1Vals;                         // _20
+-	f32* mTranslation1Vals;                      // _24
++	BEf32* mScale1Vals;                          // _1C
++	BEs16* mRotation1Vals;                       // _20
++	BEf32* mTranslation1Vals;                    // _24
+ 	u8* mUpdateTexMtxID;                         // _28
+-	u16* mUpdateMaterialID;                      // _2C
++	BEu16* mUpdateMaterialID;                    // _2C
+ 	JUTNameTab mUpdateMaterialName;              // _30
+-	Vec* mSRTCenter;                             // _40
++	J3DVecBE* mSRTCenter;                        // _40
+ 	u16 _44;                                     // _44
+ 	u16 _46;                                     // _46
+ 	u16 _48;                                     // _48
+ 	u16 mPostTrackNum;                           // _4A
+-	f32* _4C;                                    // _4C
+-	s16* _50;                                    // _50
+-	f32* _54;                                    // _54
++	BEf32* _4C;                                  // _4C
++	BEs16* _50;                                  // _50
++	BEf32* _54;                                  // _54
+ 	J3DAnmTransformKeyTable* mTransformKeyTable; // _58
+ 	u8* mPostUpdateTexMtxID;                     // _5C
+-	u16* mPostUpdateMaterialID;                  // _60
++	BEu16* mPostUpdateMaterialID;                // _60
+ 	JUTNameTab mPostUpdateMaterialName;          // _64
+-	Vec* mPostSRTCenter;                         // _74
++	J3DVecBE* mPostSRTCenter;                    // _74
+ 	u32 mTexMtxCalcType;                         // _78
+ };
+ 
+ struct J3DAnmTextureSRTKeyData : J3DAnmFullData {
+-	u16 mRotationNum;                // _10
+-	u16 mTranslationNum;             // _12
+-	s32 mTableOffset;                // _14
+-	s32 mUpdateMatIDOffset;          // _18
+-	s32 mNameTab1Offset;             // _1C
+-	s32 mUpdateTexMtxIDOffset;       // _20
+-	s32 mSrtCenterOffset;            // _24
+-	s32 mScaleValOffset;             // _28
+-	s32 mRotValOffset;               // _2C
+-	s32 mTransValOffset;             // _30
+-	u16 mPostTrackNum;               // _34
+-	u16 _36;                         // _36
+-	u16 _38;                         // _38
+-	u16 _3A;                         // _3A
+-	s32 mTransformKeyTableOffset;    // _3C
+-	s32 mPostUpdateMaterialIDOffset; // _40
+-	u32 mNameTab2Offset;             // _44
+-	s32 mPostUpdateTexMtxIDOffset;   // _48
+-	s32 mPostSRTCenterOffset;        // _4C
+-	s32 _50;                         // _50
+-	s32 _54;                         // _54
+-	s32 _58;                         // _58
+-	s32 mTexMtxCalcType;             // _5C
++	BEu16 mRotationNum;                // _10
++	BEu16 mTranslationNum;             // _12
++	BEs32 mTableOffset;                // _14
++	BEs32 mUpdateMatIDOffset;          // _18
++	BEs32 mNameTab1Offset;             // _1C
++	BEs32 mUpdateTexMtxIDOffset;       // _20
++	BEs32 mSrtCenterOffset;            // _24
++	BEs32 mScaleValOffset;             // _28
++	BEs32 mRotValOffset;               // _2C
++	BEs32 mTransValOffset;             // _30
++	BEu16 mPostTrackNum;               // _34
++	BEu16 _36;                         // _36
++	BEu16 _38;                         // _38
++	BEu16 _3A;                         // _3A
++	BEs32 mTransformKeyTableOffset;    // _3C
++	BEs32 mPostUpdateMaterialIDOffset; // _40
++	BEu32 mNameTab2Offset;             // _44
++	BEs32 mPostUpdateTexMtxIDOffset;   // _48
++	BEs32 mPostSRTCenterOffset;        // _4C
++	BEs32 _50;                         // _50
++	BEs32 _54;                         // _54
++	BEs32 _58;                         // _58
++	BEs32 mTexMtxCalcType;             // _5C
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DAnmTransform.h b/include/JSystem/J3D/J3DAnmTransform.h
+index 854d0019d..355d25b81 100644
+--- a/include/JSystem/J3D/J3DAnmTransform.h
++++ b/include/JSystem/J3D/J3DAnmTransform.h
+@@ -31,13 +31,13 @@ struct J3DAnmTransform : public J3DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_0C = J3DAnmBase
+-	f32* mScaleVals;        // _0C
+-	s16* mRotationVals;     // _10
+-	f32* mTranslationVals;  // _14
+-	u16 _18;                // _18
+-	u16 _1A;                // _1A
+-	u16 _1C;                // _1C
+-	u16 mUpdateMaterialNum; // _1E
++	BEf32* mScaleVals;       // _0C
++	BEs16* mRotationVals;    // _10
++	BEf32* mTranslationVals; // _14
++	u16 _18;                 // _18
++	u16 _1A;                 // _1A
++	u16 _1C;                 // _1C
++	u16 mUpdateMaterialNum;  // _1E
+ };
+ 
+ /**
+@@ -59,20 +59,20 @@ struct J3DAnmTransformFull : public J3DAnmTransform {
+ };
+ 
+ struct J3DAnmTransformFullData : J3DAnmFullData {
+-	int _10;             // _10
+-	s32 mTableOffset;    // _14
+-	s32 mScaleValOffset; // _18
+-	s32 mRotValOffset;   // _1C
+-	s32 mTransValOffset; // _20
++	BEs32 _10;             // _10
++	BEs32 mTableOffset;    // _14
++	BEs32 mScaleValOffset; // _18
++	BEs32 mRotValOffset;   // _1C
++	BEs32 mTransValOffset; // _20
+ };
+ 
+ struct J3DAnmTransformFullTable {
+-	u16 mScaleMaxFrame;       // _00
+-	u16 mScaleOffset;         // _02
+-	u16 mRotationMaxFrame;    // _04
+-	u16 mRotationOffset;      // _06
+-	u16 mTranslationMaxFrame; // _08
+-	u16 mTranslationOffset;   // _0A
++	BEu16 mScaleMaxFrame;       // _00
++	BEu16 mScaleOffset;         // _02
++	BEu16 mRotationMaxFrame;    // _04
++	BEu16 mRotationOffset;      // _06
++	BEu16 mTranslationMaxFrame; // _08
++	BEu16 mTranslationOffset;   // _0A
+ };
+ 
+ /**
+@@ -102,11 +102,11 @@ struct J3DAnmTransformKey : public J3DAnmTransform {
+ };
+ 
+ struct J3DAnmTransformKeyData : public J3DAnmFullData {
+-	u32 _10;              // _10
+-	s32 mTableOffset;     // _14
+-	s32 mScaleOffset;     // _18
+-	s32 mRotationOffset;  // _1C
+-	s32 mTranslateOffset; // _20
++	BEu32 _10;              // _10
++	BEs32 mTableOffset;     // _14
++	BEs32 mScaleOffset;     // _18
++	BEs32 mRotationOffset;  // _1C
++	BEs32 mTranslateOffset; // _20
+ };
+ 
+ struct J3DAnmTransformKeyTable {
+diff --git a/include/JSystem/J3D/J3DAnmVisibilityFull.h b/include/JSystem/J3D/J3DAnmVisibilityFull.h
+index 9b4050f99..cb557468a 100644
+--- a/include/JSystem/J3D/J3DAnmVisibilityFull.h
++++ b/include/JSystem/J3D/J3DAnmVisibilityFull.h
+@@ -35,12 +35,12 @@ struct J3DAnmVisibilityFull : public J3DAnmBase {
+ };
+ 
+ struct J3DAnmVisibilityFullData : J3DAnmFullData {
+-	s32 mTableOffset;  // _10
+-	s32 mValuesOffset; // _14
++	BEs32 mTableOffset;  // _10
++	BEs32 mValuesOffset; // _14
+ };
+ 
+ struct J3DAnmVisibilityFullTable {
+-	u16 _00[2]; // _00
++	BEu16 _00[2]; // _00
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DAnmVtxColor.h b/include/JSystem/J3D/J3DAnmVtxColor.h
+index 122b428d5..817dd5151 100644
+--- a/include/JSystem/J3D/J3DAnmVtxColor.h
++++ b/include/JSystem/J3D/J3DAnmVtxColor.h
+@@ -7,8 +7,11 @@
+ #include "types.h"
+ 
+ struct J3DAnmVtxColorIndexData {
+-	u16 mNum;    // _00
+-	void* mData; // _04
++	BEu16 mNum; // _00
++	union {
++		BEu32 mData;           // _04, offset into the index table as stored in the file (J2D reads it so)
++		Ptr32<BEu16> mIndices; // _04, J3DAnmLoader converts the offset to this pointer in place
++	};
+ };
+ 
+ struct J3DAnmVtxColor : public J3DAnmBase {
+@@ -60,14 +63,14 @@ struct J3DAnmVtxColorFull : public J3DAnmVtxColor {
+ };
+ 
+ struct J3DAnmVtxColorFullData : J3DAnmFullData {
+-	u8 _10[0x18 - 0x10];                 // _10
+-	s32 mTableOffsets[2];                // _18
+-	s32 mVtxColorIndexDataOffsets[2];    // _20
+-	s32 mVtxColorIndexPointerOffsets[2]; // _28
+-	s32 mRValuesOffset;                  // _30
+-	s32 mGValuesOffset;                  // _34
+-	s32 mBValuesOffset;                  // _38
+-	s32 mAValuesOffset;                  // _3C
++	u8 _10[0x18 - 0x10];                   // _10
++	BEs32 mTableOffsets[2];                // _18
++	BEs32 mVtxColorIndexDataOffsets[2];    // _20
++	BEs32 mVtxColorIndexPointerOffsets[2]; // _28
++	BEs32 mRValuesOffset;                  // _30
++	BEs32 mGValuesOffset;                  // _34
++	BEs32 mBValuesOffset;                  // _38
++	BEs32 mAValuesOffset;                  // _3C
+ };
+ 
+ /**
+@@ -88,25 +91,25 @@ struct J3DAnmVtxColorKey : public J3DAnmVtxColor {
+ 	inline J3DAnmColorKeyTable* getAnmTable(u8 idx) const { return mTable[idx]; }
+ 
+ 	J3DAnmColorKeyTable* mTable[2]; // _18
+-	s16* mRedVals;                  // _20
+-	s16* mGreenVals;                // _24
+-	s16* mBlueVals;                 // _28
+-	s16* mAlphaVals;                // _2C
++	BEs16* mRedVals;                // _20
++	BEs16* mGreenVals;              // _24
++	BEs16* mBlueVals;               // _28
++	BEs16* mAlphaVals;              // _2C
+ };
+ 
+ struct J3DAnmVtxColorKeyData : J3DFileBlockBase {
+-	u8 mAttribute;                      // _08
+-	u8 _09;                             // _09
+-	s16 mTotalFrameCount;               // _0A
+-	u16 mAnmTableNum[2];                // _0C
+-	u8 _10[0x18 - 0x10];                // _10
+-	s32 mTableOffsets[2];               // _18
+-	s32 mVtxColoIndexDataOffset[2];     // _20
+-	s32 mVtxColorIndexPointerOffset[2]; // _28
+-	s32 mRValOffset;                    // _30
+-	s32 mGValOffset;                    // _34
+-	s32 mBValOffset;                    // _38
+-	s32 mAValOffset;                    // _3C
++	u8 mAttribute;                        // _08
++	u8 _09;                               // _09
++	BEs16 mTotalFrameCount;               // _0A
++	BEu16 mAnmTableNum[2];                // _0C
++	u8 _10[0x18 - 0x10];                  // _10
++	BEs32 mTableOffsets[2];               // _18
++	BEs32 mVtxColoIndexDataOffset[2];     // _20
++	BEs32 mVtxColorIndexPointerOffset[2]; // _28
++	BEs32 mRValOffset;                    // _30
++	BEs32 mGValOffset;                    // _34
++	BEs32 mBValOffset;                    // _38
++	BEs32 mAValOffset;                    // _3C
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DColorBlock.h b/include/JSystem/J3D/J3DColorBlock.h
+index e75ee6072..63a5742ee 100644
+--- a/include/JSystem/J3D/J3DColorBlock.h
++++ b/include/JSystem/J3D/J3DColorBlock.h
+@@ -174,6 +174,22 @@ struct J3DColorBlockNull : public J3DColorBlock {
+ 	// _00 = VTBL
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// The XF colour registers take r, g, b, a in memory order.
++inline void loadMatColors(const J3DGXColor* color)
++{
++	J3DGDWriteXFCmdHdr(GX_XF_REG_MATERIAL0, 2);
++	J3DGDWrite_u32(read_be<u32>(color));
++	J3DGDWrite_u32(read_be<u32>(color + 1));
++}
++
++inline void loadAmbColors(const J3DGXColor* color)
++{
++	J3DGDWriteXFCmdHdr(GX_XF_REG_AMBIENT0, 2);
++	J3DGDWrite_u32(read_be<u32>(color));
++	J3DGDWrite_u32(read_be<u32>(color + 1));
++}
++#else
+ inline void loadMatColors(const J3DGXColor* color)
+ {
+ 	J3DGDWriteXFCmdHdr(GX_XF_REG_MATERIAL0, 2);
+@@ -187,5 +203,6 @@ inline void loadAmbColors(const J3DGXColor* color)
+ 	J3DGDWrite_u32(*(u32*)color);
+ 	J3DGDWrite_u32(*(u32*)(color + 1));
+ }
++#endif
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DDrawMtxData.h b/include/JSystem/J3D/J3DDrawMtxData.h
+index 24e3f0133..c640bcf6f 100644
+--- a/include/JSystem/J3D/J3DDrawMtxData.h
++++ b/include/JSystem/J3D/J3DDrawMtxData.h
+@@ -2,16 +2,17 @@
+ #define _JSYSTEM_J3D_J3DDRAWMTXDATA_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct J3DDrawMtxData {
+ 	J3DDrawMtxData();
+ 
+ 	~J3DDrawMtxData();
+ 
+-	u16 mCount;        // _00
+-	u16 mDrawMtxCount; // _02
+-	u8* mDrawMtxFlag;  // _04
+-	u16* mDrawMtxIdx;  // _08
++	u16 mCount;         // _00
++	u16 mDrawMtxCount;  // _02
++	u8* mDrawMtxFlag;   // _04
++	BEu16* mDrawMtxIdx; // _08
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DFileBlock.h b/include/JSystem/J3D/J3DFileBlock.h
+index 0ab567b33..4afae0be3 100644
+--- a/include/JSystem/J3D/J3DFileBlock.h
++++ b/include/JSystem/J3D/J3DFileBlock.h
+@@ -2,18 +2,72 @@
+ #define _JSYSTEM_J3D_J3DFILEBLOCK_H
+ 
+ #include "types.h"
++#include "Dolphin/gx.h"
++#include "Dolphin/mtx.h"
++#include "Dolphin/vec.h"
++#include "native/big_endian.h"
+ 
+ struct J3DFileBlockBase;
+ 
++/* Big-endian views of file data whose native counterparts are runtime types. */
++
++struct J3DVecBE {
++	operator Vec() const
++	{
++		Vec v;
++		v.x = x;
++		v.y = y;
++		v.z = z;
++		return v;
++	}
++
++	BEf32 x; // _00
++	BEf32 y; // _04
++	BEf32 z; // _08
++};
++
++typedef BEf32 J3DMtxBE[3][4];
++
++inline void J3DConvertMtx(const J3DMtxBE& src, Mtx dst)
++{
++	for (int i = 0; i < 3; i++) {
++		for (int j = 0; j < 4; j++) {
++			dst[i][j] = src[i][j];
++		}
++	}
++}
++
++/* GXVtxDescList entry as stored in SHP1. */
++struct J3DVtxDescListBE {
++	GXAttr getAttr() const { return (GXAttr)(u32)mAttr; }
++	GXAttrType getType() const { return (GXAttrType)(u32)mType; }
++
++	BEu32 mAttr; // _00
++	BEu32 mType; // _04
++};
++
++/* GXVtxAttrFmtList entry as stored in VTX1. */
++struct J3DVtxAttrFmtListBE {
++	GXAttr getAttr() const { return (GXAttr)(u32)mAttr; }
++	GXCompCnt getCount() const { return (GXCompCnt)(u32)mCount; }
++	GXCompType getType() const { return (GXCompType)(u32)mType; }
++
++	BEu32 mAttr;  // _00
++	BEu32 mCount; // _04
++	BEu32 mType;  // _08
++	u8 mFrac;     // _0C
++	u8 _0D[3];    // _0D
++};
++
+ /**
+  * @size{0x20}
+  */
+ struct J3DFileHeader {
+-	u32 mJ3dVersion;  // _00
+-	u32 mFileVersion; // _04
+-	u8 _08[4];        // _08
+-	u32 mBlockCount;  // _0C
+-	u8 _10[0x10];     // _10
++	BEu32 mJ3dVersion;  // _00
++	BEu32 mFileVersion; // _04
++	u8 _08[4];          // _08
++	BEu32 mBlockCount;  // _0C
++	u8 _10[0x10];       // _10
+ 
+ 	const J3DFileBlockBase* getFirstBlock() const { return reinterpret_cast<const J3DFileBlockBase*>(this + 1); }
+ };
+@@ -22,8 +76,8 @@ struct J3DFileHeader {
+  * @size{0x8}
+  */
+ struct J3DFileBlockBase {
+-	u32 mBlockType; // _00
+-	int mSize;      // _04
++	BEu32 mBlockType; // _00
++	BEs32 mSize;      // _04
+ 
+ 	const J3DFileBlockBase* getNext() const
+ 	{
+@@ -63,133 +117,133 @@ enum J3DFileBlockType {
+  */
+ 
+ struct J3DDrawBlock : J3DFileBlockBase {
+-	u16 mCount;                   // _08
+-	void* mMatrixTypeArrayOffset; // _0C
+-	void* mDataArrayOffset;       // _14
++	BEu16 mCount;                 // _08
++	BEu32 mMatrixTypeArrayOffset; // _0C
++	BEu32 mDataArrayOffset;       // _14
+ };
+ 
+ struct J3DEnvelopeBlock : J3DFileBlockBase {
+-	u16 mCount;                   // _08
+-	void* mJointCountTableOffset; // _0C
+-	void* mIndexTableOffset;      // _10
+-	void* mWeightTableOffset;     // _14
+-	void* mInvBindTableOffset;    // _18
++	BEu16 mCount;                 // _08
++	BEu32 mJointCountTableOffset; // _0C
++	BEu32 mIndexTableOffset;      // _10
++	BEu32 mWeightTableOffset;     // _14
++	BEu32 mInvBindTableOffset;    // _18
+ };
+ 
+ struct J3DJointBlock : J3DFileBlockBase {
+-	u16 mCount;            // _08
+-	u32 mJointInitData;    // _0C
+-	u32 mRemapTableOffset; // _10
+-	u32 mNameTableOffset;  // _14
++	BEu16 mCount;            // _08
++	BEu32 mJointInitData;    // _0C
++	BEu32 mRemapTableOffset; // _10
++	BEu32 mNameTableOffset;  // _14
+ };
+ 
+ struct J3DMaterialBlock : J3DFileBlockBase {
+-	u16 mNumMaterials;                 // _08
+-	void* mMatEntryDataOffset;         // _0C
+-	void* mMatRemapTableOffset;        // _10
+-	void* mStringTableOffset;          // _14
+-	void* mIndTextureInfoOffset;       // _18
+-	void* mCullModeInfoOffset;         // _1C
+-	void* mMatColorsOffset;            // _20
+-	void* mNumColorChansOffset;        // _24
+-	void* mColorChanInfoOffset;        // _28
+-	void* mAmbientColorOffset;         // _2C
+-	void* mLightInfoOffset;            // _30
+-	void* mNumTexCoordsOffset;         // _34
+-	void* mTexCoordInfoOffset;         // _38
+-	void* mTexCoord2InfoOffset;        // _3C
+-	void* mTexMtxInfoOffset;           // _40
+-	void* mTexMtxInfo2Offset;          // _44
+-	void* mTextureRemapTableOffset;    // _48
+-	void* mTevOrderInfoOffset;         // _4C
+-	void* mTevColorsOffset;            // _50
+-	void* mTevKColorsOffset;           // _54
+-	void* mNumTevStagesOffset;         // _58
+-	void* mTevStageInfoOffset;         // _5C
+-	void* mTevSwapModeInfoOffset;      // _60
+-	void* mTevSwapModeTableInfoOffset; // _64
+-	void* mFogInfoOffset;              // _68
+-	void* mAlphaCompInfoOffset;        // _6C
+-	void* mBlendInfoOffset;            // _70
+-	void* mZModeInfoOffset;            // _74
+-	void* mZCompareInfoOffset;         // _78
+-	void* mDitherInfoOffset;           // _7C
+-	void* mNBTScaleInfoOffset;         // _80
++	BEu16 mNumMaterials;               // _08
++	BEu32 mMatEntryDataOffset;         // _0C
++	BEu32 mMatRemapTableOffset;        // _10
++	BEu32 mStringTableOffset;          // _14
++	BEu32 mIndTextureInfoOffset;       // _18
++	BEu32 mCullModeInfoOffset;         // _1C
++	BEu32 mMatColorsOffset;            // _20
++	BEu32 mNumColorChansOffset;        // _24
++	BEu32 mColorChanInfoOffset;        // _28
++	BEu32 mAmbientColorOffset;         // _2C
++	BEu32 mLightInfoOffset;            // _30
++	BEu32 mNumTexCoordsOffset;         // _34
++	BEu32 mTexCoordInfoOffset;         // _38
++	BEu32 mTexCoord2InfoOffset;        // _3C
++	BEu32 mTexMtxInfoOffset;           // _40
++	BEu32 mTexMtxInfo2Offset;          // _44
++	BEu32 mTextureRemapTableOffset;    // _48
++	BEu32 mTevOrderInfoOffset;         // _4C
++	BEu32 mTevColorsOffset;            // _50
++	BEu32 mTevKColorsOffset;           // _54
++	BEu32 mNumTevStagesOffset;         // _58
++	BEu32 mTevStageInfoOffset;         // _5C
++	BEu32 mTevSwapModeInfoOffset;      // _60
++	BEu32 mTevSwapModeTableInfoOffset; // _64
++	BEu32 mFogInfoOffset;              // _68
++	BEu32 mAlphaCompInfoOffset;        // _6C
++	BEu32 mBlendInfoOffset;            // _70
++	BEu32 mZModeInfoOffset;            // _74
++	BEu32 mZCompareInfoOffset;         // _78
++	BEu32 mDitherInfoOffset;           // _7C
++	BEu32 mNBTScaleInfoOffset;         // _80
+ };
+ 
+ struct J3DMaterialBlock_v21 : J3DFileBlockBase {
+-	u16 mNumMaterials;                 // _08
+-	void* mMatEntryDataOffset;         // _0C
+-	void* mMatRemapTableOffset;        // _10
+-	void* mIndTexInfoOffset;           // _14
+-	void* mCullModeInfoOffset;         // _18
+-	void* mMatColorsOffset;            // _1C
+-	void* mNumColorChansOffset;        // _20
+-	void* mColorChanInfoOffset;        // _24
+-	void* mNumTexCoordsOffset;         // _28
+-	void* mTexCoordInfoOffset;         // _2C
+-	void* mTexCoord2InfoOffset;        // _30
+-	void* mTexMtxInfoOffset;           // _34
+-	void* mTexMtxInfo2Offset;          // _38
+-	void* mTextureRemapTableOffset;    // _3C
+-	void* mTevOrderInfoOffset;         // _40
+-	void* mTevColorsOffset;            // _44
+-	void* mTevKColorsOffset;           // _48
+-	void* mNumTevStagesOffset;         // _4C
+-	void* mTevStageInfoOffset;         // _50
+-	void* mTevSwapModeInfoOffset;      // _54
+-	void* mTevSwapModeTableInfoOffset; // _58
+-	void* mFogInfoOffset;              // _5C
+-	void* mAlphaCompInfoOffset;        // _60
+-	void* mBlendInfoOffset;            // _64
+-	void* mZModeInfoOffset;            // _68
+-	void* mZCompareInfoOffset;         // _6C
+-	void* mDitherInfoOffset;           // _70
+-	void* mNBTScaleInfoOffset;         // _74
++	BEu16 mNumMaterials;               // _08
++	BEu32 mMatEntryDataOffset;         // _0C
++	BEu32 mMatRemapTableOffset;        // _10
++	BEu32 mIndTexInfoOffset;           // _14
++	BEu32 mCullModeInfoOffset;         // _18
++	BEu32 mMatColorsOffset;            // _1C
++	BEu32 mNumColorChansOffset;        // _20
++	BEu32 mColorChanInfoOffset;        // _24
++	BEu32 mNumTexCoordsOffset;         // _28
++	BEu32 mTexCoordInfoOffset;         // _2C
++	BEu32 mTexCoord2InfoOffset;        // _30
++	BEu32 mTexMtxInfoOffset;           // _34
++	BEu32 mTexMtxInfo2Offset;          // _38
++	BEu32 mTextureRemapTableOffset;    // _3C
++	BEu32 mTevOrderInfoOffset;         // _40
++	BEu32 mTevColorsOffset;            // _44
++	BEu32 mTevKColorsOffset;           // _48
++	BEu32 mNumTevStagesOffset;         // _4C
++	BEu32 mTevStageInfoOffset;         // _50
++	BEu32 mTevSwapModeInfoOffset;      // _54
++	BEu32 mTevSwapModeTableInfoOffset; // _58
++	BEu32 mFogInfoOffset;              // _5C
++	BEu32 mAlphaCompInfoOffset;        // _60
++	BEu32 mBlendInfoOffset;            // _64
++	BEu32 mZModeInfoOffset;            // _68
++	BEu32 mZCompareInfoOffset;         // _6C
++	BEu32 mDitherInfoOffset;           // _70
++	BEu32 mNBTScaleInfoOffset;         // _74
+ };
+ 
+ struct J3DMaterialDLBlock : J3DFileBlockBase {
+-	u16 mEntries;                   // _08
+-	void* mPacketOffset;            // _0C
+-	void* mSubPacketLocationOffset; // _10
+-	void* mMatrixIndexOffset;       // _14
+-	void* mPixelEngineModesOffset;  // _18
+-	void* mIndexesOffset;           // _1C
+-	void* mStringTableOffset;       // _20
++	BEu16 mEntries;                 // _08
++	BEu32 mPacketOffset;            // _0C
++	BEu32 mSubPacketLocationOffset; // _10
++	BEu32 mMatrixIndexOffset;       // _14
++	BEu32 mPixelEngineModesOffset;  // _18
++	BEu32 mIndexesOffset;           // _1C
++	BEu32 mStringTableOffset;       // _20
+ };
+ 
+ struct J3DModelInfoBlock : J3DFileBlockBase {
+-	u16 mFlags;                 // _08
+-	u32 mMatrixGroupCount;      // _0C
+-	u32 mVertexCount;           // _10
+-	void* mHierarchyDataOffset; // _14
++	BEu16 mFlags;               // _08
++	BEu32 mMatrixGroupCount;    // _0C
++	BEu32 mVertexCount;         // _10
++	BEu32 mHierarchyDataOffset; // _14
+ };
+ 
+ struct J3DShapeBlock : J3DFileBlockBase {
+-	u16 mShapeNum;             // _08
+-	u32 mShapeDataOffset;      // _0C
+-	u32 mRemapTableOffset;     // _10
+-	u32 mNameTableOffset;      // _14
+-	u32 mAttribTableOffset;    // _18
+-	u32 mMatrixTableOffset;    // _1C
+-	u32 mPrimDataOffset;       // _20
+-	u32 mMatrixInitDataOffset; // _24
+-	u32 mMtxGroupTableOffset;  // _28
++	BEu16 mShapeNum;             // _08
++	BEu32 mShapeDataOffset;      // _0C
++	BEu32 mRemapTableOffset;     // _10
++	BEu32 mNameTableOffset;      // _14
++	BEu32 mAttribTableOffset;    // _18
++	BEu32 mMatrixTableOffset;    // _1C
++	BEu32 mPrimDataOffset;       // _20
++	BEu32 mMatrixInitDataOffset; // _24
++	BEu32 mMtxGroupTableOffset;  // _28
+ };
+ 
+ struct J3DTextureBlock : J3DFileBlockBase {
+-	u16 mTextureCount;      // _08
+-	void* mTexHeaderOffset; // _0C
+-	void* mTexNameOffset;   // _10
++	BEu16 mTextureCount;    // _08
++	BEu32 mTexHeaderOffset; // _0C
++	BEu32 mTexNameOffset;   // _10
+ };
+ 
+ struct J3DVertexBlock : J3DFileBlockBase {
+-	void* mVertexFormatOffset;    // _08
+-	void* mPositionDataOffset;    // _0C
+-	void* mNormalDataOffset;      // _10
+-	void* mNBTDataOffset;         // _14
+-	void* mColorDataOffset[2];    // _18
+-	void* mTexCoordDataOffset[8]; // _20
++	BEu32 mVertexFormatOffset;    // _08
++	BEu32 mPositionDataOffset;    // _0C
++	BEu32 mNormalDataOffset;      // _10
++	BEu32 mNBTDataOffset;         // _14
++	BEu32 mColorDataOffset[2];    // _18
++	BEu32 mTexCoordDataOffset[8]; // _20
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DGD.h b/include/JSystem/J3D/J3DGD.h
+index 3f8d595c4..7ea5a9ba8 100644
+--- a/include/JSystem/J3D/J3DGD.h
++++ b/include/JSystem/J3D/J3DGD.h
+@@ -3,6 +3,7 @@
+ 
+ #include "Dolphin/gx.h"
+ #include "Dolphin/gd.h"
++#include "native/big_endian.h"
+ 
+ void J3DGDSetGenMode(u8, u8, u8, u8, GXCullMode);
+ void J3DGDSetGenMode_3Param(u8, u8, u8);
+diff --git a/include/JSystem/J3D/J3DJointFactory.h b/include/JSystem/J3D/J3DJointFactory.h
+index aba1333b4..28ac956d1 100644
+--- a/include/JSystem/J3D/J3DJointFactory.h
++++ b/include/JSystem/J3D/J3DJointFactory.h
+@@ -15,16 +15,35 @@ struct J3DJointFactory {
+ 	J3DJoint* create(int jointIndex);
+ 
+ 	J3DJointInitData* mInitData; // _00
+-	u16* mIndexMap;              // _04, indices into mInitData, indexed by joint number.
++	BEu16* mIndexMap;            // _04, indices into mInitData, indexed by joint number.
++};
++
++/* J3DTransformInfo as stored in JNT1. */
++struct J3DTransformInfoBE {
++	operator J3DTransformInfo() const
++	{
++		J3DTransformInfo info;
++		info.mScale       = mScale;
++		info.mRotation.x  = mRotation[0];
++		info.mRotation.y  = mRotation[1];
++		info.mRotation.z  = mRotation[2];
++		info.mTranslation = mTranslation;
++		return info;
++	}
++
++	J3DVecBE mScale;       // _00
++	BEs16 mRotation[3];    // _0C
++	u8 _12[2];             // _12
++	J3DVecBE mTranslation; // _14
+ };
+ 
+ struct J3DJointInitData {
+-	u16 mKind;                       // _00
+-	s8 mIgnoreParentScaling;         // _02
+-	J3DTransformInfo mTransformInfo; // _04
+-	f32 mRadius;                     // _24, bounding sphere radius
+-	JGeometry::TVec3f mMin;          // _28
+-	JGeometry::TVec3f mMax;          // _34
++	BEu16 mKind;                       // _00
++	s8 mIgnoreParentScaling;           // _02
++	J3DTransformInfoBE mTransformInfo; // _04
++	BEf32 mRadius;                     // _24, bounding sphere radius
++	J3DVecBE mMin;                     // _28
++	J3DVecBE mMax;                     // _34
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DJointTree.h b/include/JSystem/J3D/J3DJointTree.h
+index e77bf127a..9d35e2f4a 100644
+--- a/include/JSystem/J3D/J3DJointTree.h
++++ b/include/JSystem/J3D/J3DJointTree.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_J3D_J3DJOINTTREE_H
+ 
+ #include "JSystem/J3D/J3DDrawMtxData.h"
++#include "JSystem/J3D/J3DFileBlock.h"
+ #include "JSystem/J3D/J3DJoint.h"
+ #include "types.h"
+ 
+@@ -31,8 +32,8 @@ struct J3DJointTree {
+ 	J3DJoint* getJointNodePointer(u32 idx) const { return mJoints[idx]; }
+ 	u32 getWEvlpMtxNum() const { return mEnvelopeCnt; }
+ 	u8 getWEvlpMixMtxNum(u16 idx) const { return mEnvelopeMixCnt[idx]; }
+-	u16* getWEvlpMixIndex() const { return mEnvelopeMixIdx; }
+-	f32* getWEvlpMixWeight() const { return mEnvelopeMixWeight; }
++	BEu16* getWEvlpMixIndex() const { return mEnvelopeMixIdx; }
++	BEf32* getWEvlpMixWeight() const { return mEnvelopeMixWeight; }
+ 	u16* getWEvlpImportantMtxIndex() const { return mEnvelopeImptIdx; }
+ 	u32 getDrawFullWgtMtxNum() const { return mMtxData.mDrawMtxCount; }
+ 	u32 getJointNum() const { return mJointCnt; }
+@@ -42,7 +43,7 @@ struct J3DJointTree {
+ 	JUTNameTab* getJointName() const { return mNametab; }
+ 	J3DJoint* getRootNode() { return mRootNode; }
+ 	J3DMtxCalc* getBasicMtxCalc() const { return mTransformCalc; }
+-	Mtx& getInvJointMtx(int idx) const { return mInvJointMtx[idx]; }
++	J3DMtxBE& getInvJointMtx(int idx) const { return mInvJointMtx[idx]; }
+ 	u32 getModelDataType() const { return mModelDataType; }
+ 	const J3DModelHierarchy* getHierarchy() const { return mHierarchy; }
+ 
+@@ -56,9 +57,9 @@ struct J3DJointTree {
+ 	u16 mJointCnt;                 // _1C
+ 	u16 mEnvelopeCnt;              // _1E
+ 	u8* mEnvelopeMixCnt;           // _20
+-	u16* mEnvelopeMixIdx;          // _24
+-	f32* mEnvelopeMixWeight;       // _28
+-	Mtx* mInvJointMtx;             // _2C
++	BEu16* mEnvelopeMixIdx;        // _24
++	BEf32* mEnvelopeMixWeight;     // _28
++	J3DMtxBE* mInvJointMtx;        // _2C
+ 	u16* mEnvelopeImptIdx;         // _30
+ 	J3DDrawMtxData mMtxData;       // _34
+ 	u32 _40;                       // _40
+diff --git a/include/JSystem/J3D/J3DMaterialFactory.h b/include/JSystem/J3D/J3DMaterialFactory.h
+index 02491d141..cd502e578 100644
+--- a/include/JSystem/J3D/J3DMaterialFactory.h
++++ b/include/JSystem/J3D/J3DMaterialFactory.h
+@@ -13,9 +13,136 @@
+ #include "JSystem/J3D/J3DTypes.h"
+ #include "types.h"
+ 
++/* Big-endian views of the MAT3 records whose native forms are runtime types. */
++
++struct J3DGXColorS10BE {
++	operator GXColorS10() const
++	{
++		GXColorS10 color;
++		color.r = r;
++		color.g = g;
++		color.b = b;
++		color.a = a;
++		return color;
++	}
++
++	BEs16 r; // _00
++	BEs16 g; // _02
++	BEs16 b; // _04
++	BEs16 a; // _06
++};
++
++struct J3DIndTexMtxInfoBE {
++	operator J3DIndTexMtxInfo() const
++	{
++		J3DIndTexMtxInfo info;
++		for (int i = 0; i < 2; i++) {
++			for (int j = 0; j < 3; j++) {
++				info.mOffsetMtx[i][j] = mOffsetMtx[i][j];
++			}
++		}
++		info.mScaleExp = mScaleExp;
++		return info;
++	}
++
++	BEf32 mOffsetMtx[2][3]; // _00
++	s8 mScaleExp;           // _18
++	u8 _19[3];              // _19
++};
++
++struct J3DTexMtxInfoBE {
++	operator J3DTexMtxInfo() const
++	{
++		J3DTexMtxInfo info;
++		info.mProjection        = mProjection;
++		info.mInfo              = mInfo;
++		info._02                = _02;
++		info.mCenter            = mCenter;
++		info.mSRT.mScaleX       = mScaleX;
++		info.mSRT.mScaleY       = mScaleY;
++		info.mSRT.mRotation     = mRotation;
++		info.mSRT.mTranslationX = mTranslationX;
++		info.mSRT.mTranslationY = mTranslationY;
++		for (int i = 0; i < 4; i++) {
++			for (int j = 0; j < 4; j++) {
++				info.mEffectMtx[i][j] = mEffectMtx[i][j];
++			}
++		}
++		return info;
++	}
++
++	u8 mProjection;         // _00
++	u8 mInfo;               // _01
++	BEu16 _02;              // _02
++	J3DVecBE mCenter;       // _04
++	BEf32 mScaleX;          // _10
++	BEf32 mScaleY;          // _14
++	BEs16 mRotation;        // _18
++	u8 _1A[2];              // _1A
++	BEf32 mTranslationX;    // _1C
++	BEf32 mTranslationY;    // _20
++	BEf32 mEffectMtx[4][4]; // _24
++};
++
++struct J3DFogInfoBE {
++	operator J3DFogInfo() const
++	{
++		J3DFogInfo info;
++		info.mType      = mType;
++		info.mAdjEnable = mAdjEnable;
++		info.mCenter    = mCenter;
++		info.mStartZ    = mStartZ;
++		info.mEndZ      = mEndZ;
++		info.mNearZ     = mNearZ;
++		info.mFarZ      = mFarZ;
++		info.mColor     = mColor;
++		for (int i = 0; i < 10; i++) {
++			info.mFogAdjTable[i] = mFogAdjTable[i];
++		}
++		return info;
++	}
++
++	u8 mType;               // _00
++	u8 mAdjEnable;          // _01
++	BEu16 mCenter;          // _02
++	BEf32 mStartZ;          // _04
++	BEf32 mEndZ;            // _08
++	BEf32 mNearZ;           // _0C
++	BEf32 mFarZ;            // _10
++	GXColor mColor;         // _14
++	BEu16 mFogAdjTable[10]; // _18
++};
++
++struct J3DNBTScaleInfoBE {
++	operator J3DNBTScaleInfo() const
++	{
++		J3DNBTScaleInfo info;
++		info.mHasScale = mHasScale;
++		info.mScale    = mScale;
++		return info;
++	}
++
++	u8 mHasScale;    // _00
++	u8 _01[3];       // _01
++	J3DVecBE mScale; // _04
++};
++
++struct J3DCurrentMtxInfoBE {
++	operator J3DCurrentMtxInfo() const
++	{
++		J3DCurrentMtxInfo info;
++		info.mMtxIdxRegA = mMtxIdxRegA;
++		info.mMtxIdxRegB = mMtxIdxRegB;
++		return info;
++	}
++
++	BEu32 mMtxIdxRegA; // _00
++	BEu32 mMtxIdxRegB; // _04
++};
++
+ struct J3DDisplayListInit {
+-	u32 mOffset; // _00
+-	u32 mSize;   // _04
++	BEu32 mOffset; // _00
++	BEu32 mSize;   // _04
+ };
+ 
+ struct J3DIndInitData {
+@@ -24,7 +151,7 @@ struct J3DIndInitData {
+ 	u8 _02[2];                                        // _02, padding?
+ 	J3DIndTexOrderInfo mIndTexOrderInfo[3];           // _04
+ 	u8 _10[4];                                        // _10, padding?
+-	J3DIndTexMtxInfo mIndTexMtxInfo[3];               // _14
++	J3DIndTexMtxInfoBE mIndTexMtxInfo[3];             // _14
+ 	J3DIndTexCoordScaleInfo mIndTexCoordScaleInfo[3]; // _68
+ 	u8 _74[4];                                        // _74, padding?
+ 	J3DIndTevStageInfo mIndTevStageInfo[16];          // _78
+@@ -33,13 +160,13 @@ struct J3DIndInitData {
+ struct J3DLightInfo { };
+ 
+ struct J3DPatchingInfo {
+-	u16 mMatColorOffset;  // _00
+-	u16 mColorChanOffset; // _02
+-	u16 mTexMtxOffset;    // _04
+-	u16 mTexNoOffset;     // _06
+-	u16 mTevRegOffset;    // _08
+-	u16 mFogOffset;       // _0A
+-	u8 _0C[4];            // _0C
++	BEu16 mMatColorOffset;  // _00
++	BEu16 mColorChanOffset; // _02
++	BEu16 mTexMtxOffset;    // _04
++	BEu16 mTexNoOffset;     // _06
++	BEu16 mTevRegOffset;    // _08
++	BEu16 mFogOffset;       // _0A
++	u8 _0C[4];              // _0C
+ };
+ 
+ struct J3DTexCoord2Info { };
+@@ -48,35 +175,35 @@ struct J3DTexCoord2Info { };
+  * @size{0x14C}
+  */
+ struct J3DMaterialInitData {
+-	u8 mPixelEngineMode;            // _00
+-	u8 mCullModeIndex;              // _01
+-	u8 mNumberColorChanControls;    // _02
+-	u8 mNumTexGensIndex;            // _03
+-	u8 mNumTevStagesIndex;          // _04
+-	u8 mZCompLocIndex;              // _05
+-	u8 mZModeIndex;                 // _06
+-	u8 mDitherIndex;                // _07
+-	u16 mMatColorIndex[2];          // _08
+-	u16 mColorChanControlIndex[4];  // _0C
+-	u16 mAmbColorIndex[2];          // _14
+-	u16 mLightColorIndex[8];        // _18
+-	u16 mTexGenInfoIndex[8];        // _28
+-	u16 mPostTexGenInfoIndex[8];    // _38
+-	u16 mTexMatrixIndex[10];        // _48
+-	u16 mPosTexMatrixIndex[20];     // _5C
+-	u16 mTextureIndex[8];           // _84
+-	u16 mTevKColorIndex[4];         // _94
+-	u8 mTevKColorSels[16];          // _9C
+-	u8 mTevKAlphaSels[16];          // _AC
+-	u16 mTevOrderInfoIndex[16];     // _BC
+-	u16 mTevColorIndex[4];          // _DC
+-	u16 mTevStageInfoIndex[16];     // _E4
+-	u16 mTevSwapModeInfoIndex[16];  // _104
+-	u16 mTevSwapModeTableIndex[16]; // _124
+-	u16 mFogInfoIndex;              // _144
+-	u16 mAlphaCompareIndex;         // _146
+-	u16 mBlendModeIndex;            // _148
+-	u16 mNBTScaleIndex;             // _14C
++	u8 mPixelEngineMode;              // _00
++	u8 mCullModeIndex;                // _01
++	u8 mNumberColorChanControls;      // _02
++	u8 mNumTexGensIndex;              // _03
++	u8 mNumTevStagesIndex;            // _04
++	u8 mZCompLocIndex;                // _05
++	u8 mZModeIndex;                   // _06
++	u8 mDitherIndex;                  // _07
++	BEu16 mMatColorIndex[2];          // _08
++	BEu16 mColorChanControlIndex[4];  // _0C
++	BEu16 mAmbColorIndex[2];          // _14
++	BEu16 mLightColorIndex[8];        // _18
++	BEu16 mTexGenInfoIndex[8];        // _28
++	BEu16 mPostTexGenInfoIndex[8];    // _38
++	BEu16 mTexMatrixIndex[10];        // _48
++	BEu16 mPosTexMatrixIndex[20];     // _5C
++	BEu16 mTextureIndex[8];           // _84
++	BEu16 mTevKColorIndex[4];         // _94
++	u8 mTevKColorSels[16];            // _9C
++	u8 mTevKAlphaSels[16];            // _AC
++	BEu16 mTevOrderInfoIndex[16];     // _BC
++	BEu16 mTevColorIndex[4];          // _DC
++	BEu16 mTevStageInfoIndex[16];     // _E4
++	BEu16 mTevSwapModeInfoIndex[16];  // _104
++	BEu16 mTevSwapModeTableIndex[16]; // _124
++	BEu16 mFogInfoIndex;              // _144
++	BEu16 mAlphaCompareIndex;         // _146
++	BEu16 mBlendModeIndex;            // _148
++	BEu16 mNBTScaleIndex;             // _14C
+ };
+ 
+ struct J3DMaterialFactory {
+@@ -136,7 +263,7 @@ struct J3DMaterialFactory {
+ 
+ 	u16 mMaterialNum;                               // _00
+ 	J3DMaterialInitData* mInitData;                 // _04
+-	u16* mMatRemapTable;                            // _08
++	BEu16* mMatRemapTable;                          // _08
+ 	J3DIndInitData* mIndInitData;                   // _0C
+ 	GXColor* mMaterialColors;                       // _10
+ 	u8* mNumColorChans;                             // _14
+@@ -146,27 +273,27 @@ struct J3DMaterialFactory {
+ 	u8* mTexGenNums;                                // _24
+ 	J3DTexCoordInfo* mTexCoordInfo;                 // _28
+ 	J3DTexCoord2Info* mTexCoord2Info;               // _2C
+-	J3DTexMtxInfo* mTexMtxInfo;                     // _30
+-	J3DTexMtxInfo* mTexMtxInfo2;                    // _34
+-	u16* mTextureRemapTable;                        // _38
+-	GXCullMode* mCullModeInfo;                      // _3C
++	J3DTexMtxInfoBE* mTexMtxInfo;                   // _30
++	J3DTexMtxInfoBE* mTexMtxInfo2;                  // _34
++	BEu16* mTextureRemapTable;                      // _38
++	BEu32* mCullModeInfo;                           // _3C
+ 	J3DTevOrderInfo* mTevOrderInfo;                 // _40
+-	GXColorS10* mTevColors;                         // _44
++	J3DGXColorS10BE* mTevColors;                    // _44
+ 	GXColor* mTevKColors;                           // _48
+ 	u8* mTevStageNums;                              // _4C
+ 	J3DTevStageInfo* mTevStageInfo;                 // _50
+ 	J3DTevSwapModeInfo* mTevSwapModeInfo;           // _54
+ 	J3DTevSwapModeTableInfo* mTevSwapModeTableInfo; // _58
+-	J3DFogInfo* mFogInfo;                           // _5C
++	J3DFogInfoBE* mFogInfo;                         // _5C
+ 	J3DAlphaCompInfo* mAlphaCompInfo;               // _60
+ 	J3DBlendInfo* mBlendInfo;                       // _64
+ 	J3DZModeInfo* mZModeInfo;                       // _68
+ 	u8* mZCompareInfo;                              // _6C
+ 	u8* mDitherInfo;                                // _70
+-	J3DNBTScaleInfo* mNBTScaleInfo;                 // _74
++	J3DNBTScaleInfoBE* mNBTScaleInfo;               // _74
+ 	J3DDisplayListInit* mDisplayLists;              // _78
+ 	J3DPatchingInfo* mPatchInfo;                    // _7C
+-	J3DCurrentMtxInfo* mCurrMtxInfo;                // _80
++	J3DCurrentMtxInfoBE* mCurrMtxInfo;              // _80
+ 	u8* mPEModes;                                   // _84
+ };
+ 
+@@ -174,33 +301,33 @@ struct J3DMaterialFactory {
+  * @size{0x138}
+  */
+ struct J3DMaterialInitData_v21 {
+-	u8 mPixelEngineMode;            // _00
+-	u8 mCullModeIndex;              // _01
+-	u8 mNumberColorChanControls;    // _02
+-	u8 mNumTexGensIndex;            // _03
+-	u8 mNumTevStagesIndex;          // _04
+-	u8 mZCompLocIndex;              // _05
+-	u8 mZModeIndex;                 // _06
+-	u8 mDitherIndex;                // _07
+-	u16 mMatColorIndex[2];          // _08
+-	u16 mColorChanControlIndex[4];  // _0C
+-	u16 mTexGenInfoIndex[8];        // _14
+-	u16 mPostTexGenInfoIndex[8];    // _24
+-	u16 mTexMatrixIndex[10];        // _34
+-	u16 mPosTexMatrixIndex[20];     // _48
+-	u16 mTextureIndex[8];           // _70
+-	u16 mTevKColorIndex[4];         // _80
+-	u8 mTevKColorSels[16];          // _88
+-	u8 mTevKAlphaSels[16];          // _98
+-	u16 mTevOrderInfoIndex[16];     // _A8
+-	u16 mTevColorIndex[4];          // _C8
+-	u16 mTevStageInfoIndex[16];     // _D0
+-	u16 mTevSwapModeInfoIndex[16];  // _F0
+-	u16 mTevSwapModeTableIndex[16]; // _110
+-	u16 mFogInfoIndex;              // _130
+-	u16 mAlphaCompareIndex;         // _132
+-	u16 mBlendModeIndex;            // _134
+-	u16 mNBTScaleIndex;             // _136
++	u8 mPixelEngineMode;              // _00
++	u8 mCullModeIndex;                // _01
++	u8 mNumberColorChanControls;      // _02
++	u8 mNumTexGensIndex;              // _03
++	u8 mNumTevStagesIndex;            // _04
++	u8 mZCompLocIndex;                // _05
++	u8 mZModeIndex;                   // _06
++	u8 mDitherIndex;                  // _07
++	BEu16 mMatColorIndex[2];          // _08
++	BEu16 mColorChanControlIndex[4];  // _0C
++	BEu16 mTexGenInfoIndex[8];        // _14
++	BEu16 mPostTexGenInfoIndex[8];    // _24
++	BEu16 mTexMatrixIndex[10];        // _34
++	BEu16 mPosTexMatrixIndex[20];     // _48
++	BEu16 mTextureIndex[8];           // _70
++	BEu16 mTevKColorIndex[4];         // _80
++	u8 mTevKColorSels[16];            // _88
++	u8 mTevKAlphaSels[16];            // _98
++	BEu16 mTevOrderInfoIndex[16];     // _A8
++	BEu16 mTevColorIndex[4];          // _C8
++	BEu16 mTevStageInfoIndex[16];     // _D0
++	BEu16 mTevSwapModeInfoIndex[16];  // _F0
++	BEu16 mTevSwapModeTableIndex[16]; // _110
++	BEu16 mFogInfoIndex;              // _130
++	BEu16 mAlphaCompareIndex;         // _132
++	BEu16 mBlendModeIndex;            // _134
++	BEu16 mNBTScaleIndex;             // _136
+ };
+ 
+ struct J3DMaterialFactory_v21 {
+@@ -237,31 +364,31 @@ struct J3DMaterialFactory_v21 {
+ 
+ 	u16 mMaterialNum;                               // _00
+ 	J3DMaterialInitData_v21* mInitData;             // _04
+-	u16* mMatRemapTable;                            // _08
++	BEu16* mMatRemapTable;                          // _08
+ 	GXColor* mColorData;                            // _0C
+ 	u8* mNumColorChans;                             // _10
+ 	J3DColorChanInfo* mColorChanInfo;               // _14
+ 	u8* mTexGenNums;                                // _18
+ 	J3DTexCoordInfo* mTexCoordInfo;                 // _1C
+ 	J3DTexCoord2Info* mTexCoord2Info;               // _20
+-	J3DTexMtxInfo* mTexMtxInfo;                     // _24
+-	J3DTexMtxInfo* mTexMtxInfo2;                    // _28
+-	u16* mTextureRemapTable;                        // _2C
+-	GXCullMode* mCullModeInfo;                      // _30
++	J3DTexMtxInfoBE* mTexMtxInfo;                   // _24
++	J3DTexMtxInfoBE* mTexMtxInfo2;                  // _28
++	BEu16* mTextureRemapTable;                      // _2C
++	BEu32* mCullModeInfo;                           // _30
+ 	J3DTevOrderInfo* mTevOrderInfo;                 // _34
+-	GXColorS10* mTevColors;                         // _38
++	J3DGXColorS10BE* mTevColors;                    // _38
+ 	GXColor* mTevKColors;                           // _3C
+ 	u8* mTevStageNums;                              // _40
+ 	J3DTevStageInfo* mTevStageInfo;                 // _44
+ 	J3DTevSwapModeInfo* mTevSwapModeInfo;           // _48
+ 	J3DTevSwapModeTableInfo* mTevSwapModeTableInfo; // _4C
+-	J3DFogInfo* mFogInfo;                           // _50
++	J3DFogInfoBE* mFogInfo;                         // _50
+ 	J3DAlphaCompInfo* mAlphaCompInfo;               // _54
+ 	J3DBlendInfo* mBlendInfo;                       // _58
+ 	J3DZModeInfo* mZModeInfo;                       // _5C
+ 	u8* mZCompareInfo;                              // _60
+ 	u8* mDitherInfo;                                // _64
+-	J3DNBTScaleInfo* mNBTScaleInfo;                 // _68
++	J3DNBTScaleInfoBE* mNBTScaleInfo;               // _68
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DModel.h b/include/JSystem/J3D/J3DModel.h
+index 1db560263..081045ed7 100644
+--- a/include/JSystem/J3D/J3DModel.h
++++ b/include/JSystem/J3D/J3DModel.h
+@@ -111,7 +111,7 @@ struct J3DModelData {
+ 	J3DShape* getShapeNodePointer(u16 idx) const { return mShapeTable.getItem(idx); }
+ 	J3DJointTree& getJointTree() { return mJointTree; }
+ 	JUTNameTab* getJointName() const { return mJointTree.getJointName(); }
+-	Mtx& getInvJointMtx(s32 idx) const { return mJointTree.getInvJointMtx(idx); }
++	J3DMtxBE& getInvJointMtx(s32 idx) const { return mJointTree.getInvJointMtx(idx); }
+ 	J3DTexture* getTexture() const { return mMaterialTable.getTexture(); }
+ 	JUTNameTab* getTextureName() const { return mMaterialTable.getTextureName(); }
+ 	u16 getWEvlpMtxNum() const { return mJointTree.getWEvlpMtxNum(); }
+@@ -247,8 +247,8 @@ struct J3DModel {
+ };
+ 
+ struct J3DModelHierarchy {
+-	u16 mType;  // _00
+-	u16 mValue; // _02
++	BEu16 mType;  // _00
++	BEu16 mValue; // _02
+ };
+ 
+ #endif
+diff --git a/include/JSystem/J3D/J3DShape.h b/include/JSystem/J3D/J3DShape.h
+index c57d336fc..53650ec7e 100644
+--- a/include/JSystem/J3D/J3DShape.h
++++ b/include/JSystem/J3D/J3DShape.h
+@@ -5,6 +5,7 @@
+ #include "Dolphin/mtx.h"
+ #include "JSystem/JGeometry.h"
+ #include "JSystem/J3D/J3DMaterial.h"
++#include "JSystem/J3D/J3DFileBlock.h"
+ #include "types.h"
+ 
+ struct J3DDrawMtxData;
+@@ -33,14 +34,14 @@ enum J3DShapeFlags {
+ };
+ 
+ struct J3DShapeInitData {
+-	u8 mShapeMtxType;            // _00
+-	u16 mMtxGroupNum;            // _02
+-	u16 mVtxDescListIndex;       // _04
+-	u16 mShapeMtxInitDataIndex;  // _06
+-	u16 mShapeDrawInitDataIndex; // _08
+-	f32 mRadius;                 // _0C
+-	JGeometry::TVec3f mMin;      // _10
+-	JGeometry::TVec3f mMax;      // _1C
++	u8 mShapeMtxType;              // _00
++	BEu16 mMtxGroupNum;            // _02
++	BEu16 mVtxDescListIndex;       // _04
++	BEu16 mShapeMtxInitDataIndex;  // _06
++	BEu16 mShapeDrawInitDataIndex; // _08
++	BEf32 mRadius;                 // _0C
++	J3DVecBE mMin;                 // _10
++	J3DVecBE mMax;                 // _1C
+ };
+ 
+ struct J3DShape {
+@@ -105,7 +106,7 @@ struct J3DShape {
+ 	JGeometry::TVec3f mMin;       // _14
+ 	JGeometry::TVec3f mMax;       // _20
+ 	u8* mVcdVatCmd;               // _2C
+-	GXVtxDescList* mVtxDesc;      // _30
++	J3DVtxDescListBE* mVtxDesc;   // _30
+ 	bool mHasNBT;                 // _34
+ 	J3DShapeMtx** mShapeMtx;      // _38
+ 	J3DShapeDraw** mShapeDraw;    // _3C
+@@ -194,7 +195,7 @@ struct J3DShapeTable {
+ };
+ 
+ struct J3DShapeMtxMulti : public J3DShapeMtx {
+-	J3DShapeMtxMulti(u16* useMtxIndexTable, u16 useMtxIndex, u16 useMtxNum)
++	J3DShapeMtxMulti(BEu16* useMtxIndexTable, u16 useMtxIndex, u16 useMtxNum)
+ 	    : J3DShapeMtx(useMtxIndex)
+ 	    , mUseMtxNum(useMtxNum)
+ 	    , mUseMtxIndexTable(useMtxIndexTable)
+@@ -208,8 +209,8 @@ struct J3DShapeMtxMulti : public J3DShapeMtx {
+ 	virtual void load() const;                                                 // _18
+ 	virtual void calcNBTScale(const Vec&, Mtx33*, Mtx33*);                     // _1C
+ 
+-	u16 mUseMtxNum;         // _08
+-	u16* mUseMtxIndexTable; // _0C
++	u16 mUseMtxNum;           // _08
++	BEu16* mUseMtxIndexTable; // _0C
+ };
+ 
+ struct J3DShapeMtxConcatView : public J3DShapeMtx {
+@@ -238,7 +239,7 @@ struct J3DShapeMtxConcatView : public J3DShapeMtx {
+ };
+ 
+ struct J3DShapeMtxMultiConcatView : public J3DShapeMtxConcatView {
+-	J3DShapeMtxMultiConcatView(u16* useMtxIndexTable, u16 useMtxIndex, u16 useMtxNum)
++	J3DShapeMtxMultiConcatView(BEu16* useMtxIndexTable, u16 useMtxIndex, u16 useMtxNum)
+ 	    : J3DShapeMtxConcatView(useMtxIndex)
+ 	    , mUseMtxNum(useMtxNum)
+ 	    , mUseMtxIndexTable(useMtxIndexTable)
+@@ -253,8 +254,8 @@ struct J3DShapeMtxMultiConcatView : public J3DShapeMtxConcatView {
+ 	virtual void loadNrmMtx(int, u16) const { }                                      // _20 (weak)
+ 	virtual void loadNrmMtx(int, u16, Mtx) const;                                    // _24
+ 
+-	u16 mUseMtxNum;         // _08
+-	u16* mUseMtxIndexTable; // _0C
++	u16 mUseMtxNum;           // _08
++	BEu16* mUseMtxIndexTable; // _0C
+ };
+ 
+ struct J3DShapeMtxBBoardConcatView : public J3DShapeMtxConcatView {
+diff --git a/include/JSystem/J3D/J3DShapeFactory.h b/include/JSystem/J3D/J3DShapeFactory.h
+index f7feae761..4e0548526 100644
+--- a/include/JSystem/J3D/J3DShapeFactory.h
++++ b/include/JSystem/J3D/J3DShapeFactory.h
+@@ -7,20 +7,20 @@
+ #include "types.h"
+ 
+ struct J3DShapeMtxInitData {
+-	u16 mUseMtxIndex;      // _00
+-	u16 mUseMtxCount;      // _02
+-	u32 mFirstUseMtxIndex; // _04
++	BEu16 mUseMtxIndex;      // _00
++	BEu16 mUseMtxCount;      // _02
++	BEu32 mFirstUseMtxIndex; // _04
+ };
+ 
+ struct J3DShapeDrawInitData {
+-	u32 mDisplayListSize;  // _00
+-	u32 mDisplayListIndex; // _04
++	BEu32 mDisplayListSize;  // _00
++	BEu32 mDisplayListIndex; // _04
+ };
+ 
+ struct J3DShapeFactory {
+ 	J3DShapeFactory(const J3DShapeBlock&);
+ 
+-	J3DShape* create(int, u32, _GXVtxDescList*);
++	J3DShape* create(int, u32, J3DVtxDescListBE*);
+ 	J3DShapeMtx* newShapeMtx(u32, int, int) const;
+ 	J3DShapeDraw* newShapeDraw(int, int) const;
+ 	void allocVcdVatCmdBuffer(u32);
+@@ -29,18 +29,18 @@ struct J3DShapeFactory {
+ 	int calcSizeShapeMtx(u32, int, int) const;
+ 
+ 	u32 getMtxGroupNum(int no) const { return mInitData[mInitDataIndices[no]].mMtxGroupNum; }
+-	GXVtxDescList* getVtxDescList(int no) const
++	J3DVtxDescListBE* getVtxDescList(int no) const
+ 	{
+-		return (GXVtxDescList*)((u8*)mVtxDescLists + mInitData[mInitDataIndices[no]].mVtxDescListIndex);
++		return (J3DVtxDescListBE*)((u8*)mVtxDescLists + mInitData[mInitDataIndices[no]].mVtxDescListIndex);
+ 	}
+ 	f32 getRadius(int no) const { return mInitData[mInitDataIndices[no]].mRadius; }
+-	JGeometry::TVec3f& getMin(int no) const { return mInitData[mInitDataIndices[no]].mMin; }
+-	JGeometry::TVec3f& getMax(int no) const { return mInitData[mInitDataIndices[no]].mMax; }
++	Vec getMin(int no) const { return mInitData[mInitDataIndices[no]].mMin; }
++	Vec getMax(int no) const { return mInitData[mInitDataIndices[no]].mMax; }
+ 
+ 	J3DShapeInitData* mInitData;         // _00
+-	u16* mInitDataIndices;               // _04
+-	GXVtxDescList* mVtxDescLists;        // _08
+-	u16* mMtxTable;                      // _0C
++	BEu16* mInitDataIndices;             // _04
++	J3DVtxDescListBE* mVtxDescLists;     // _08
++	BEu16* mMtxTable;                    // _0C
+ 	u8* mDisplayListData;                // _10
+ 	J3DShapeMtxInitData* mMtxInitData;   // _14
+ 	J3DShapeDrawInitData* mDrawInitData; // _18
+diff --git a/include/JSystem/J3D/J3DTypes.h b/include/JSystem/J3D/J3DTypes.h
+index 2b3286c99..28ee04277 100644
+--- a/include/JSystem/J3D/J3DTypes.h
++++ b/include/JSystem/J3D/J3DTypes.h
+@@ -715,8 +715,14 @@ struct J3DTevStage {
+ 
+ 	void load(u32) const
+ 	{
++#ifdef PIKMIN2_NATIVE
++		// Each BP command is its four bytes in memory order.
++		J3DGDWriteBPCmd(read_be<u32>(&mBPCommand1));
++		J3DGDWriteBPCmd(read_be<u32>(&mBPCommand2));
++#else
+ 		J3DGDWriteBPCmd(*(u32*)&mBPCommand1);
+ 		J3DGDWriteBPCmd(*(u32*)&mBPCommand2);
++#endif
+ 	}
+ 
+ 	u8 mBPCommand1;      // _00
+diff --git a/include/JSystem/J3D/J3DVertexData.h b/include/JSystem/J3D/J3DVertexData.h
+index d9df8b343..92918daa2 100644
+--- a/include/JSystem/J3D/J3DVertexData.h
++++ b/include/JSystem/J3D/J3DVertexData.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_J3D_J3DVERTEXDATA_H
+ 
+ #include "Dolphin/gx.h"
++#include "JSystem/J3D/J3DFileBlock.h"
+ 
+ /**
+  * @size{0x5C}
+@@ -23,7 +24,7 @@ struct J3DVertexData {
+ 	u32 getColNum() const { return mColorNum; }
+ 	u32 getNrmNum() const { return mNormNum; }
+ 	u32 getVtxNum() const { return mVtxNum; }
+-	GXVtxAttrFmtList* getVtxAttrFmtList() { return mVtxAttrFmtList; }
++	J3DVtxAttrFmtListBE* getVtxAttrFmtList() { return mVtxAttrFmtList; }
+ 
+ 	GXCompType getVtxPosType() const { return mVtxPosType; }
+ 	GXCompType getVtxNrmType() const { return mVtxNrmType; }
+@@ -33,21 +34,21 @@ struct J3DVertexData {
+ 	void setVtxNrmFrac(u8 frac) { mVtxNrmFrac = frac; }
+ 	void setVtxNrmType(GXCompType type) { mVtxNrmType = type; }
+ 
+-	u32 mVtxNum;                       // _00
+-	u32 mNormNum;                      // _04
+-	u32 mColorNum;                     // _08
+-	u32 mTexCoordNum;                  // _0C
+-	u32 mPacketNum;                    // _10
+-	GXVtxAttrFmtList* mVtxAttrFmtList; // _14
+-	void* mVtxPos;                     // _18
+-	void* mVtxNorm;                    // _1C
+-	void* mVtxNBT;                     // _20
+-	GXColor* mVtxColor[2];             // _24
+-	void* mVtxTexCoord[8];             // _2C
+-	u8 mVtxPosFrac;                    // _4C
+-	GXCompType mVtxPosType;            // _50
+-	u8 mVtxNrmFrac;                    // _54
+-	GXCompType mVtxNrmType;            // _58
++	u32 mVtxNum;                          // _00
++	u32 mNormNum;                         // _04
++	u32 mColorNum;                        // _08
++	u32 mTexCoordNum;                     // _0C
++	u32 mPacketNum;                       // _10
++	J3DVtxAttrFmtListBE* mVtxAttrFmtList; // _14
++	void* mVtxPos;                        // _18
++	void* mVtxNorm;                       // _1C
++	void* mVtxNBT;                        // _20
++	GXColor* mVtxColor[2];                // _24
++	void* mVtxTexCoord[8];                // _2C
++	u8 mVtxPosFrac;                       // _4C
++	GXCompType mVtxPosType;               // _50
++	u8 mVtxNrmFrac;                       // _54
++	GXCompType mVtxNrmType;               // _58
+ };
+ 
+ #endif
+diff --git a/include/JSystem/ResTIMG.h b/include/JSystem/ResTIMG.h
+index e229c53d1..f8a7f5905 100644
+--- a/include/JSystem/ResTIMG.h
++++ b/include/JSystem/ResTIMG.h
+@@ -3,6 +3,7 @@
+ 
+ #include "Dolphin/gx.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ #ifndef _JUTTransparency
+ typedef u8 _JUTTransparency;
+@@ -16,14 +17,14 @@ struct ResTIMG {
+ 
+ 	u8 mTextureFormat;              // _00
+ 	_JUTTransparency mTransparency; // _01
+-	u16 mSizeX;                     // _02
+-	u16 mSizeY;                     // _04
++	BEu16 mSizeX;                   // _02
++	BEu16 mSizeY;                   // _04
+ 	u8 mWrapS;                      // _06
+ 	u8 mWrapT;                      // _07
+ 	u8 mPaletteFormat;              // _08
+ 	u8 mColorFormat;                // _09
+-	u16 mPaletteEntryCount;         // _0A
+-	u32 mPaletteOffset;             // _0C
++	BEu16 mPaletteEntryCount;       // _0A
++	BEu32 mPaletteOffset;           // _0C
+ 	GXBool mIsMIPmapEnabled;        // _10
+ 	GXBool mDoEdgeLOD;              // _11
+ 	GXBool mIsBiasClamp;            // _12
+@@ -34,8 +35,8 @@ struct ResTIMG {
+ 	s8 mMaxLOD;                     // _17
+ 	u8 mTotalImageCount;            // _18
+ 	u8 _19;                         // _19, unknown
+-	s16 mLODBias;                   // _1A
+-	u32 mImageDataOffset;           // _1C
++	BEs16 mLODBias;                 // _1A
++	BEu32 mImageDataOffset;         // _1C
+ };
+ 
+ struct ResTIMGPair {
+diff --git a/include/JSystem/ResTLUT.h b/include/JSystem/ResTLUT.h
+index b9cd3d2d7..1dbfd918e 100644
+--- a/include/JSystem/ResTLUT.h
++++ b/include/JSystem/ResTLUT.h
+@@ -3,13 +3,14 @@
+ 
+ #include "Dolphin/gx.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ struct ResTLUT {
+ 	u8 mFormat;       // _00, GXTlutFormat
+ 	u8 mTransparency; // _01, JUTTransparency
+-	u16 mNumColors;   // _02
++	BEu16 mNumColors; // _02
+ 	u8 _04[0x1C];     // _04
+-	u32 _20;          // _20
++	BEu32 _20;        // _20
+ };
+ 
+ #endif
+diff --git a/src/JSystem/J3D/J3DAnimation.cpp b/src/JSystem/J3D/J3DAnimation.cpp
+index 4556608d3..2aaa45000 100644
+--- a/src/JSystem/J3D/J3DAnimation.cpp
++++ b/src/JSystem/J3D/J3DAnimation.cpp
+@@ -11,8 +11,13 @@
+ #include "JSystem/JUtility/JUTNameTab.h"
+ #include "types.h"
+ 
++#ifdef PIKMIN2_NATIVE
++template <class T>
++f32 J3DGetKeyFrameInterpolation(f32, J3DAnmKeyTableBase*, BE<T>*);
++#else
+ template <class T>
+ f32 J3DGetKeyFrameInterpolation(f32, J3DAnmKeyTableBase*, T*);
++#endif
+ 
+ /**
+  * @note Address: 0x80067678
+@@ -950,7 +955,11 @@ void J3DAnmTevRegKey::searchUpdateMaterialID(J3DModelData* data)
+ }
+ 
+ template <typename T>
++#ifdef PIKMIN2_NATIVE
++f32 J3DGetKeyFrameInterpolation(f32 frame, J3DAnmKeyTableBase* table, BE<T>* values)
++#else
+ f32 J3DGetKeyFrameInterpolation(f32 frame, J3DAnmKeyTableBase* table, T* values)
++#endif
+ {
+ 	if (frame < values[0]) {
+ 		return values[1];
+diff --git a/src/JSystem/J3D/J3DAnmLoader.cpp b/src/JSystem/J3D/J3DAnmLoader.cpp
+index e2ec844fc..533615aef 100644
+--- a/src/JSystem/J3D/J3DAnmLoader.cpp
++++ b/src/JSystem/J3D/J3DAnmLoader.cpp
+@@ -15,6 +15,18 @@
+ #include "JSystem/JUtility/JUTNameTab.h"
+ #include "types.h"
+ 
++#ifdef PIKMIN2_NATIVE
++// These structs overlay animation file data and must keep the file layout.
++static_assert(sizeof(J3DAnmTransformKeyData) == 0x24, "J3DAnmTransformKeyData");
++static_assert(sizeof(J3DAnmTransformFullData) == 0x24, "J3DAnmTransformFullData");
++static_assert(sizeof(J3DAnmTextureSRTKeyData) == 0x60, "J3DAnmTextureSRTKeyData");
++static_assert(sizeof(J3DAnmTevRegKeyData) == 0x58, "J3DAnmTevRegKeyData");
++static_assert(sizeof(J3DAnmColorKeyData) == 0x34, "J3DAnmColorKeyData");
++static_assert(sizeof(J3DAnmVtxColorKeyData) == 0x40, "J3DAnmVtxColorKeyData");
++static_assert(sizeof(J3DAnmVtxColorIndexData) == 0x8, "J3DAnmVtxColorIndexData");
++static_assert(sizeof(J3DAnmTransformKeyTable) == 0x12, "J3DAnmTransformKeyTable");
++#endif
++
+ /**
+  * @note Address: 0x800725A0
+  * @note Size: 0x8C4
+@@ -228,10 +240,10 @@ void J3DAnmFullLoader_v15::setAnmTransform(J3DAnmTransformFull* animation, const
+ 	animation->mAttribute         = data->mAttribute;
+ 	animation->mCurrentFrame      = 0.0f;
+ 
+-	animation->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformFullTable>(data, (void*)data->mTableOffset);
+-	animation->mScaleVals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleValOffset);
+-	animation->mRotationVals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotValOffset);
+-	animation->mTranslationVals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTransValOffset);
++	animation->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformFullTable>(data, data->mTableOffset);
++	animation->mScaleVals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleValOffset);
++	animation->mRotationVals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotValOffset);
++	animation->mTranslationVals = JSUConvertOffsetToPtr<BEf32>(data, data->mTransValOffset);
+ }
+ 
+ /**
+@@ -254,13 +266,13 @@ void J3DAnmFullLoader_v15::setAnmColor(J3DAnmColorFull* animation, const J3DAnmC
+ 	animation->mCurrentFrame      = 0.0f;
+ 	animation->mUpdateMaterialNum = data->mUpdateMaterialNum;
+ 
+-	animation->mTable            = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffset);
+-	animation->mRedVals          = JSUConvertOffsetToPtr<u8>(data, (void*)data->mRValuesOffset);
+-	animation->mGreenVals        = JSUConvertOffsetToPtr<u8>(data, (void*)data->mGValuesOffset);
+-	animation->mBlueVals         = JSUConvertOffsetToPtr<u8>(data, (void*)data->mBValuesOffset);
+-	animation->mAlphaVals        = JSUConvertOffsetToPtr<u8>(data, (void*)data->mAValuesOffset);
+-	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
+-	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	animation->mTable            = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffset);
++	animation->mRedVals          = JSUConvertOffsetToPtr<u8>(data, data->mRValuesOffset);
++	animation->mGreenVals        = JSUConvertOffsetToPtr<u8>(data, data->mGValuesOffset);
++	animation->mBlueVals         = JSUConvertOffsetToPtr<u8>(data, data->mBValuesOffset);
++	animation->mAlphaVals        = JSUConvertOffsetToPtr<u8>(data, data->mAValuesOffset);
++	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
++	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -284,10 +296,10 @@ void J3DAnmFullLoader_v15::setAnmTexPattern(J3DAnmTexPattern* animation, const J
+ 	animation->mUpdateMaterialNum = data->mExtraInfo1;
+ 	animation->_14                = data->mExtraInfo2;
+ 
+-	animation->mAnmTable         = JSUConvertOffsetToPtr<J3DAnmTexPatternFullTable>(data, (void*)data->mTableOffset);
+-	animation->_0C               = JSUConvertOffsetToPtr<u16>(data, (void*)data->mValuesOffset);
+-	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
+-	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	animation->mAnmTable         = JSUConvertOffsetToPtr<J3DAnmTexPatternFullTable>(data, data->mTableOffset);
++	animation->_0C               = JSUConvertOffsetToPtr<BEu16>(data, data->mValuesOffset);
++	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
++	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -311,8 +323,8 @@ void J3DAnmFullLoader_v15::setAnmVisibility(J3DAnmVisibilityFull* animation, con
+ 	animation->_0C              = data->mExtraInfo1;
+ 	animation->_0E              = data->mExtraInfo2;
+ 
+-	animation->mTable  = JSUConvertOffsetToPtr<J3DAnmVisibilityFullTable>(data, (void*)data->mTableOffset);
+-	animation->mValues = JSUConvertOffsetToPtr<u8>(data, (void*)data->mValuesOffset);
++	animation->mTable  = JSUConvertOffsetToPtr<J3DAnmVisibilityFullTable>(data, data->mTableOffset);
++	animation->mValues = JSUConvertOffsetToPtr<u8>(data, data->mValuesOffset);
+ }
+ 
+ /**
+@@ -335,7 +347,7 @@ void J3DAnmFullLoader_v15::setAnmCluster(J3DAnmClusterFull* animation, const J3D
+ 	animation->mCurrentFrame    = 0.0f;
+ 
+ 	animation->mTables  = JSUConvertOffsetToPtr<J3DAnmClusterFullTable>(data, data->mTablesOffset);
+-	animation->mWeights = JSUConvertOffsetToPtr<f32>(data, data->mWeightsOffset);
++	animation->mWeights = JSUConvertOffsetToPtr<BEf32>(data, data->mWeightsOffset);
+ }
+ 
+ /**
+@@ -360,24 +372,24 @@ void J3DAnmFullLoader_v15::setAnmVtxColor(J3DAnmVtxColorFull* animation, const J
+ 	animation->mAnmTableNum[0]  = data->mExtraInfo1;
+ 	animation->mAnmTableNum[1]  = data->mExtraInfo2;
+ 
+-	animation->mTable[0]                = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffsets[0]);
+-	animation->mTable[1]                = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffsets[1]);
+-	animation->mAnmVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColorIndexDataOffsets[0]);
+-	animation->mAnmVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColorIndexDataOffsets[1]);
+-	u16* v1                             = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffsets[0]);
+-	u16* v2                             = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffsets[1]);
++	animation->mTable[0]                = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffsets[0]);
++	animation->mTable[1]                = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffsets[1]);
++	animation->mAnmVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColorIndexDataOffsets[0]);
++	animation->mAnmVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColorIndexDataOffsets[1]);
++	BEu16* v1                           = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffsets[0]);
++	BEu16* v2                           = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffsets[1]);
+ 
+ 	for (int i = 0; i < animation->mAnmTableNum[0]; i++) {
+-		animation->mAnmVtxColorIndexData[0][i].mData = (void*)(v1 + (u32)animation->mAnmVtxColorIndexData[0][i].mData);
++		animation->mAnmVtxColorIndexData[0][i].mIndices = v1 + animation->mAnmVtxColorIndexData[0][i].mData;
+ 	}
+ 	for (int i = 0; i < animation->mAnmTableNum[1]; i++) {
+-		animation->mAnmVtxColorIndexData[1][i].mData = (void*)(v2 + (u32)animation->mAnmVtxColorIndexData[1][i].mData);
++		animation->mAnmVtxColorIndexData[1][i].mIndices = v2 + animation->mAnmVtxColorIndexData[1][i].mData;
+ 	}
+ 
+-	animation->mRedVals   = JSUConvertOffsetToPtr<u8>(data, (void*)data->mRValuesOffset);
+-	animation->mGreenVals = JSUConvertOffsetToPtr<u8>(data, (void*)data->mGValuesOffset);
+-	animation->mBlueVals  = JSUConvertOffsetToPtr<u8>(data, (void*)data->mBValuesOffset);
+-	animation->mAlphaVals = JSUConvertOffsetToPtr<u8>(data, (void*)data->mAValuesOffset);
++	animation->mRedVals   = JSUConvertOffsetToPtr<u8>(data, data->mRValuesOffset);
++	animation->mGreenVals = JSUConvertOffsetToPtr<u8>(data, data->mGValuesOffset);
++	animation->mBlueVals  = JSUConvertOffsetToPtr<u8>(data, data->mBValuesOffset);
++	animation->mAlphaVals = JSUConvertOffsetToPtr<u8>(data, data->mAValuesOffset);
+ }
+ 
+ /**
+@@ -472,10 +484,10 @@ void J3DAnmKeyLoader_v15::setAnmTransform(J3DAnmTransformKey* animation, const J
+ 	animation->_20                = data->mRotationScale;
+ 	animation->mCurrentFrame      = 0.0f;
+ 
+-	animation->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTableOffset);
+-	animation->mScaleVals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleOffset);
+-	animation->mRotationVals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotationOffset);
+-	animation->mTranslationVals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTranslateOffset);
++	animation->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTableOffset);
++	animation->mScaleVals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleOffset);
++	animation->mRotationVals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotationOffset);
++	animation->mTranslationVals = JSUConvertOffsetToPtr<BEf32>(data, data->mTranslateOffset);
+ }
+ 
+ /**
+@@ -505,28 +517,28 @@ void J3DAnmKeyLoader_v15::setAnmTextureSRT(J3DAnmTextureSRTKey* animation, const
+ 	animation->mRotNum          = data->mRotationNum;
+ 	animation->mTransNum        = data->mTranslationNum;
+ 
+-	animation->mTable1           = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTableOffset);
+-	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMatIDOffset);
+-	animation->mUpdateMaterialName.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTab1Offset));
+-	animation->mUpdateTexMtxID   = JSUConvertOffsetToPtr<u8>(data, (void*)data->mUpdateTexMtxIDOffset);
+-	animation->mSRTCenter        = JSUConvertOffsetToPtr<Vec>(data, (void*)data->mSrtCenterOffset);
+-	animation->mScale1Vals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleValOffset);
+-	animation->mRotation1Vals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotValOffset);
+-	animation->mTranslation1Vals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTransValOffset);
++	animation->mTable1           = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTableOffset);
++	animation->mUpdateMaterialID = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMatIDOffset);
++	animation->mUpdateMaterialName.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTab1Offset));
++	animation->mUpdateTexMtxID   = JSUConvertOffsetToPtr<u8>(data, data->mUpdateTexMtxIDOffset);
++	animation->mSRTCenter        = JSUConvertOffsetToPtr<J3DVecBE>(data, data->mSrtCenterOffset);
++	animation->mScale1Vals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleValOffset);
++	animation->mRotation1Vals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotValOffset);
++	animation->mTranslation1Vals = JSUConvertOffsetToPtr<BEf32>(data, data->mTransValOffset);
+ 	if (data->mNameTab2Offset != 0) {
+-		animation->mPostUpdateMaterialName.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTab2Offset));
++		animation->mPostUpdateMaterialName.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTab2Offset));
+ 	}
+ 	animation->mPostTrackNum         = data->mPostTrackNum;
+ 	animation->_44                   = data->_36;
+ 	animation->_46                   = data->_38;
+ 	animation->_48                   = data->_3A;
+-	animation->mTransformKeyTable    = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTransformKeyTableOffset);
+-	animation->mPostUpdateMaterialID = JSUConvertOffsetToPtr<u16>(data, (void*)data->mPostUpdateMaterialIDOffset);
+-	animation->mPostUpdateTexMtxID   = JSUConvertOffsetToPtr<u8>(data, (void*)data->mPostUpdateTexMtxIDOffset);
+-	animation->mPostSRTCenter        = JSUConvertOffsetToPtr<Vec>(data, (void*)data->mPostSRTCenterOffset);
+-	animation->_4C                   = JSUConvertOffsetToPtr<f32>(data, (void*)data->_50);
+-	animation->_50                   = JSUConvertOffsetToPtr<s16>(data, (void*)data->_54);
+-	animation->_54                   = JSUConvertOffsetToPtr<f32>(data, (void*)data->_58);
++	animation->mTransformKeyTable    = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTransformKeyTableOffset);
++	animation->mPostUpdateMaterialID = JSUConvertOffsetToPtr<BEu16>(data, data->mPostUpdateMaterialIDOffset);
++	animation->mPostUpdateTexMtxID   = JSUConvertOffsetToPtr<u8>(data, data->mPostUpdateTexMtxIDOffset);
++	animation->mPostSRTCenter        = JSUConvertOffsetToPtr<J3DVecBE>(data, data->mPostSRTCenterOffset);
++	animation->_4C                   = JSUConvertOffsetToPtr<BEf32>(data, data->_50);
++	animation->_50                   = JSUConvertOffsetToPtr<BEs16>(data, data->_54);
++	animation->_54                   = JSUConvertOffsetToPtr<BEf32>(data, data->_58);
+ 
+ 	switch (data->mTexMtxCalcType) {
+ 	case 0:
+@@ -563,14 +575,14 @@ void J3DAnmKeyLoader_v15::setAnmColor(J3DAnmColorKey* animation, const J3DAnmCol
+ 	animation->_0E                = data->_12;
+ 	animation->_10                = data->_14;
+ 	animation->_12                = data->_16;
+-	animation->mTable             = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffset);
+-	animation->mRedValue          = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRValOffset);
+-	animation->mGreenValue        = JSUConvertOffsetToPtr<s16>(data, (void*)data->mGValOffset);
+-	animation->mBlueValue         = JSUConvertOffsetToPtr<s16>(data, (void*)data->mBValOffset);
+-	animation->mAlphaValue        = JSUConvertOffsetToPtr<s16>(data, (void*)data->mAValOffset);
+-	animation->mUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
++	animation->mTable             = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffset);
++	animation->mRedValue          = JSUConvertOffsetToPtr<BEs16>(data, data->mRValOffset);
++	animation->mGreenValue        = JSUConvertOffsetToPtr<BEs16>(data, data->mGValOffset);
++	animation->mBlueValue         = JSUConvertOffsetToPtr<BEs16>(data, data->mBValOffset);
++	animation->mAlphaValue        = JSUConvertOffsetToPtr<BEs16>(data, data->mAValOffset);
++	animation->mUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
+ 
+-	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	animation->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -593,8 +605,8 @@ void J3DAnmKeyLoader_v15::setAnmCluster(J3DAnmClusterKey* animation, const J3DAn
+ 	animation->mTotalFrameCount = data->mTotalFrameCount;
+ 	animation->mAttribute       = data->mAttribute;
+ 	animation->mCurrentFrame    = 0.0f;
+-	animation->mTables          = JSUConvertOffsetToPtr<J3DAnmClusterKeyTable>(data, (void*)data->mTableOffset);
+-	animation->mWeights         = JSUConvertOffsetToPtr<f32>(data, (void*)data->mWeightsOffset);
++	animation->mTables          = JSUConvertOffsetToPtr<J3DAnmClusterKeyTable>(data, data->mTableOffset);
++	animation->mWeights         = JSUConvertOffsetToPtr<BEf32>(data, data->mWeightsOffset);
+ }
+ 
+ /**
+@@ -618,29 +630,29 @@ void J3DAnmKeyLoader_v15::setAnmTevReg(J3DAnmTevRegKey* animation, const J3DAnmT
+ 	animation->mAttribute             = data->mAttribute;
+ 	animation->mCurrentFrame          = 0.0f;
+ 	animation->mCRegUpdateMaterialNum = data->mCRegUpdateMaterialNum;
+-	animation->mCRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmCRegKeyTable>(data, (void*)data->mCRegTableOffset);
+-	animation->mCRegUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mCRegUpdateMaterialIDOffset);
+-	animation->mCRegNameTable.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mCRegNameTabOffset));
++	animation->mCRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmCRegKeyTable>(data, data->mCRegTableOffset);
++	animation->mCRegUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mCRegUpdateMaterialIDOffset);
++	animation->mCRegNameTable.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mCRegNameTabOffset));
+ 	animation->mKRegUpdateMaterialNum = data->mKRegUpdateMaterialNum;
+-	animation->mKRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmKRegKeyTable>(data, (void*)data->mKRegTableOffset);
+-	animation->mKRegUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mKRegUpdateMaterialIDOffset);
+-	animation->mKRegNameTable.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mKRegNameTabOffset));
++	animation->mKRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmKRegKeyTable>(data, data->mKRegTableOffset);
++	animation->mKRegUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mKRegUpdateMaterialIDOffset);
++	animation->mKRegNameTable.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mKRegNameTabOffset));
+ 	animation->_10         = data->_10;
+ 	animation->_12         = data->_12;
+ 	animation->_14         = data->_14;
+ 	animation->_16         = data->_16;
+-	animation->mCRedVals   = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCRValuesOffset);
+-	animation->mCGreenVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCGValuesOffset);
+-	animation->mCBlueVals  = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCBValuesOffset);
+-	animation->mCAlphaVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCAValuesOffset);
++	animation->mCRedVals   = JSUConvertOffsetToPtr<BEs16>(data, data->mCRValuesOffset);
++	animation->mCGreenVals = JSUConvertOffsetToPtr<BEs16>(data, data->mCGValuesOffset);
++	animation->mCBlueVals  = JSUConvertOffsetToPtr<BEs16>(data, data->mCBValuesOffset);
++	animation->mCAlphaVals = JSUConvertOffsetToPtr<BEs16>(data, data->mCAValuesOffset);
+ 	animation->_18         = data->_18;
+ 	animation->_1A         = data->_1A;
+ 	animation->_1C         = data->_1C;
+ 	animation->_1E         = data->_1E;
+-	animation->mKRedVals   = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKRValuesOffset);
+-	animation->mKGreenVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKGValuesOffset);
+-	animation->mKBlueVals  = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKBValuesOffset);
+-	animation->mKAlphaVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKAValuesOffset);
++	animation->mKRedVals   = JSUConvertOffsetToPtr<BEs16>(data, data->mKRValuesOffset);
++	animation->mKGreenVals = JSUConvertOffsetToPtr<BEs16>(data, data->mKGValuesOffset);
++	animation->mKBlueVals  = JSUConvertOffsetToPtr<BEs16>(data, data->mKBValuesOffset);
++	animation->mKAlphaVals = JSUConvertOffsetToPtr<BEs16>(data, data->mKAValuesOffset);
+ }
+ 
+ /**
+@@ -666,24 +678,24 @@ void J3DAnmKeyLoader_v15::setAnmVtxColor(J3DAnmVtxColorKey* animation, const J3D
+ 	animation->mAnmTableNum[0]  = data->mAnmTableNum[0];
+ 	animation->mAnmTableNum[1]  = data->mAnmTableNum[1];
+ 
+-	animation->mTable[0]                = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffsets[0]);
+-	animation->mTable[1]                = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffsets[1]);
+-	animation->mAnmVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColoIndexDataOffset[0]);
+-	animation->mAnmVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColoIndexDataOffset[1]);
++	animation->mTable[0]                = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffsets[0]);
++	animation->mTable[1]                = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffsets[1]);
++	animation->mAnmVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColoIndexDataOffset[0]);
++	animation->mAnmVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColoIndexDataOffset[1]);
+ 
+-	u16* vtxColors0 = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffset[0]);
+-	u16* vtxColors1 = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffset[1]);
++	BEu16* vtxColors0 = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffset[0]);
++	BEu16* vtxColors1 = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffset[1]);
+ 
+ 	for (int i = 0; i < animation->mAnmTableNum[0]; i++) {
+-		animation->mAnmVtxColorIndexData[0][i].mData = (void*)(vtxColors0 + (u32)animation->mAnmVtxColorIndexData[0][i].mData);
++		animation->mAnmVtxColorIndexData[0][i].mIndices = vtxColors0 + animation->mAnmVtxColorIndexData[0][i].mData;
+ 	}
+ 
+ 	for (int i = 0; i < animation->mAnmTableNum[1]; i++) {
+-		animation->mAnmVtxColorIndexData[1][i].mData = (void*)(vtxColors1 + (u32)animation->mAnmVtxColorIndexData[1][i].mData);
++		animation->mAnmVtxColorIndexData[1][i].mIndices = vtxColors1 + animation->mAnmVtxColorIndexData[1][i].mData;
+ 	}
+ 
+-	animation->mRedVals   = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRValOffset);
+-	animation->mGreenVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mGValOffset);
+-	animation->mBlueVals  = JSUConvertOffsetToPtr<s16>(data, (void*)data->mBValOffset);
+-	animation->mAlphaVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mAValOffset);
++	animation->mRedVals   = JSUConvertOffsetToPtr<BEs16>(data, data->mRValOffset);
++	animation->mGreenVals = JSUConvertOffsetToPtr<BEs16>(data, data->mGValOffset);
++	animation->mBlueVals  = JSUConvertOffsetToPtr<BEs16>(data, data->mBValOffset);
++	animation->mAlphaVals = JSUConvertOffsetToPtr<BEs16>(data, data->mAValOffset);
+ }
+diff --git a/src/JSystem/J3D/J3DJointFactory.cpp b/src/JSystem/J3D/J3DJointFactory.cpp
+index 48bb1f1a7..4104ec72f 100644
+--- a/src/JSystem/J3D/J3DJointFactory.cpp
++++ b/src/JSystem/J3D/J3DJointFactory.cpp
+@@ -9,7 +9,7 @@
+ J3DJointFactory::J3DJointFactory(const J3DJointBlock& block)
+ {
+ 	mInitData = JSUConvertOffsetToPtr<J3DJointInitData>(&block, block.mJointInitData);
+-	mIndexMap = JSUConvertOffsetToPtr<u16>(&block, block.mRemapTableOffset);
++	mIndexMap = JSUConvertOffsetToPtr<BEu16>(&block, block.mRemapTableOffset);
+ }
+ 
+ /**
+diff --git a/src/JSystem/J3D/J3DJointTree.cpp b/src/JSystem/J3D/J3DJointTree.cpp
+index 3d0536d40..d8a14b8db 100644
+--- a/src/JSystem/J3D/J3DJointTree.cpp
++++ b/src/JSystem/J3D/J3DJointTree.cpp
+@@ -109,8 +109,8 @@ void J3DJointTree::findImportantMtxIndex()
+ 	const s32 wEvlpMtxNum       = getWEvlpMtxNum();
+ 	u32 tableIdx                = 0;
+ 	const u32 drawFullWgtMtxNum = getDrawFullWgtMtxNum();
+-	u16* wEvlpMixIndex          = getWEvlpMixIndex();
+-	const f32* wEvlpMixWeight   = getWEvlpMixWeight();
++	BEu16* wEvlpMixIndex        = getWEvlpMixIndex();
++	const BEf32* wEvlpMixWeight = getWEvlpMixWeight();
+ 	u16* wEvlpImportantMtxIdx   = getWEvlpImportantMtxIndex();
+ 
+ 	// Rigid matrices are easy.
+diff --git a/src/JSystem/J3D/J3DMaterialFactory.cpp b/src/JSystem/J3D/J3DMaterialFactory.cpp
+index d1b5c25ac..f06469fc8 100644
+--- a/src/JSystem/J3D/J3DMaterialFactory.cpp
++++ b/src/JSystem/J3D/J3DMaterialFactory.cpp
+@@ -20,13 +20,13 @@ J3DMaterialFactory::J3DMaterialFactory(const J3DMaterialBlock& block)
+ {
+ 	mMaterialNum   = block.mNumMaterials;
+ 	mInitData      = JSUConvertOffsetToPtr<J3DMaterialInitData>(&block, block.mMatEntryDataOffset);
+-	mMatRemapTable = JSUConvertOffsetToPtr<u16>(&block, block.mMatRemapTableOffset);
+-	if (block.mIndTextureInfoOffset != nullptr && (u32)block.mIndTextureInfoOffset - (u32)block.mStringTableOffset > 4) {
++	mMatRemapTable = JSUConvertOffsetToPtr<BEu16>(&block, block.mMatRemapTableOffset);
++	if (block.mIndTextureInfoOffset != 0 && (u32)block.mIndTextureInfoOffset - (u32)block.mStringTableOffset > 4) {
+ 		mIndInitData = JSUConvertOffsetToPtr<J3DIndInitData>(&block, block.mIndTextureInfoOffset);
+ 	} else {
+ 		mIndInitData = nullptr;
+ 	}
+-	mCullModeInfo         = JSUConvertOffsetToPtr<_GXCullMode>(&block, block.mCullModeInfoOffset);
++	mCullModeInfo         = JSUConvertOffsetToPtr<BEu32>(&block, block.mCullModeInfoOffset);
+ 	mMaterialColors       = JSUConvertOffsetToPtr<GXColor>(&block, block.mMatColorsOffset);
+ 	mNumColorChans        = JSUConvertOffsetToPtr<u8>(&block, block.mNumColorChansOffset);
+ 	mColorChanInfo        = JSUConvertOffsetToPtr<J3DColorChanInfo>(&block, block.mColorChanInfoOffset);
+@@ -35,23 +35,23 @@ J3DMaterialFactory::J3DMaterialFactory(const J3DMaterialBlock& block)
+ 	mTexGenNums           = JSUConvertOffsetToPtr<u8>(&block, block.mNumTexCoordsOffset);
+ 	mTexCoordInfo         = JSUConvertOffsetToPtr<J3DTexCoordInfo>(&block, block.mTexCoordInfoOffset);
+ 	mTexCoord2Info        = JSUConvertOffsetToPtr<J3DTexCoord2Info>(&block, block.mTexCoord2InfoOffset);
+-	mTexMtxInfo           = JSUConvertOffsetToPtr<J3DTexMtxInfo>(&block, block.mTexMtxInfoOffset);
+-	mTexMtxInfo2          = JSUConvertOffsetToPtr<J3DTexMtxInfo>(&block, block.mTexMtxInfo2Offset);
+-	mTextureRemapTable    = JSUConvertOffsetToPtr<u16>(&block, block.mTextureRemapTableOffset);
++	mTexMtxInfo           = JSUConvertOffsetToPtr<J3DTexMtxInfoBE>(&block, block.mTexMtxInfoOffset);
++	mTexMtxInfo2          = JSUConvertOffsetToPtr<J3DTexMtxInfoBE>(&block, block.mTexMtxInfo2Offset);
++	mTextureRemapTable    = JSUConvertOffsetToPtr<BEu16>(&block, block.mTextureRemapTableOffset);
+ 	mTevOrderInfo         = JSUConvertOffsetToPtr<J3DTevOrderInfo>(&block, block.mTevOrderInfoOffset);
+-	mTevColors            = JSUConvertOffsetToPtr<GXColorS10>(&block, block.mTevColorsOffset);
++	mTevColors            = JSUConvertOffsetToPtr<J3DGXColorS10BE>(&block, block.mTevColorsOffset);
+ 	mTevKColors           = JSUConvertOffsetToPtr<GXColor>(&block, block.mTevKColorsOffset);
+ 	mTevStageNums         = JSUConvertOffsetToPtr<u8>(&block, block.mNumTevStagesOffset);
+ 	mTevStageInfo         = JSUConvertOffsetToPtr<J3DTevStageInfo>(&block, block.mTevStageInfoOffset);
+ 	mTevSwapModeInfo      = JSUConvertOffsetToPtr<J3DTevSwapModeInfo>(&block, block.mTevSwapModeInfoOffset);
+ 	mTevSwapModeTableInfo = JSUConvertOffsetToPtr<J3DTevSwapModeTableInfo>(&block, block.mTevSwapModeTableInfoOffset);
+-	mFogInfo              = JSUConvertOffsetToPtr<J3DFogInfo>(&block, block.mFogInfoOffset);
++	mFogInfo              = JSUConvertOffsetToPtr<J3DFogInfoBE>(&block, block.mFogInfoOffset);
+ 	mAlphaCompInfo        = JSUConvertOffsetToPtr<J3DAlphaCompInfo>(&block, block.mAlphaCompInfoOffset);
+ 	mBlendInfo            = JSUConvertOffsetToPtr<J3DBlendInfo>(&block, block.mBlendInfoOffset);
+ 	mZModeInfo            = JSUConvertOffsetToPtr<J3DZModeInfo>(&block, block.mZModeInfoOffset);
+ 	mZCompareInfo         = JSUConvertOffsetToPtr<u8>(&block, block.mZCompareInfoOffset);
+ 	mDitherInfo           = JSUConvertOffsetToPtr<u8>(&block, block.mDitherInfoOffset);
+-	mNBTScaleInfo         = JSUConvertOffsetToPtr<J3DNBTScaleInfo>(&block, block.mNBTScaleInfoOffset);
++	mNBTScaleInfo         = JSUConvertOffsetToPtr<J3DNBTScaleInfoBE>(&block, block.mNBTScaleInfoOffset);
+ 
+ 	mDisplayLists = nullptr;
+ 	mPatchInfo    = nullptr;
+@@ -70,7 +70,7 @@ J3DMaterialFactory::J3DMaterialFactory(const J3DMaterialDLBlock& block)
+ 	mInitData     = nullptr;
+ 	mDisplayLists = JSUConvertOffsetToPtr<J3DDisplayListInit>(&block, block.mPacketOffset);
+ 	mPatchInfo    = JSUConvertOffsetToPtr<J3DPatchingInfo>(&block, block.mSubPacketLocationOffset);
+-	mCurrMtxInfo  = JSUConvertOffsetToPtr<J3DCurrentMtxInfo>(&block, block.mMatrixIndexOffset);
++	mCurrMtxInfo  = JSUConvertOffsetToPtr<J3DCurrentMtxInfoBE>(&block, block.mMatrixIndexOffset);
+ 	mPEModes      = JSUConvertOffsetToPtr<u8>(&block, block.mPixelEngineModesOffset);
+ }
+ 
+@@ -654,7 +654,7 @@ J3DGXColorS10 J3DMaterialFactory::newTevColor(int matID, int colID) const
+ 	J3DMaterialInitData& data = mInitData[mMatRemapTable[matID]];
+ 	u16 id                    = data.mTevColorIndex[colID];
+ 	if (id != 0xFFFF) {
+-		return mTevColors[id];
++		return (GXColorS10)mTevColors[id];
+ 	}
+ 	return j3dColor;
+ }
+diff --git a/src/JSystem/J3D/J3DMaterialFactory_v21.cpp b/src/JSystem/J3D/J3DMaterialFactory_v21.cpp
+index b44f21048..deafbaa1c 100644
+--- a/src/JSystem/J3D/J3DMaterialFactory_v21.cpp
++++ b/src/JSystem/J3D/J3DMaterialFactory_v21.cpp
+@@ -12,31 +12,31 @@ J3DMaterialFactory_v21::J3DMaterialFactory_v21(const J3DMaterialBlock_v21& matbl
+ 	mMaterialNum = matblock.mNumMaterials;
+ 
+ 	mInitData             = JSUConvertOffsetToPtr<J3DMaterialInitData_v21>(&matblock, matblock.mMatEntryDataOffset);
+-	mMatRemapTable        = JSUConvertOffsetToPtr<u16>(&matblock, matblock.mMatRemapTableOffset);
+-	mCullModeInfo         = JSUConvertOffsetToPtr<GXCullMode>(&matblock, matblock.mCullModeInfoOffset);
++	mMatRemapTable        = JSUConvertOffsetToPtr<BEu16>(&matblock, matblock.mMatRemapTableOffset);
++	mCullModeInfo         = JSUConvertOffsetToPtr<BEu32>(&matblock, matblock.mCullModeInfoOffset);
+ 	mColorData            = JSUConvertOffsetToPtr<GXColor>(&matblock, matblock.mMatColorsOffset);
+ 	mNumColorChans        = JSUConvertOffsetToPtr<u8>(&matblock, matblock.mNumColorChansOffset);
+ 	mColorChanInfo        = JSUConvertOffsetToPtr<J3DColorChanInfo>(&matblock, matblock.mColorChanInfoOffset);
+ 	mTexGenNums           = JSUConvertOffsetToPtr<u8>(&matblock, matblock.mNumTexCoordsOffset);
+ 	mTexCoordInfo         = JSUConvertOffsetToPtr<J3DTexCoordInfo>(&matblock, matblock.mTexCoordInfoOffset);
+ 	mTexCoord2Info        = JSUConvertOffsetToPtr<J3DTexCoord2Info>(&matblock, matblock.mTexCoord2InfoOffset);
+-	mTexMtxInfo           = JSUConvertOffsetToPtr<J3DTexMtxInfo>(&matblock, matblock.mTexMtxInfoOffset);
+-	mTexMtxInfo2          = JSUConvertOffsetToPtr<J3DTexMtxInfo>(&matblock, matblock.mTexMtxInfo2Offset);
+-	mTextureRemapTable    = JSUConvertOffsetToPtr<u16>(&matblock, matblock.mTextureRemapTableOffset);
++	mTexMtxInfo           = JSUConvertOffsetToPtr<J3DTexMtxInfoBE>(&matblock, matblock.mTexMtxInfoOffset);
++	mTexMtxInfo2          = JSUConvertOffsetToPtr<J3DTexMtxInfoBE>(&matblock, matblock.mTexMtxInfo2Offset);
++	mTextureRemapTable    = JSUConvertOffsetToPtr<BEu16>(&matblock, matblock.mTextureRemapTableOffset);
+ 	mTevOrderInfo         = JSUConvertOffsetToPtr<J3DTevOrderInfo>(&matblock, matblock.mTevOrderInfoOffset);
+-	mTevColors            = JSUConvertOffsetToPtr<GXColorS10>(&matblock, matblock.mTevColorsOffset);
++	mTevColors            = JSUConvertOffsetToPtr<J3DGXColorS10BE>(&matblock, matblock.mTevColorsOffset);
+ 	mTevKColors           = JSUConvertOffsetToPtr<GXColor>(&matblock, matblock.mTevKColorsOffset);
+ 	mTevStageNums         = JSUConvertOffsetToPtr<u8>(&matblock, matblock.mNumTevStagesOffset);
+ 	mTevStageInfo         = JSUConvertOffsetToPtr<J3DTevStageInfo>(&matblock, matblock.mTevStageInfoOffset);
+ 	mTevSwapModeInfo      = JSUConvertOffsetToPtr<J3DTevSwapModeInfo>(&matblock, matblock.mTevSwapModeInfoOffset);
+ 	mTevSwapModeTableInfo = JSUConvertOffsetToPtr<J3DTevSwapModeTableInfo>(&matblock, matblock.mTevSwapModeTableInfoOffset);
+-	mFogInfo              = JSUConvertOffsetToPtr<J3DFogInfo>(&matblock, matblock.mFogInfoOffset);
++	mFogInfo              = JSUConvertOffsetToPtr<J3DFogInfoBE>(&matblock, matblock.mFogInfoOffset);
+ 	mAlphaCompInfo        = JSUConvertOffsetToPtr<J3DAlphaCompInfo>(&matblock, matblock.mAlphaCompInfoOffset);
+ 	mBlendInfo            = JSUConvertOffsetToPtr<J3DBlendInfo>(&matblock, matblock.mBlendInfoOffset);
+ 	mZModeInfo            = JSUConvertOffsetToPtr<J3DZModeInfo>(&matblock, matblock.mZModeInfoOffset);
+ 	mZCompareInfo         = JSUConvertOffsetToPtr<u8>(&matblock, matblock.mZCompareInfoOffset);
+ 	mDitherInfo           = JSUConvertOffsetToPtr<u8>(&matblock, matblock.mDitherInfoOffset);
+-	mNBTScaleInfo         = JSUConvertOffsetToPtr<J3DNBTScaleInfo>(&matblock, matblock.mNBTScaleInfoOffset);
++	mNBTScaleInfo         = JSUConvertOffsetToPtr<J3DNBTScaleInfoBE>(&matblock, matblock.mNBTScaleInfoOffset);
+ }
+ 
+ /**
+@@ -329,7 +329,7 @@ J3DGXColorS10 J3DMaterialFactory_v21::newTevColor(int matID, int colID) const
+ 	j3dColor.a = defaultTevColor.a;
+ 	u16 id     = getMaterialInitData(matID).mTevColorIndex[colID];
+ 	if (id != 0xFFFF) {
+-		return mTevColors[id];
++		return (GXColorS10)mTevColors[id];
+ 	}
+ 	return j3dColor;
+ }
+diff --git a/src/JSystem/J3D/J3DModelLoader.cpp b/src/JSystem/J3D/J3DModelLoader.cpp
+index 152db1a1c..81e791014 100644
+--- a/src/JSystem/J3D/J3DModelLoader.cpp
++++ b/src/JSystem/J3D/J3DModelLoader.cpp
+@@ -6,6 +6,27 @@
+ #include "JSystem/J3D/J3DShapeFactory.h"
+ #include "JSystem/J3D/J3DJointFactory.h"
+ #include "JSystem/JSupport/JSU.h"
++
++#ifdef PIKMIN2_NATIVE
++// These structs overlay BMD/BDL file data and must keep the file layout.
++static_assert(sizeof(J3DFileHeader) == 0x20, "J3DFileHeader");
++static_assert(sizeof(J3DMaterialBlock) == 0x84, "J3DMaterialBlock");
++static_assert(sizeof(J3DMaterialBlock_v21) == 0x78, "J3DMaterialBlock_v21");
++static_assert(sizeof(J3DVertexBlock) == 0x40, "J3DVertexBlock");
++static_assert(sizeof(J3DShapeBlock) == 0x2C, "J3DShapeBlock");
++static_assert(sizeof(J3DVtxAttrFmtListBE) == 0x10, "J3DVtxAttrFmtListBE");
++static_assert(sizeof(J3DVtxDescListBE) == 0x8, "J3DVtxDescListBE");
++static_assert(sizeof(J3DJointInitData) == 0x40, "J3DJointInitData");
++static_assert(sizeof(J3DShapeInitData) == 0x28, "J3DShapeInitData");
++static_assert(sizeof(J3DShapeMtxInitData) == 0x8, "J3DShapeMtxInitData");
++static_assert(sizeof(J3DMaterialInitData) == 0x14C, "J3DMaterialInitData");
++static_assert(sizeof(J3DMaterialInitData_v21) == 0x138, "J3DMaterialInitData_v21");
++static_assert(sizeof(J3DIndInitData) == 0x138, "J3DIndInitData");
++static_assert(sizeof(J3DTexMtxInfoBE) == 0x64, "J3DTexMtxInfoBE");
++static_assert(sizeof(J3DFogInfoBE) == 0x2C, "J3DFogInfoBE");
++static_assert(sizeof(J3DNBTScaleInfoBE) == 0x10, "J3DNBTScaleInfoBE");
++static_assert(sizeof(ResTIMG) == 0x20, "ResTIMG");
++#endif
+ /**
+  * @note Address: 0x8006F894
+  * @note Size: 0x154
+@@ -213,9 +234,9 @@ void J3DModelLoader::setupBBoardInfo()
+ 	for (u16 i = 0; i < mModelData->getJointNum(); i++) {
+ 		J3DMaterial* material = mModelData->mJointTree.mJoints[i]->mMaterial;
+ 		if (material) {
+-			u16 id                     = material->mShape->mId;
+-			u16* initDataIndexToIDMap  = JSUConvertOffsetToPtr<u16>(mShapeBlock, mShapeBlock->mRemapTableOffset);
+-			J3DShapeInitData* initData = JSUConvertOffsetToPtr<J3DShapeInitData>(mShapeBlock, mShapeBlock->mShapeDataOffset);
++			u16 id                      = material->mShape->mId;
++			BEu16* initDataIndexToIDMap = JSUConvertOffsetToPtr<BEu16>(mShapeBlock, mShapeBlock->mRemapTableOffset);
++			J3DShapeInitData* initData  = JSUConvertOffsetToPtr<J3DShapeInitData>(mShapeBlock, mShapeBlock->mShapeDataOffset);
+ 			J3DJoint* joint;
+ 			switch (initData[initDataIndexToIDMap[id]].mShapeMtxType) {
+ 			case J3DShapeMtx_Base:
+@@ -271,11 +292,11 @@ void J3DModelLoader::readInformation(const J3DModelInfoBlock* block, u32 flags)
+  * @note Address: N/A
+  * @note Size: 0x2C
+  */
+-GXCompType getFmtType(GXVtxAttrFmtList* fmtList, GXAttr i_attr)
++GXCompType getFmtType(J3DVtxAttrFmtListBE* fmtList, GXAttr i_attr)
+ {
+ 	for (; fmtList->mAttr != GX_VA_NULL; fmtList++) {
+ 		if (fmtList->mAttr == i_attr) {
+-			return fmtList->mType;
++			return fmtList->getType();
+ 		}
+ 	}
+ 	return GX_F32;
+@@ -290,7 +311,7 @@ void J3DModelLoader::readVertex(const J3DVertexBlock* block)
+ {
+ 	J3DModelData* model       = mModelData;
+ 	J3DVertexData* vertData   = model->getVertexData();
+-	vertData->mVtxAttrFmtList = JSUConvertOffsetToPtr<GXVtxAttrFmtList>(block, block->mVertexFormatOffset);
++	vertData->mVtxAttrFmtList = JSUConvertOffsetToPtr<J3DVtxAttrFmtListBE>(block, block->mVertexFormatOffset);
+ 	vertData->mVtxPos         = JSUConvertOffsetToPtr<void>(block, block->mPositionDataOffset);
+ 	vertData->mVtxNorm        = JSUConvertOffsetToPtr<void>(block, block->mNormalDataOffset);
+ 	vertData->mVtxNBT         = JSUConvertOffsetToPtr<void>(block, block->mNBTDataOffset);
+@@ -351,9 +372,9 @@ void J3DModelLoader::readEnvelop(const J3DEnvelopeBlock* block)
+ {
+ 	mModelData->getJointTree().mEnvelopeCnt       = block->mCount;
+ 	mModelData->getJointTree().mEnvelopeMixCnt    = JSUConvertOffsetToPtr<u8>(block, block->mJointCountTableOffset);
+-	mModelData->getJointTree().mEnvelopeMixIdx    = JSUConvertOffsetToPtr<u16>(block, block->mIndexTableOffset);
+-	mModelData->getJointTree().mEnvelopeMixWeight = JSUConvertOffsetToPtr<f32>(block, block->mWeightTableOffset);
+-	mModelData->getJointTree().mInvJointMtx       = JSUConvertOffsetToPtr<Mtx>(block, block->mInvBindTableOffset);
++	mModelData->getJointTree().mEnvelopeMixIdx    = JSUConvertOffsetToPtr<BEu16>(block, block->mIndexTableOffset);
++	mModelData->getJointTree().mEnvelopeMixWeight = JSUConvertOffsetToPtr<BEf32>(block, block->mWeightTableOffset);
++	mModelData->getJointTree().mInvJointMtx       = JSUConvertOffsetToPtr<J3DMtxBE>(block, block->mInvBindTableOffset);
+ }
+ 
+ /**
+@@ -366,7 +387,7 @@ void J3DModelLoader::readDraw(const J3DDrawBlock* block)
+ 	tree.mMtxData.mCount = block->mCount - tree.mEnvelopeCnt;
+ 
+ 	tree.mMtxData.mDrawMtxFlag = JSUConvertOffsetToPtr<u8>(block, block->mMatrixTypeArrayOffset);
+-	tree.mMtxData.mDrawMtxIdx  = JSUConvertOffsetToPtr<u16>(block, block->mDataArrayOffset);
++	tree.mMtxData.mDrawMtxIdx  = JSUConvertOffsetToPtr<BEu16>(block, block->mDataArrayOffset);
+ 
+ 	u16 i;
+ 	for (i = 0; i < tree.mMtxData.mCount; i++) {
+@@ -389,7 +410,7 @@ void J3DModelLoader::readJoint(const J3DJointBlock* block)
+ 	J3DJointFactory factory(*block);
+ 	mModelData->getJointTree().mJointCnt = block->mCount;
+ 	if (block->mNameTableOffset != 0) {
+-		mModelData->getJointTree().mNametab = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, (const void*)block->mNameTableOffset));
++		mModelData->getJointTree().mNametab = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, block->mNameTableOffset));
+ 	} else {
+ 		mModelData->getJointTree().mNametab = nullptr;
+ 	}
+@@ -409,7 +430,7 @@ void J3DModelLoader_v26::readMaterial(const J3DMaterialBlock* block, u32 flags)
+ 	J3DMaterialFactory factory(*block);
+ 	mMaterialTable->mMaterialNum       = block->mNumMaterials;
+ 	mMaterialTable->mUniqueMaterialNum = factory.countUniqueMaterials();
+-	if (block->mStringTableOffset != nullptr) {
++	if (block->mStringTableOffset != 0) {
+ 		mMaterialTable->mMaterialNames = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, block->mStringTableOffset));
+ 	} else {
+ 		mMaterialTable->mMaterialNames = nullptr;
+@@ -451,7 +472,7 @@ void J3DModelLoader_v21::readMaterial_v21(const J3DMaterialBlock_v21* block, u32
+ 	J3DMaterialFactory_v21 factory(*block);
+ 	mMaterialTable->mMaterialNum       = block->mNumMaterials;
+ 	mMaterialTable->mUniqueMaterialNum = factory.countUniqueMaterials();
+-	if (block->mIndTexInfoOffset != nullptr) {
++	if (block->mIndTexInfoOffset != 0) {
+ 		mMaterialTable->mMaterialNames = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, block->mIndTexInfoOffset));
+ 	} else {
+ 		mMaterialTable->mMaterialNames = nullptr;
+@@ -497,7 +518,7 @@ void J3DModelLoader::readShape(const J3DShapeBlock* block, u32 flags)
+ 
+ 	model->mShapeTable.mCount = block->mShapeNum;
+ 	if (block->mNameTableOffset) {
+-		model->mShapeTable.mNames = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, (const void*)block->mNameTableOffset));
++		model->mShapeTable.mNames = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, block->mNameTableOffset));
+ 	} else {
+ 		model->mShapeTable.mNames = nullptr;
+ 	}
+@@ -505,7 +526,7 @@ void J3DModelLoader::readShape(const J3DShapeBlock* block, u32 flags)
+ 	factory.allocVcdVatCmdBuffer(model->mShapeTable.mCount);
+ 
+ 	J3DModelHierarchy const* hierarchy_entry = model->getHierarchy();
+-	GXVtxDescList* vtxDescList               = nullptr;
++	J3DVtxDescListBE* vtxDescList            = nullptr;
+ 	for (J3DModelHierarchy* hier = mModelData->mJointTree.mHierarchy; hier->mType; hier++) {
+ 		if (hier->mType == 0x12) {
+ 			model->mShapeTable.mItems[hier->mValue] = factory.create(hier->mValue, flags, vtxDescList);
+diff --git a/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp b/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
+index a34adb2fa..a4e96d759 100644
+--- a/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
++++ b/src/JSystem/J3D/J3DModelLoaderCalcSize.cpp
+@@ -237,7 +237,7 @@ size_t J3DModelLoader_v26::calcSizeMaterial(const J3DMaterialBlock* block, u32 f
+ 	J3DMaterialFactory factory(*block);
+ 	u32 count       = block->mNumMaterials;
+ 	u16 uniqueCount = factory.countUniqueMaterials();
+-	if (block->mStringTableOffset != nullptr) {
++	if (block->mStringTableOffset != 0) {
+ 		size += 0x10;
+ 	}
+ 	size += (count * sizeof(J3DMaterial*));
+diff --git a/src/JSystem/J3D/J3DMtxBuffer.cpp b/src/JSystem/J3D/J3DMtxBuffer.cpp
+index cbf69fd21..bd9bda0e9 100644
+--- a/src/JSystem/J3D/J3DMtxBuffer.cpp
++++ b/src/JSystem/J3D/J3DMtxBuffer.cpp
+@@ -4,6 +4,13 @@
+ #include "JSystem/J3D/J3DMtxBuffer.h"
+ #ifdef PIKMIN2_NATIVE
+ #include "native/ppc_paired.h"
++
++// psq_l from the big-endian inverse bind matrices of EVP1.
++static inline ps_reg psq_l_be(const J3DMtxBE* base, long offset)
++{
++	const BEf32* p = (const BEf32*)((const char*)base + offset);
++	return ps_pair(p[0], p[1]);
++}
+ #endif
+ #include "JSystem/J3D/J3DModel.h"
+ #include "JSystem/J3D/J3DModelLoader.h"
+@@ -214,14 +221,14 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx()
+ {
+ 	MtxP weightAnmMtx;
+ 	Mtx* worldMtx;
+-	Mtx* invMtx;
++	J3DMtxBE* invMtx;
+ 	int jointIdx;
+ 	int mixIdx;
+ 	int mixCount;
+ 	int envelopeIdx;
+ 	int envelopeCount;
+-	u16* indices;
+-	f32* weights;
++	BEu16* indices;
++	BEf32* weights;
+ 	u8* scaleFlags;
+ 	ps_reg weight, world0XY, scratch0, world1XY, world1ZW, world2XY, world2ZW, scratch1, inverseRow1, inverseRow2;
+ 	ps_reg sum0XY, sum0ZW, sum1XY, sum1ZW, sum2XY, sum2ZW;
+@@ -248,18 +255,18 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx()
+ 			invMtx   = &mJointTree->getInvJointMtx((u16)jointIdx);
+ 			worldMtx = &mWorldMatrices[jointIdx];
+ 			weights++;
+-			weight        = ps_lfs(weights, 0);
+-			scratch0      = psq_l(invMtx, 0);
++			weight        = ps_fill(*weights);
++			scratch0      = psq_l_be(invMtx, 0);
+ 			world0XY      = psq_l(worldMtx, 0);
+ 			world1XY      = psq_l(worldMtx, 16);
+ 			product0XY    = ps_muls0(scratch0, world0XY);
+-			inverseRow1   = psq_l(invMtx, 16);
++			inverseRow1   = psq_l_be(invMtx, 16);
+ 			product1XY    = ps_muls0(scratch0, world1XY);
+ 			world2XY      = psq_l(worldMtx, 32);
+-			scratch1      = psq_l(invMtx, 8);
++			scratch1      = psq_l_be(invMtx, 8);
+ 			product2XY    = ps_muls0(scratch0, world2XY);
+ 			product0XY    = ps_madds1(inverseRow1, world0XY, product0XY);
+-			inverseRow2   = psq_l(invMtx, 32);
++			inverseRow2   = psq_l_be(invMtx, 32);
+ 			scratch0      = psq_l(worldMtx, 8);
+ 			product1XY    = ps_madds1(inverseRow1, world1XY, product1XY);
+ 			world1ZW      = psq_l(worldMtx, 24);
+@@ -267,11 +274,11 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx()
+ 			product2XY    = ps_madds1(inverseRow1, world2XY, product2XY);
+ 			world2ZW      = psq_l(worldMtx, 40);
+ 			product1XY    = ps_madds0(inverseRow2, world1ZW, product1XY);
+-			inverseRow1   = psq_l(invMtx, 24);
++			inverseRow1   = psq_l_be(invMtx, 24);
+ 			product0ZW    = ps_muls0(scratch1, world0XY);
+ 			product1ZW    = ps_muls0(scratch1, world1XY);
+ 			product2XY    = ps_madds0(inverseRow2, world2ZW, product2XY);
+-			inverseRow2ZW = psq_l(invMtx, 40);
++			inverseRow2ZW = psq_l_be(invMtx, 40);
+ 			sum0XY        = ps_madds0(product0XY, weight, sum0XY);
+ 			scratch1      = ps_muls0(scratch1, world2XY);
+ 			product0ZW    = ps_madds1(inverseRow1, world0XY, product0ZW);
+diff --git a/src/JSystem/J3D/J3DShape.cpp b/src/JSystem/J3D/J3DShape.cpp
+index 4ec813eda..1b580f8e9 100644
+--- a/src/JSystem/J3D/J3DShape.cpp
++++ b/src/JSystem/J3D/J3DShape.cpp
+@@ -84,7 +84,7 @@ bool J3DShape::isSameVcdVatCmd(J3DShape* other)
+  */
+ void J3DShape::makeVtxArrayCmd()
+ {
+-	GXVtxAttrFmtList* vtxAttr = mVtxData->getVtxAttrFmtList();
++	J3DVtxAttrFmtListBE* vtxAttr = mVtxData->getVtxAttrFmtList();
+ 
+ 	u8 stride[0x0C];
+ 	void* array[0x0C];
+@@ -102,7 +102,7 @@ void J3DShape::makeVtxArrayCmd()
+ 				stride[vtxAttr->mAttr - GX_VA_POS] = 0x06;
+ 			array[vtxAttr->mAttr - GX_VA_POS] = mVtxData->getVtxPosArray();
+ 			mVtxData->setVtxPosFrac(vtxAttr->mFrac);
+-			mVtxData->setVtxPosType(vtxAttr->mType);
++			mVtxData->setVtxPosType(vtxAttr->getType());
+ 		} break;
+ 		case GX_VA_NRM: {
+ 			if (vtxAttr->mType == GX_F32)
+@@ -111,7 +111,7 @@ void J3DShape::makeVtxArrayCmd()
+ 				stride[vtxAttr->mAttr - GX_VA_POS] = 0x06;
+ 			array[vtxAttr->mAttr - GX_VA_POS] = mVtxData->getVtxNrmArray();
+ 			mVtxData->setVtxNrmFrac(vtxAttr->mFrac);
+-			mVtxData->setVtxNrmType(vtxAttr->mType);
++			mVtxData->setVtxNrmType(vtxAttr->getType());
+ 		} break;
+ 		case GX_VA_CLR0:
+ 		case GX_VA_CLR1: {
+@@ -137,8 +137,8 @@ void J3DShape::makeVtxArrayCmd()
+ 		}
+ 	}
+ 
+-	GXVtxDescList* vtxDesc = mVtxDesc;
+-	mHasPNMTXIdx           = false;
++	J3DVtxDescListBE* vtxDesc = mVtxDesc;
++	mHasPNMTXIdx              = false;
+ 	for (; vtxDesc->mAttr != GX_VA_NULL; vtxDesc++) {
+ 		if (vtxDesc->mAttr == GX_VA_NBT && vtxDesc->mType != GX_NONE) {
+ 			mHasNBT = true;
+@@ -175,9 +175,35 @@ void J3DShape::makeVcdVatCmd()
+ 	GDCurrentDL gdl_obj;
+ 	GDInitGDLObj(&gdl_obj, mVcdVatCmd, kVcdVatDLSize);
+ 	__GDSetCurrent(&gdl_obj);
++#ifdef PIKMIN2_NATIVE
++	// GD and J3DGD read the lists as native GX structs; SHP1 and VTX1 hold them big-endian.
++	GXVtxDescList vtxDesc[GX_VA_MAX_ATTR + 1];
++	for (int i = 0;; i++) {
++		vtxDesc[i].mAttr = mVtxDesc[i].getAttr();
++		vtxDesc[i].mType = mVtxDesc[i].getType();
++		if (vtxDesc[i].mAttr == GX_VA_NULL) {
++			break;
++		}
++	}
++	GXVtxAttrFmtList vtxAttrFmt[GX_VA_MAX_ATTR + 1];
++	J3DVtxAttrFmtListBE* fileAttrFmt = mVtxData->getVtxAttrFmtList();
++	for (int i = 0;; i++) {
++		vtxAttrFmt[i].mAttr  = fileAttrFmt[i].getAttr();
++		vtxAttrFmt[i].mCount = fileAttrFmt[i].getCount();
++		vtxAttrFmt[i].mType  = fileAttrFmt[i].getType();
++		vtxAttrFmt[i].mFrac  = fileAttrFmt[i].mFrac;
++		if (vtxAttrFmt[i].mAttr == GX_VA_NULL) {
++			break;
++		}
++	}
++	GDSetVtxDescv(vtxDesc);
++	makeVtxArrayCmd();
++	J3DGDSetVtxAttrFmtv(GX_VTXFMT0, vtxAttrFmt, mHasNBT);
++#else
+ 	GDSetVtxDescv(mVtxDesc);
+ 	makeVtxArrayCmd();
+ 	J3DGDSetVtxAttrFmtv(GX_VTXFMT0, mVtxData->getVtxAttrFmtList(), mHasNBT);
++#endif
+ 	GDPadCurr32();
+ 	GDFlushCurrToMem();
+ 	__GDSetCurrent(nullptr);
+diff --git a/src/JSystem/J3D/J3DShapeFactory.cpp b/src/JSystem/J3D/J3DShapeFactory.cpp
+index c24342701..23ed22082 100644
+--- a/src/JSystem/J3D/J3DShapeFactory.cpp
++++ b/src/JSystem/J3D/J3DShapeFactory.cpp
+@@ -12,9 +12,9 @@
+  */
+ J3DShapeFactory::J3DShapeFactory(const J3DShapeBlock& block)
+     : mInitData(JSUConvertOffsetToPtr<J3DShapeInitData>(&block, block.mShapeDataOffset))
+-    , mInitDataIndices(JSUConvertOffsetToPtr<u16>(&block, block.mRemapTableOffset))
+-    , mVtxDescLists(JSUConvertOffsetToPtr<_GXVtxDescList>(&block, block.mAttribTableOffset))
+-    , mMtxTable(JSUConvertOffsetToPtr<u16>(&block, block.mMatrixTableOffset))
++    , mInitDataIndices(JSUConvertOffsetToPtr<BEu16>(&block, block.mRemapTableOffset))
++    , mVtxDescLists(JSUConvertOffsetToPtr<J3DVtxDescListBE>(&block, block.mAttribTableOffset))
++    , mMtxTable(JSUConvertOffsetToPtr<BEu16>(&block, block.mMatrixTableOffset))
+     , mDisplayListData(JSUConvertOffsetToPtr<u8>(&block, block.mPrimDataOffset))
+     , mMtxInitData(JSUConvertOffsetToPtr<J3DShapeMtxInitData>(&block, block.mMatrixInitDataOffset))
+     , mDrawInitData(JSUConvertOffsetToPtr<J3DShapeDrawInitData>(&block, block.mMtxGroupTableOffset))
+@@ -26,7 +26,7 @@ J3DShapeFactory::J3DShapeFactory(const J3DShapeBlock& block)
+  * @note Address: 0x80071DC0
+  * @note Size: 0x1B4
+  */
+-J3DShape* J3DShapeFactory::create(int id, u32 flags, GXVtxDescList* vtxDescList)
++J3DShape* J3DShapeFactory::create(int id, u32 flags, J3DVtxDescListBE* vtxDescList)
+ {
+ 	J3DShape* shape     = new J3DShape();
+ 	shape->mMtxGroupNum = getMtxGroupNum(id);
+diff --git a/src/JSystem/J3D/J3DShapeMtx.cpp b/src/JSystem/J3D/J3DShapeMtx.cpp
+index 87617afa5..8993b257a 100644
+--- a/src/JSystem/J3D/J3DShapeMtx.cpp
++++ b/src/JSystem/J3D/J3DShapeMtx.cpp
+@@ -371,7 +371,13 @@ void J3DShapeMtxConcatView::loadMtxConcatView_PNGP_LOD(int slot, u16 drawIdx) co
+ {
+ 	Mtx mtx;
+ 	PSMTXConcat(*j3dSys.getShapePacket()->getBaseMtxPtr(), j3dSys.getModelDrawMtx(drawIdx), mtx);
++#ifdef PIKMIN2_NATIVE
++	Mtx invJointMtx;
++	J3DConvertMtx(j3dSys.mModel->getModelData()->getInvJointMtx(drawIdx), invJointMtx);
++	PSMTXConcat(mtx, invJointMtx, mtx);
++#else
+ 	PSMTXConcat(mtx, j3dSys.mModel->getModelData()->getInvJointMtx(drawIdx), mtx);
++#endif
+ 	J3DDifferedTexMtx::load(mtx);
+ 	J3DFifoLoadPosMtxImm(mtx, slot * 3);
+ 	loadNrmMtx(slot, drawIdx, mtx);
+diff --git a/src/JSystem/J3D/J3DSkinDeform.cpp b/src/JSystem/J3D/J3DSkinDeform.cpp
+index 3da58f7f4..5ee708ef6 100644
+--- a/src/JSystem/J3D/J3DSkinDeform.cpp
++++ b/src/JSystem/J3D/J3DSkinDeform.cpp
+@@ -48,7 +48,7 @@ void J3DVtxColorCalc::calc(J3DVertexBuffer* buffer)
+ 			mAnmVtxColor->getColor(0, i, (GXColor*)&color);
+ 			J3DAnmVtxColorIndexData* idxData = mAnmVtxColor->getAnmVtxColorIndexData(0, i);
+ 			for (u32 j = 0; j < (u16)idxData->mNum; j++) {
+-				((u32*)var2)[reinterpret_cast<u16*>(idxData->mData)[j]] = color; // mData may be u16*
++				((u32*)var2)[idxData->mIndices.get()[j]] = color;
+ 			}
+ 		}
+ 		DCStoreRange(var2, buffer->getVertexData()->getColNum() * 4);
+diff --git a/src/JSystem/J3D/J3DTevs.cpp b/src/JSystem/J3D/J3DTevs.cpp
+index 83ccf570a..93cd365e0 100644
+--- a/src/JSystem/J3D/J3DTevs.cpp
++++ b/src/JSystem/J3D/J3DTevs.cpp
+@@ -402,7 +402,12 @@ bool isTexNoReg(void* ptr)
+  */
+ u16 getTexNoReg(void* p1)
+ {
++#ifdef PIKMIN2_NATIVE
++	// Display lists hold big-endian words.
++	return read_be<u32>(static_cast<u8*>(p1) + 1);
++#else
+ 	return *(u32*)(static_cast<u8*>(p1) + 1);
++#endif
+ }
+ 
+ /**

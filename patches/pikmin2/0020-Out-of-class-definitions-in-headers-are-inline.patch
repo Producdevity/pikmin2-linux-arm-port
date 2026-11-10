@@ -1,0 +1,370 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:49:39 +0100
+Subject: [PATCH] Out-of-class definitions in headers are inline
+
+---
+ include/Container.h                   |  2 +-
+ include/InfoList.h                    | 16 +++++++--------
+ include/JSystem/JAudio/JAI/JAIBasic.h | 10 +++++-----
+ include/MonoObjectMgr.h               | 28 +++++++++++++--------------
+ include/ObjectMgr.h                   | 16 +++++++--------
+ include/ebi/FileSelect.h              |  2 +-
+ 6 files changed, 37 insertions(+), 37 deletions(-)
+
+diff --git a/include/Container.h b/include/Container.h
+index 597bc141c..7bcd5bf99 100644
+--- a/include/Container.h
++++ b/include/Container.h
+@@ -41,7 +41,7 @@ struct Container : public GenericContainer {
+ };
+ 
+ template <typename T>
+-void* Container<T>::getObject(void* index)
++inline void* Container<T>::getObject(void* index)
+ {
+ 	return get(index);
+ }
+diff --git a/include/InfoList.h b/include/InfoList.h
+index 2e34cc709..29253afd4 100644
+--- a/include/InfoList.h
++++ b/include/InfoList.h
+@@ -95,7 +95,7 @@ struct InfoMgr : public InfoMgrBase {
+ };
+ 
+ template <typename Owner, typename List>
+-void InfoMgr<Owner, List>::update()
++inline void InfoMgr<Owner, List>::update()
+ {
+ 	List* current;
+ 	List* next = (mActiveList).mNext;
+@@ -112,7 +112,7 @@ void InfoMgr<Owner, List>::update()
+ }
+ 
+ template <typename Owner, typename List>
+-void InfoMgr<Owner, List>::draw(Graphics& gfx)
++inline void InfoMgr<Owner, List>::draw(Graphics& gfx)
+ {
+ 	List* cList = mActiveList.mNext;
+ 	if (mActiveList.mNext) {
+@@ -123,7 +123,7 @@ void InfoMgr<Owner, List>::draw(Graphics& gfx)
+ }
+ 
+ template <typename Owner, typename List>
+-List* InfoMgr<Owner, List>::search(List* list, Owner* owner)
++inline List* InfoMgr<Owner, List>::search(List* list, Owner* owner)
+ {
+ 	FOREACH_NODE(List, list, cList)
+ 	{
+@@ -135,7 +135,7 @@ List* InfoMgr<Owner, List>::search(List* list, Owner* owner)
+ }
+ 
+ template <typename Owner, typename List>
+-List* InfoMgr<Owner, List>::regist(Owner* owner)
++inline List* InfoMgr<Owner, List>::regist(Owner* owner)
+ {
+ 	List* list = mActiveList.find(owner);
+ 
+@@ -150,7 +150,7 @@ List* InfoMgr<Owner, List>::regist(Owner* owner)
+ }
+ 
+ template <typename Owner, typename List>
+-void InfoMgr<Owner, List>::scratch(Owner* owner)
++inline void InfoMgr<Owner, List>::scratch(Owner* owner)
+ {
+ 	List* list = search(mActiveList.mNext, owner);
+ 	if (list) {
+@@ -159,7 +159,7 @@ void InfoMgr<Owner, List>::scratch(Owner* owner)
+ }
+ 
+ template <typename Owner, typename List>
+-void InfoMgr<Owner, List>::addActiveList(List* list)
++inline void InfoMgr<Owner, List>::addActiveList(List* list)
+ {
+ 	list->pop();
+ 
+@@ -173,7 +173,7 @@ void InfoMgr<Owner, List>::addActiveList(List* list)
+ }
+ 
+ template <typename Owner, typename List>
+-void InfoMgr<Owner, List>::addInactiveList(List* list)
++inline void InfoMgr<Owner, List>::addInactiveList(List* list)
+ {
+ 	list->mOwner = nullptr;
+ 	list->pop();
+@@ -188,7 +188,7 @@ void InfoMgr<Owner, List>::addInactiveList(List* list)
+ }
+ 
+ template <typename Owner, typename List>
+-InfoMgr<Owner, List>::InfoMgr(int num)
++inline InfoMgr<Owner, List>::InfoMgr(int num)
+ {
+ 	mCount = num;
+ 	for (int i = 0; i < mCount; i++) {
+diff --git a/include/JSystem/JAudio/JAI/JAIBasic.h b/include/JSystem/JAudio/JAI/JAIBasic.h
+index 37c7e4f62..26e5b2456 100644
+--- a/include/JSystem/JAudio/JAI/JAIBasic.h
++++ b/include/JSystem/JAudio/JAI/JAIBasic.h
+@@ -126,14 +126,14 @@ struct JAIBasic {
+ };
+ 
+ template <typename T>
+-void JAIBasic::startSoundVecT(u32 id, T** handlePtr, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
++inline void JAIBasic::startSoundVecT(u32 id, T** handlePtr, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
+ {
+ 	JAInter::Actor actor(position, infoIndex);
+ 	startSoundActorT(id, handlePtr, &actor, fadeTime, camId);
+ }
+ 
+ template <typename T>
+-void JAIBasic::startSoundActorT(u32 id, T** handlePtr, JAInter::Actor* actor, u32 fadeTime, u8 camId)
++inline void JAIBasic::startSoundActorT(u32 id, T** handlePtr, JAInter::Actor* actor, u32 fadeTime, u8 camId)
+ {
+ 	JAInter::SoundInfo* info = JAInter::SoundTable::getInfoPointer(id);
+ 	if (info) {
+@@ -142,7 +142,7 @@ void JAIBasic::startSoundActorT(u32 id, T** handlePtr, JAInter::Actor* actor, u3
+ }
+ 
+ template <typename T>
+-void JAIBasic::startSoundVecReturnHandleT(T** handlePtr, u32 soundID, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
++inline void JAIBasic::startSoundVecReturnHandleT(T** handlePtr, u32 soundID, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
+ {
+ 	T* tempHandle[1];
+ 	*tempHandle = nullptr;
+@@ -157,7 +157,7 @@ void JAIBasic::startSoundVecReturnHandleT(T** handlePtr, u32 soundID, Vec* posit
+ }
+ 
+ template <typename T>
+-void JAIBasic::startSoundActorReturnHandleT(T** handlePtr, u32 soundID, JAInter::Actor* actor, u32 fadeTime, u8 camId)
++inline void JAIBasic::startSoundActorReturnHandleT(T** handlePtr, u32 soundID, JAInter::Actor* actor, u32 fadeTime, u8 camId)
+ {
+ 	T* tempHandle[1];
+ 	*tempHandle = nullptr;
+@@ -172,7 +172,7 @@ void JAIBasic::startSoundActorReturnHandleT(T** handlePtr, u32 soundID, JAInter:
+ }
+ 
+ template <typename T>
+-void JAIBasic::prepareSoundVecT(u32 soundID, T** handlePtr, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
++inline void JAIBasic::prepareSoundVecT(u32 soundID, T** handlePtr, Vec* position, u32 fadeTime, u32 infoIndex, u8 camId)
+ {
+ 	JAIBasic::startSoundVecT(soundID, handlePtr, position, fadeTime, infoIndex, camId);
+ 	if (*handlePtr) {
+diff --git a/include/MonoObjectMgr.h b/include/MonoObjectMgr.h
+index 080f7283d..c801827d3 100644
+--- a/include/MonoObjectMgr.h
++++ b/include/MonoObjectMgr.h
+@@ -66,7 +66,7 @@ struct MonoObjectMgr : public ObjectMgr<T> {
+ };
+ 
+ template <typename T>
+-MonoObjectMgr<T>::MonoObjectMgr()
++inline MonoObjectMgr<T>::MonoObjectMgr()
+ {
+ 	this->_18          = 1;
+ 	mMax         = 0;
+@@ -76,7 +76,7 @@ MonoObjectMgr<T>::MonoObjectMgr()
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::alloc(int count)
++inline void MonoObjectMgr<T>::alloc(int count)
+ {
+ 	mArray       = new T[count];
+ 	mMax         = count;
+@@ -95,7 +95,7 @@ void MonoObjectMgr<T>::alloc(int count)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::kill(T* item)
++inline void MonoObjectMgr<T>::kill(T* item)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (&mArray[i] == item) {
+@@ -107,7 +107,7 @@ void MonoObjectMgr<T>::kill(T* item)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::resetMgr()
++inline void MonoObjectMgr<T>::resetMgr()
+ {
+ 	mArray       = nullptr;
+ 	mMax         = 0;
+@@ -116,7 +116,7 @@ void MonoObjectMgr<T>::resetMgr()
+ }
+ 
+ template <typename T>
+-int MonoObjectMgr<T>::getEmptyIndex()
++inline int MonoObjectMgr<T>::getEmptyIndex()
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == true) {
+@@ -127,7 +127,7 @@ int MonoObjectMgr<T>::getEmptyIndex()
+ }
+ 
+ template <typename T>
+-T* MonoObjectMgr<T>::birth()
++inline T* MonoObjectMgr<T>::birth()
+ {
+ 	int index = getEmptyIndex();
+ 	if (index != -1) {
+@@ -140,7 +140,7 @@ T* MonoObjectMgr<T>::birth()
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doAnimation() // _64 (weak, thunk at _34)
++inline void MonoObjectMgr<T>::doAnimation() // _64 (weak, thunk at _34)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -150,7 +150,7 @@ void MonoObjectMgr<T>::doAnimation() // _64 (weak, thunk at _34)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doEntry() // _68 (weak, thunk at _38)
++inline void MonoObjectMgr<T>::doEntry() // _68 (weak, thunk at _38)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -160,7 +160,7 @@ void MonoObjectMgr<T>::doEntry() // _68 (weak, thunk at _38)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doSetView(int viewportNumber) // _6C (weak, thunk at _3C)
++inline void MonoObjectMgr<T>::doSetView(int viewportNumber) // _6C (weak, thunk at _3C)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -170,7 +170,7 @@ void MonoObjectMgr<T>::doSetView(int viewportNumber) // _6C (weak, thunk at _3C)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doViewCalc() // _70 (weak, thunk at _40)
++inline void MonoObjectMgr<T>::doViewCalc() // _70 (weak, thunk at _40)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -180,7 +180,7 @@ void MonoObjectMgr<T>::doViewCalc() // _70 (weak, thunk at _40)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doSimulation(f32 timeStep) // _74 (weak, thunk at _44)
++inline void MonoObjectMgr<T>::doSimulation(f32 timeStep) // _74 (weak, thunk at _44)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -190,7 +190,7 @@ void MonoObjectMgr<T>::doSimulation(f32 timeStep) // _74 (weak, thunk at _44)
+ }
+ 
+ template <typename T>
+-void MonoObjectMgr<T>::doDirectDraw(Graphics& gfx) // _78 (weak, thunk at _48)
++inline void MonoObjectMgr<T>::doDirectDraw(Graphics& gfx) // _78 (weak, thunk at _48)
+ {
+ 	for (int i = 0; i < mMax; i++) {
+ 		if (mOpenIds[i] == false) {
+@@ -200,7 +200,7 @@ void MonoObjectMgr<T>::doDirectDraw(Graphics& gfx) // _78 (weak, thunk at _48)
+ }
+ 
+ template <typename T>
+-void* MonoObjectMgr<T>::getNext(void* idx) // _14 (weak)
++inline void* MonoObjectMgr<T>::getNext(void* idx) // _14 (weak)
+ {
+ 	for (int i = (int)idx + 1; i < mMax; i++) {
+ 		if (mOpenIds[i] == 0) {
+@@ -212,7 +212,7 @@ void* MonoObjectMgr<T>::getNext(void* idx) // _14 (weak)
+ }
+ 
+ template <typename T>
+-void* MonoObjectMgr<T>::getStart() // _18 (weak)
++inline void* MonoObjectMgr<T>::getStart() // _18 (weak)
+ {
+ 	return getNext((void*)-1);
+ }
+diff --git a/include/ObjectMgr.h b/include/ObjectMgr.h
+index 9b08bed4d..4b775ac0d 100644
+--- a/include/ObjectMgr.h
++++ b/include/ObjectMgr.h
+@@ -25,7 +25,7 @@ struct ObjectMgr : public Container<T>, GenericObjectMgr {
+ };
+ 
+ template <typename T>
+-void ObjectMgr<T>::doAnimation()
++inline void ObjectMgr<T>::doAnimation()
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -36,7 +36,7 @@ void ObjectMgr<T>::doAnimation()
+ }
+ 
+ template <typename T>
+-void ObjectMgr<T>::doEntry()
++inline void ObjectMgr<T>::doEntry()
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -47,7 +47,7 @@ void ObjectMgr<T>::doEntry()
+ }
+ 
+ template <typename T>
+-void ObjectMgr<T>::doSetView(int viewportNumber)
++inline void ObjectMgr<T>::doSetView(int viewportNumber)
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -58,7 +58,7 @@ void ObjectMgr<T>::doSetView(int viewportNumber)
+ }
+ 
+ template <typename T>
+-void ObjectMgr<T>::doViewCalc()
++inline void ObjectMgr<T>::doViewCalc()
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -69,7 +69,7 @@ void ObjectMgr<T>::doViewCalc()
+ }
+ 
+ template <typename T>
+-void ObjectMgr<T>::doSimulation(f32 constraint)
++inline void ObjectMgr<T>::doSimulation(f32 constraint)
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -80,7 +80,7 @@ void ObjectMgr<T>::doSimulation(f32 constraint)
+ }
+ 
+ template <typename T>
+-void ObjectMgr<T>::doDirectDraw(Graphics& gfx)
++inline void ObjectMgr<T>::doDirectDraw(Graphics& gfx)
+ {
+ 	Iterator<T> iter(this);
+ 	iter.first();
+@@ -143,7 +143,7 @@ struct NodeObjectMgr : public ObjectMgr<T> {
+ };
+ 
+ template <typename T>
+-void NodeObjectMgr<T>::delNode(T* obj)
++inline void NodeObjectMgr<T>::delNode(T* obj)
+ {
+ 	FOREACH_NODE(TObjectNode<T>, mNode.mChild, node)
+ 	{
+@@ -155,7 +155,7 @@ void NodeObjectMgr<T>::delNode(T* obj)
+ }
+ 
+ template <typename T>
+-void NodeObjectMgr<T>::resetMgr()
++inline void NodeObjectMgr<T>::resetMgr()
+ {
+ 	mNode.clearRelations();
+ }
+diff --git a/include/ebi/FileSelect.h b/include/ebi/FileSelect.h
+index 36bd1353c..09ca222eb 100644
+--- a/include/ebi/FileSelect.h
++++ b/include/ebi/FileSelect.h
+@@ -209,7 +209,7 @@ struct TMgr : public JKRDisposer {
+ } // namespace ebi
+ 
+ template <>
+-void Game::StateMachine<ebi::FileSelect::TMgr>::start(ebi::FileSelect::TMgr* obj, int stateID, StateArg* stateArg)
++inline void Game::StateMachine<ebi::FileSelect::TMgr>::start(ebi::FileSelect::TMgr* obj, int stateID, StateArg* stateArg)
+ {
+ 	obj->mCurrentState = nullptr;
+ 	transit(obj, stateID, stateArg);

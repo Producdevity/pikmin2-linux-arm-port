@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 05:05:01 +0100
+Subject: [PATCH] Native: the tag literal keeps C++ linkage inside extern C
+ blocks
+
+---
+ include/types.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/types.h b/include/types.h
+index 6b74ba474..3d895b7c6 100644
+--- a/include/types.h
++++ b/include/types.h
+@@ -136,7 +136,7 @@ typedef u16 wchar_t;
+ // MWCC packs character constants of up to eight characters into 64 bits
+ // ('Nchallen' == 0x4E6368616C6C656E); clang keeps only four. Longer ones are
+ // written "Nchallen"_tag natively, with the same value.
+-constexpr unsigned long long operator""_tag(const char* text, size_t length)
++extern "C++" constexpr unsigned long long operator""_tag(const char* text, size_t length)
+ {
+ 	unsigned long long value = 0;
+ 	for (size_t i = 0; i < length; ++i) {

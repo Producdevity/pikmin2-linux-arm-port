@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:47:36 +0100
+Subject: [PATCH] Native: system font words big-endian (declaration)
+
+---
+ include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h b/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
+index 886f5770b..9034e2268 100644
+--- a/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
++++ b/include/JSystem/JUtility/JUTResFONT_Ascfont_fix12.h
+@@ -1,6 +1,11 @@
+ #ifndef _JSYSTEM_JUT_JUTRESFONT_ASCFONT_FIX12_H
+ #define _JSYSTEM_JUT_JUTRESFONT_ASCFONT_FIX12_H
+ 
++#ifdef PIKMIN2_NATIVE
++#include "native/big_endian.h"
++extern const BE<int> JUTResFONT_Ascfont_fix12[];
++#else
+ extern const int JUTResFONT_Ascfont_fix12[];
++#endif
+ 
+ #endif

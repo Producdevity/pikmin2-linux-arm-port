@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:59:53 +0100
+Subject: [PATCH] Native: heaps that hold run-time objects are twice the
+ console size
+
+---
+ include/BuildSettings.h | 29 ++++++++++++++++++-----------
+ src/sysGCU/system.cpp   |  4 ++--
+ 2 files changed, 20 insertions(+), 13 deletions(-)
+
+diff --git a/include/BuildSettings.h b/include/BuildSettings.h
+index 8512d51b0..8f2eb0289 100644
+--- a/include/BuildSettings.h
++++ b/include/BuildSettings.h
+@@ -15,20 +15,27 @@
+ 
+ // Game Heap sizes, these often need to be adjusted with modding
+ 
+-#define SYSTEM_HEAP_SIZE               (0x428000) // Contains pikmin/navi/onion models and anims, game text, fonts, and other global things
+-#define RESOURCE_MGR2D_HEAP_SIZE       (0xD4800)  // A subset of the system heap, contains the active 2d screen
++// Heaps that hold run-time objects grow with 64-bit pointers natively; file data does not.
++#ifdef PIKMIN2_NATIVE
++#define NATIVE_HEAP_SCALE(size) ((size) * 2)
++#else
++#define NATIVE_HEAP_SCALE(size) (size)
++#endif
++
++#define SYSTEM_HEAP_SIZE               (NATIVE_HEAP_SCALE(0x428000)) // Contains pikmin/navi/onion models and anims, game text, fonts, and other global things
++#define RESOURCE_MGR2D_HEAP_SIZE       (NATIVE_HEAP_SCALE(0xD4800))  // A subset of the system heap, contains the active 2d screen
+ #define PSM_FACTORY_HEAP_SIZE          (0x900000) // Used for some global sound effect data
+ #define SYSFACTORY_HEAP_SIZE           (0x151800) // Also seems to be for sound effect data?
+-#define PARTICLE_MGR_HEAP_SIZE         (0x180000) // Global heap for particle effects that spawn in the game world
+-#define PARTICLE_MGR2D_HEAP_SIZE       (0x3E800)  // Global heap for particle effects used in 2d menus
+-#define TITLESCREEN_PARTICLE_HEAP_SIZE (0x100000) // 2d Particle heap for the title screen and bootup screen
++#define PARTICLE_MGR_HEAP_SIZE         (NATIVE_HEAP_SCALE(0x180000)) // Global heap for particle effects that spawn in the game world
++#define PARTICLE_MGR2D_HEAP_SIZE       (NATIVE_HEAP_SCALE(0x3E800))  // Global heap for particle effects used in 2d menus
++#define TITLESCREEN_PARTICLE_HEAP_SIZE (NATIVE_HEAP_SCALE(0x100000)) // 2d Particle heap for the title screen and bootup screen
+ #define GENERATOR_CACHE_HEAP_SIZE      (0xA000)   // Max size of generator cache as read from save data
+-#define MOVIEPLAYER_HEAP_SIZE          (0x60400)  // Max size of the MoviePlayer (cutscene) manager
+-#define THP_PLAYER_HEAP_SIZE           (0x300000) // Max size of THP (pre-rendered movie) player manager
+-#define ENEMY_HEAP_SIZE_STORY          (0x200800) // Enemy heap for story mode
+-#define ENEMY_HEAP_SIZE_CM             (0x177000) // Enemy heap for challenge mode
+-#define ENEMY_HEAP_SIZE_VS             (0x1C2000) // Enemy heap for 2 player battle
+-#define ENEMY_HEAP_SIZE_ZUKAN          (0xFA000)  // Enemy heap for piklopedia
++#define MOVIEPLAYER_HEAP_SIZE          (NATIVE_HEAP_SCALE(0x60400))  // Max size of the MoviePlayer (cutscene) manager
++#define THP_PLAYER_HEAP_SIZE           (NATIVE_HEAP_SCALE(0x300000)) // Max size of THP (pre-rendered movie) player manager
++#define ENEMY_HEAP_SIZE_STORY          (NATIVE_HEAP_SCALE(0x200800)) // Enemy heap for story mode
++#define ENEMY_HEAP_SIZE_CM             (NATIVE_HEAP_SCALE(0x177000)) // Enemy heap for challenge mode
++#define ENEMY_HEAP_SIZE_VS             (NATIVE_HEAP_SCALE(0x1C2000)) // Enemy heap for 2 player battle
++#define ENEMY_HEAP_SIZE_ZUKAN          (NATIVE_HEAP_SCALE(0xFA000))  // Enemy heap for piklopedia
+ 
+ #define SCREEN_WIDTH  (608.0f)
+ #define SCREEN_HEIGHT (480.0f)
+diff --git a/src/sysGCU/system.cpp b/src/sysGCU/system.cpp
+index bf1c95e62..6f46cf7af 100644
+--- a/src/sysGCU/system.cpp
++++ b/src/sysGCU/system.cpp
+@@ -689,9 +689,9 @@ void System::initialize()
+ 
+ 	JFWSystem::CSetUpParam::maxStdHeaps = 1;
+ #if defined(VERSION_PAL)
+-	JFWSystem::CSetUpParam::sysHeapSize = 0xa2800;
++	JFWSystem::CSetUpParam::sysHeapSize = NATIVE_HEAP_SCALE(0xa2800);
+ #else
+-	JFWSystem::CSetUpParam::sysHeapSize = 0xa0000;
++	JFWSystem::CSetUpParam::sysHeapSize = NATIVE_HEAP_SCALE(0xa0000);
+ #endif
+ 	JFWSystem::CSetUpParam::fifoBufSize      = 0x70800;
+ 	JFWSystem::CSetUpParam::aramAudioBufSize = 0x900000;

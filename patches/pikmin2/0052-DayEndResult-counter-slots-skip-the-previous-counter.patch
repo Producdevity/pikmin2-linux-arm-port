@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 10:54:44 +0100
+Subject: [PATCH] DayEndResult: counter slots skip the previous-counter test
+ for the first counter
+
+---
+ src/plugProjectKonoU/khDayEndResult.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/plugProjectKonoU/khDayEndResult.cpp b/src/plugProjectKonoU/khDayEndResult.cpp
+index e9a708fe6..00598db56 100644
+--- a/src/plugProjectKonoU/khDayEndResult.cpp
++++ b/src/plugProjectKonoU/khDayEndResult.cpp
+@@ -1501,7 +1501,12 @@ void ObjDayEndResultIncP::statusSlot()
+ 			callIncPSE(i);
+ 		}
+ 
++#ifdef PIKMIN2_NATIVE
++		// The console reads entry -1, the heap block header before the list, for i == 0.
++		if (i > 0 && mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
++#else
+ 		if (mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
++#endif
+ 			mPikiCountersList[i]->startSlot(msVal._10);
+ 			callIncPSE(i);
+ 			break;
+@@ -1532,7 +1537,12 @@ void ObjDayEndResultIncP::statusDecPSlot()
+ 			callDecPSE(i);
+ 		}
+ 
++#ifdef PIKMIN2_NATIVE
++		// The console reads entry -1, the heap block header before the list, for i == 0.
++		if (i > 0 && mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {
++#else
+ 		if (mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {
++#endif
+ 			mDeathCountersList[i]->startSlot(msVal._10);
+ 			callDecPSE(i);
+ 			break;

@@ -1,0 +1,489 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:08 +0100
+Subject: [PATCH] Declarations, includes and definitions clang requires
+
+Declare GX internals before use, include what each file uses, move
+definitions into the namespaces that own them, define Pellet-dependent
+FixedSizePelletMgr members after Pellet, move absF next to Vector3, give
+the JGadget value iterators hidden friends on their base and the pointer
+list iterator its traits, write JASCalc's increments through typed
+pointers instead of lvalue casts, and use forward slashes in includes.
+---
+ include/Dolphin/GX/GXBump.h               |  1 +
+ include/Dolphin/GX/GXFifo.h               |  1 +
+ include/Dolphin/GX/GXGeometry.h           |  3 ++
+ include/Game/BasePelletMgr.h              | 52 ----------------------
+ include/Game/pelletMgr.h                  | 53 ++++++++++++++++++++++
+ include/JSystem/J3DU/J3DUMtxCache.h       |  1 +
+ include/JSystem/JGadget/binary.h          | 54 ++++++-----------------
+ include/JSystem/JGadget/list.h            |  6 +++
+ include/JSystem/JStudio/functionvalue.h   |  2 +
+ include/Vector3.h                         |  6 +++
+ include/trig.h                            |  6 ---
+ src/Dolphin/gx/GXTexture.c                |  1 +
+ src/JSystem/JAudio/JAI/JAISequenceMgr.cpp |  4 ++
+ src/JSystem/JAudio/JAS/JASCalc.cpp        | 12 ++---
+ src/plugProjectKonoU/khDayEndResult.cpp   |  6 +++
+ src/plugProjectKonoU/khPayDept.cpp        |  6 +++
+ src/plugProjectOgawaU/ogObjKantei.cpp     |  2 +-
+ src/sysGCU/pikmin2THPPlayer.cpp           |  2 +-
+ 18 files changed, 112 insertions(+), 106 deletions(-)
+
+diff --git a/include/Dolphin/GX/GXBump.h b/include/Dolphin/GX/GXBump.h
+index 2a429f36e..20ef0985f 100644
+--- a/include/Dolphin/GX/GXBump.h
++++ b/include/Dolphin/GX/GXBump.h
+@@ -14,6 +14,7 @@ extern "C" {
+ ////////////// BUMP FUNCTIONS //////////////
+ // Flush functions.
+ extern void __GXFlushTextureState();
++extern void __GXUpdateBPMask();
+ 
+ // Indirect texture functions.
+ extern void GXSetTevIndirect(GXTevStageID tevStage, GXIndTexStageID indStage, GXIndTexFormat format, GXIndTexBiasSel bias,
+diff --git a/include/Dolphin/GX/GXFifo.h b/include/Dolphin/GX/GXFifo.h
+index eb6dbc298..49dc6c15c 100644
+--- a/include/Dolphin/GX/GXFifo.h
++++ b/include/Dolphin/GX/GXFifo.h
+@@ -189,6 +189,7 @@ extern GXBreakPtCallback GXSetBreakPtCallback(GXBreakPtCallback callback);
+ /////////////// OTHER FUNCS ////////////////
+ void __GXSaveCPUFifoAux(GXFifoObj* obj);
+ void __GXFifoReadEnable();
++void __GXCleanGPFifo(void);
+ void __GXFifoReadDisable();
+ void __GXFifoLink(u8);
+ void __GXWriteFifoIntEnable(u32, u32);
+diff --git a/include/Dolphin/GX/GXGeometry.h b/include/Dolphin/GX/GXGeometry.h
+index 38833a43a..78cc67282 100644
+--- a/include/Dolphin/GX/GXGeometry.h
++++ b/include/Dolphin/GX/GXGeometry.h
+@@ -15,6 +15,9 @@ extern "C" {
+ extern void __GXSetDirtyState();
+ extern void GXBegin(GXPrimitive type, GXVtxFmt format, u16 numVertices);
+ extern void __GXSendFlushPrim();
++extern void __GXSetVCD(void);
++extern void __GXSetVAT(void);
++extern void __GXCalculateVLim(void);
+ 
+ // Attr functions.
+ extern void GXSetVtxDesc(GXAttr attr, GXAttrType type);
+diff --git a/include/Game/BasePelletMgr.h b/include/Game/BasePelletMgr.h
+index 42e230947..e1bd7a86c 100644
+--- a/include/Game/BasePelletMgr.h
++++ b/include/Game/BasePelletMgr.h
+@@ -220,40 +220,6 @@ void* FixedSizePelletMgr<T>::getStart()
+ 	return mMonoObjectMgr.getStart();
+ }
+ 
+-template <typename T>
+-u32 FixedSizePelletMgr<T>::getFlag(Pellet* pellet)
+-{
+-	if (pellet) {
+-		return mMonoObjectMgr.getFlag(pellet->mSlotIndex);
+-	}
+-
+-	return -1;
+-}
+-
+-template <typename T>
+-void FixedSizePelletMgr<T>::setFromTeki(Pellet* pellet)
+-{
+-	if (pellet) {
+-		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0x40 | 0x20 | 0x4 | 0x1);
+-	}
+-}
+-
+-template <typename T>
+-void FixedSizePelletMgr<T>::setRevival(Pellet* pellet)
+-{
+-	if (pellet) {
+-		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0x40 | 0x20 | 0x4);
+-	}
+-}
+-
+-template <typename T>
+-void FixedSizePelletMgr<T>::setComeAlive(Pellet* pellet)
+-{
+-	if (pellet) {
+-		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0);
+-	}
+-}
+-
+ template <typename T>
+ void* FixedSizePelletMgr<T>::getEnd()
+ {
+@@ -266,24 +232,6 @@ T* FixedSizePelletMgr<T>::getObjectPtr(void* index)
+ 	return get(index);
+ }
+ 
+-template <typename T>
+-Pellet* FixedSizePelletMgr<T>::birthFromTeki(PelletConfig* config)
+-{
+-	for (int i = 0; i < mMonoObjectMgr.getMax(); i++) {
+-		if (mMonoObjectMgr.mOpenIds[i] != (0x64 | 0x1)) {
+-			continue;
+-		}
+-
+-		Pellet* pellet = mMonoObjectMgr.getAt(i);
+-		if (pellet->mConfig != config) {
+-			continue;
+-		}
+-
+-		return pellet;
+-	}
+-	return nullptr;
+-}
+-
+ template <typename T>
+ void FixedSizePelletMgr<T>::alloc(int count)
+ {
+diff --git a/include/Game/pelletMgr.h b/include/Game/pelletMgr.h
+index f27f79dfc..d931a118d 100644
+--- a/include/Game/pelletMgr.h
++++ b/include/Game/pelletMgr.h
+@@ -486,6 +486,59 @@ struct Pellet : public DynCreature, public SysShape::MotionListener, public Carr
+ 	static bool sFromTekiEnable;
+ };
+ 
++// FixedSizePelletMgr members that need the complete Pellet type.
++template <typename T>
++u32 FixedSizePelletMgr<T>::getFlag(Pellet* pellet)
++{
++	if (pellet) {
++		return mMonoObjectMgr.getFlag(pellet->mSlotIndex);
++	}
++
++	return -1;
++}
++
++template <typename T>
++void FixedSizePelletMgr<T>::setFromTeki(Pellet* pellet)
++{
++	if (pellet) {
++		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0x40 | 0x20 | 0x4 | 0x1);
++	}
++}
++
++template <typename T>
++void FixedSizePelletMgr<T>::setRevival(Pellet* pellet)
++{
++	if (pellet) {
++		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0x40 | 0x20 | 0x4);
++	}
++}
++
++template <typename T>
++void FixedSizePelletMgr<T>::setComeAlive(Pellet* pellet)
++{
++	if (pellet) {
++		mMonoObjectMgr.setFlag(pellet->mSlotIndex, 0);
++	}
++}
++
++template <typename T>
++Pellet* FixedSizePelletMgr<T>::birthFromTeki(PelletConfig* config)
++{
++	for (int i = 0; i < mMonoObjectMgr.getMax(); i++) {
++		if (mMonoObjectMgr.mOpenIds[i] != (0x64 | 0x1)) {
++			continue;
++		}
++
++		Pellet* pellet = mMonoObjectMgr.getAt(i);
++		if (pellet->mConfig != config) {
++			continue;
++		}
++
++		return pellet;
++	}
++	return nullptr;
++}
++
+ struct PelletFSM : public StateMachine<Pellet> {
+ 	virtual void init(Pellet*); // _08
+ 
+diff --git a/include/JSystem/J3DU/J3DUMtxCache.h b/include/JSystem/J3DU/J3DUMtxCache.h
+index cae424d71..2903a80b7 100644
+--- a/include/JSystem/J3DU/J3DUMtxCache.h
++++ b/include/JSystem/J3DU/J3DUMtxCache.h
+@@ -6,6 +6,7 @@
+ #include "JSystem/J3D/J3DTypes.h"
+ #include "JSystem/J3D/J3DAnmTransform.h"
+ #include "JSystem/J3D/J3DMtxBuffer.h"
++#include "JSystem/J3D/J3DModel.h"
+ 
+ struct J3DUMtxAnmCacheTableBase {
+ 	~J3DUMtxAnmCacheTableBase();
+diff --git a/include/JSystem/JGadget/binary.h b/include/JSystem/JGadget/binary.h
+index 898cb4442..fb81b25df 100644
+--- a/include/JSystem/JGadget/binary.h
++++ b/include/JSystem/JGadget/binary.h
+@@ -131,6 +131,20 @@ struct TValueIterator : public JGadget::TIterator<std::random_access_iterator_ta
+ 		return *this;
+ 	}
+ 
++	// Hidden friends of the base, so argument-dependent lookup finds them for every iterator kind.
++	friend bool operator==(TValueIterator a, TValueIterator b) { return a.mBegin == b.mBegin; }
++
++	friend bool operator!=(TValueIterator a, TValueIterator b) { return !(a.mBegin == b.mBegin); }
++
++	friend TValueIterator operator+(TValueIterator a, s32 b)
++	{
++		TValueIterator it(a);
++		it += b;
++		return it;
++	}
++
++	friend std::ptrdiff_t operator-(TValueIterator a, TValueIterator b) { return (a.mBegin - b.mBegin) / sizeof(typename Parser::ParseType); }
++
+ 	char const* mBegin;
+ };
+ 
+@@ -140,23 +154,6 @@ struct TValueIterator_raw : public TValueIterator<TParseValue_raw<T>, sizeof(T)>
+ 	    : TValueIterator<TParseValue_raw<T>, sizeof(T)>(begin)
+ 	{
+ 	}
+-
+-	friend bool operator==(TValueIterator<TParseValue_raw<T>, sizeof(T)> a, TValueIterator<TParseValue_raw<T>, sizeof(T)> b)
+-	{
+-		return a.mBegin == b.mBegin;
+-	}
+-
+-	friend bool operator!=(TValueIterator<TParseValue_raw<T>, sizeof(T)> a, TValueIterator<TParseValue_raw<T>, sizeof(T)> b)
+-	{
+-		return !operator==(a, b);
+-	}
+-
+-	friend TValueIterator<TParseValue_raw<T>, sizeof(T)> operator+(TValueIterator<TParseValue_raw<T>, sizeof(T)> a, s32 b)
+-	{
+-		TValueIterator<TParseValue_raw<T>, sizeof(T)> it = a;
+-		it += b;
+-		return it;
+-	}
+ };
+ 
+ template <typename T>
+@@ -178,29 +175,6 @@ struct TValueIterator_misaligned : public TValueIterator<TParseValue_misaligned<
+ 	}
+ 
+ 	T operator[](s32 n) const { return *(TValueIterator<TParseValue_misaligned<T>, sizeof(T)>(*this) + n); }
+-
+-	friend std::ptrdiff_t operator-(TValueIterator<TParseValue_misaligned<T>, sizeof(T)> a,
+-	                                TValueIterator<TParseValue_misaligned<T>, sizeof(T)> b)
+-	{
+-		return (a.mBegin - b.mBegin) / sizeof(T);
+-	}
+-
+-	friend bool operator==(TValueIterator<TParseValue_misaligned<T>, sizeof(T)> a, TValueIterator<TParseValue_misaligned<T>, sizeof(T)> b)
+-	{
+-		return a.mBegin == b.mBegin;
+-	}
+-
+-	friend bool operator!=(TValueIterator<TParseValue_misaligned<T>, sizeof(T)> a, TValueIterator<TParseValue_misaligned<T>, sizeof(T)> b)
+-	{
+-		return !operator==(a, b);
+-	}
+-
+-	friend TValueIterator<TParseValue_misaligned<T>, sizeof(T)> operator+(TValueIterator<TParseValue_misaligned<T>, sizeof(T)> a, s32 b)
+-	{
+-		TValueIterator<TParseValue_misaligned<T>, sizeof(T)> it(a);
+-		it += b;
+-		return it;
+-	}
+ };
+ 
+ } // namespace binary
+diff --git a/include/JSystem/JGadget/list.h b/include/JSystem/JGadget/list.h
+index 890c3196a..d7bdfc861 100644
+--- a/include/JSystem/JGadget/list.h
++++ b/include/JSystem/JGadget/list.h
+@@ -166,6 +166,12 @@ template <typename T>
+ struct TList_pointer : public TList_pointer_void {
+ 	typedef TList_pointer_void Base;
+ 	struct iterator : Base::iterator {
++		typedef std::forward_iterator_tag iterator_category;
++		typedef T value_type;
++		typedef std::ptrdiff_t difference_type;
++		typedef T* pointer;
++		typedef T& reference;
++
+ 		iterator() { }
+ 		iterator(typename Base::TNode_* node)
+ 		    : Base::iterator(node)
+diff --git a/include/JSystem/JStudio/functionvalue.h b/include/JSystem/JStudio/functionvalue.h
+index 7b3a47d15..4a69a57b2 100644
+--- a/include/JSystem/JStudio/functionvalue.h
++++ b/include/JSystem/JStudio/functionvalue.h
+@@ -7,7 +7,9 @@
+ #include "JSystem/JGadget/search.h"
+ #include "types.h"
+ 
++#ifndef PIKMIN2_NATIVE
+ typedef int ptrdiff_t;
++#endif
+ 
+ namespace JStudio {
+ struct TFunctionValue;
+diff --git a/include/Vector3.h b/include/Vector3.h
+index 0af460bf2..4ba852de7 100644
+--- a/include/Vector3.h
++++ b/include/Vector3.h
+@@ -10,6 +10,12 @@
+ 
+ struct Matrixf;
+ 
++inline f32 absF(f32 val)
++{
++	f64 newVal = fabs(val);
++	return (f32)newVal;
++}
++
+ /**
+  * @brief A 3-dimensional vector template class.
+  *
+diff --git a/include/trig.h b/include/trig.h
+index e4dda0d88..f68a2614d 100644
+--- a/include/trig.h
++++ b/include/trig.h
+@@ -109,12 +109,6 @@ inline f32 angXZ(f32 x, f32 z)
+ 	return roundAng(JMAAtan2Radian(x, z));
+ }
+ 
+-inline f32 absF(f32 val)
+-{
+-	f64 newVal = fabs(val);
+-	return (f32)newVal;
+-}
+-
+ inline f32 scaledSin(f32 theta)
+ {
+ 	return sinf(theta * TAU);
+diff --git a/src/Dolphin/gx/GXTexture.c b/src/Dolphin/gx/GXTexture.c
+index c5c79a864..8fcb677f7 100644
+--- a/src/Dolphin/gx/GXTexture.c
++++ b/src/Dolphin/gx/GXTexture.c
+@@ -1,4 +1,5 @@
+ #include "Dolphin/gx.h"
++#include "string.h"
+ 
+ u8 GXTexMode0Ids[8]  = { 0x80, 0x81, 0x82, 0x83, 0xA0, 0xA1, 0xA2, 0xA3 };
+ u8 GXTexMode1Ids[8]  = { 0x84, 0x85, 0x86, 0x87, 0xA4, 0xA5, 0xA6, 0xA7 };
+diff --git a/src/JSystem/JAudio/JAI/JAISequenceMgr.cpp b/src/JSystem/JAudio/JAI/JAISequenceMgr.cpp
+index 911951f88..657424cd0 100644
+--- a/src/JSystem/JAudio/JAI/JAISequenceMgr.cpp
++++ b/src/JSystem/JAudio/JAI/JAISequenceMgr.cpp
+@@ -69,6 +69,8 @@ void init()
+ 	}
+ }
+ 
++} // namespace SequenceMgr
++
+ /**
+  * @note Address: 0x800B0DEC
+  * @note Size: 0x12C
+@@ -90,6 +92,8 @@ JAInter::SeqUpdateData::SeqUpdateData()
+ 	_44           = new (JAIBasic::getCurrentJAIHeap(), 0x20) u32[JAIGlobalParameter::getParamSeqTrackMax() + 1];
+ }
+ 
++namespace SequenceMgr {
++
+ /**
+  * @note Address: 0x800B1028
+  * @note Size: 0x6C
+diff --git a/src/JSystem/JAudio/JAS/JASCalc.cpp b/src/JSystem/JAudio/JAS/JASCalc.cpp
+index 19fcf754f..e9768362f 100644
+--- a/src/JSystem/JAudio/JAS/JASCalc.cpp
++++ b/src/JSystem/JAudio/JAS/JASCalc.cpp
+@@ -19,8 +19,8 @@ void mixcopy(const s16*, const s16*, s16*, u32)
+ void imixcopy(const s16* s1, const s16* s2, s16* dst, u32 n)
+ {
+ 	for (n; n != 0; n--) {
+-		*dst++ = *((s16*)s1)++; // could this use const_cast?
+-		*dst++ = *((s16*)s2)++;
++		*dst++ = *s1++;
++		*dst++ = *s2++;
+ 	}
+ }
+ 
+@@ -36,10 +36,10 @@ void bcopyfast(const void* src, void* dest, u32 size)
+ 	u32* udest = (u32*)dest;
+ 
+ 	for (size = size / (4 * sizeof(u32)); size != 0; size--) {
+-		copy1 = *((u32*)usrc)++;
+-		copy2 = *((u32*)usrc)++;
+-		copy3 = *((u32*)usrc)++;
+-		copy4 = *((u32*)usrc)++;
++		copy1 = *usrc++;
++		copy2 = *usrc++;
++		copy3 = *usrc++;
++		copy4 = *usrc++;
+ 
+ 		*udest++ = copy1;
+ 		*udest++ = copy2;
+diff --git a/src/plugProjectKonoU/khDayEndResult.cpp b/src/plugProjectKonoU/khDayEndResult.cpp
+index f40f5a41d..5d74bd3e2 100644
+--- a/src/plugProjectKonoU/khDayEndResult.cpp
++++ b/src/plugProjectKonoU/khDayEndResult.cpp
+@@ -2208,11 +2208,17 @@ void ObjDayEndResultMail::updateCommon()
+ 	mScreenMain->animation();
+ }
+ 
++} // namespace Screen
++} // namespace kh
++
+ inline u64 J2DPane::getTagName() const
+ {
+ 	return mTag;
+ }
+ 
++namespace kh {
++namespace Screen {
++
+ /**
+  * @note Address: 0x80409DB8
+  * @note Size: 0x3BC
+diff --git a/src/plugProjectKonoU/khPayDept.cpp b/src/plugProjectKonoU/khPayDept.cpp
+index daf6bd6b5..479995043 100644
+--- a/src/plugProjectKonoU/khPayDept.cpp
++++ b/src/plugProjectKonoU/khPayDept.cpp
+@@ -183,11 +183,17 @@ bool ObjPayDept::updateAnimation()
+ 	return ret;
+ }
+ 
++} // namespace Screen
++} // namespace kh
++
+ inline u64 J2DPane::getTagName() const
+ {
+ 	return mTag;
+ }
+ 
++namespace kh {
++namespace Screen {
++
+ /**
+  * @note Address: 0x8040F754
+  * @note Size: 0x31C
+diff --git a/src/plugProjectOgawaU/ogObjKantei.cpp b/src/plugProjectOgawaU/ogObjKantei.cpp
+index a4503122b..9a7f75edb 100644
+--- a/src/plugProjectOgawaU/ogObjKantei.cpp
++++ b/src/plugProjectOgawaU/ogObjKantei.cpp
+@@ -1,4 +1,4 @@
+-#include "og\newScreen\KanteiDemo.h"
++#include "og/newScreen/KanteiDemo.h"
+ #include "og/Screen/ogScreen.h"
+ #include "Morimura/mrUtil.h"
+ #include "og/Screen/StickAnimMgr.h"
+diff --git a/src/sysGCU/pikmin2THPPlayer.cpp b/src/sysGCU/pikmin2THPPlayer.cpp
+index 1f4956c9a..a33e5f07e 100644
+--- a/src/sysGCU/pikmin2THPPlayer.cpp
++++ b/src/sysGCU/pikmin2THPPlayer.cpp
+@@ -55,7 +55,7 @@ THPPlayer::THPPlayer()
+     , mState(STATE_0)
+     , _34(-1)
+     , mHeap(nullptr)
+-    , _C8(this, &loadResource)
++    , _C8(this, &THPPlayer::loadResource)
+     , mLoadResArg()
+     , mDrawPosType(0)
+     , _E8(1)

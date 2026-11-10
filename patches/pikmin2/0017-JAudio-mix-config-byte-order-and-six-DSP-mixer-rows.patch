@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:47:22 +0100
+Subject: [PATCH] JAudio: mix config byte order and six DSP mixer rows
+
+---
+ include/JSystem/JAudio/JAS/JASChannel.h | 9 +++++++++
+ include/JSystem/JAudio/JAS/JASDsp.h     | 4 ++--
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/include/JSystem/JAudio/JAS/JASChannel.h b/include/JSystem/JAudio/JAS/JASChannel.h
+index 7dde55943..3815ee29f 100644
+--- a/include/JSystem/JAudio/JAS/JASChannel.h
++++ b/include/JSystem/JAudio/JAS/JASChannel.h
+@@ -60,11 +60,20 @@ struct JASChannel : public JSULink<JASChannel>,
+ 
+ 	union MixConfig {
+ 		u16 mWhole;
++#ifdef PIKMIN2_NATIVE
++		// mWhole's high byte is u and its low byte l0:l1, as MWCC laid them out.
++		struct {
++			u8 l1 : 4;
++			u8 l0 : 4;
++			u8 u;
++		} mParts;
++#else
+ 		struct {
+ 			u8 u;
+ 			u8 l0 : 4;
+ 			u8 l1 : 4;
+ 		} mParts;
++#endif
+ 	};
+ 
+ 	JASChannel(Callback callback, void* cbData);
+diff --git a/include/JSystem/JAudio/JAS/JASDsp.h b/include/JSystem/JAudio/JAS/JASDsp.h
+index 35be1f01b..31e7f2314 100644
+--- a/include/JSystem/JAudio/JAS/JASDsp.h
++++ b/include/JSystem/JAudio/JAS/JASDsp.h
+@@ -67,8 +67,8 @@ struct TChannel {
+ 	u16 _0A;                  // _0A
+ 	u16 mPauseFlag;           // _0C
+ 	u16 mMixerInitDelayMax;   // _0E
+-	TMixer mMixer[4];         // _10
+-	u8 _30[0x20];             // _30
++	TMixer mMixer[6];         // _10, JASChannel writes all six rows
++	u8 _40[0x10];             // _40
+ 	u16 mVolumeAndPan;        // _50
+ 	u16 mFxMixAndDolby;       // _52
+ 	u16 mCurrentMixerValue;   // _54

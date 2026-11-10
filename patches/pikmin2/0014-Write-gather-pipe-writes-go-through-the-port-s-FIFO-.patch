@@ -1,0 +1,272 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:46:10 +0100
+Subject: [PATCH] Write-gather pipe writes go through the port's FIFO writer
+
+---
+ include/Dolphin/GX/GXFifo.h       | 70 +++++++++++++++++--------------
+ include/Dolphin/GX/GXHardware.h   | 20 ++++-----
+ include/JSystem/J3D/J3DMaterial.h |  4 +-
+ src/JSystem/J3D/J3DShape.cpp      |  6 +--
+ src/JSystem/J3D/J3DSys.cpp        | 12 +++---
+ 5 files changed, 60 insertions(+), 52 deletions(-)
+
+diff --git a/include/Dolphin/GX/GXFifo.h b/include/Dolphin/GX/GXFifo.h
+index 49dc6c15c..7abeb3d8c 100644
+--- a/include/Dolphin/GX/GXFifo.h
++++ b/include/Dolphin/GX/GXFifo.h
+@@ -36,6 +36,10 @@ typedef struct _GXFifoObjPriv {
+ 
+ typedef void (*GXBreakPtCallback)(void);
+ 
++#ifdef PIKMIN2_NATIVE
++// The write-gather pipe appends big-endian bytes to the port's GX FIFO.
++#include "native/gx_fifo.h"
++#else
+ // PPC Write Gather Pipe
+ typedef union {
+ 	u8 u8;
+@@ -63,88 +67,92 @@ volatile PPCWGPipe GXWGFifo : GXFIFO_ADDR;
+ #define GX_WRITE_U16(val) (GXWGFifo.u16 = val)
+ #define GX_WRITE_U32(val) (GXWGFifo.u32 = (u32)val)
+ #define GX_WRITE_F32(val) (GXWGFifo.f32 = (f32)val)
++#define GX_WRITE_S8(val)  (GXWGFifo.s8 = val)
++#define GX_WRITE_S16(val) (GXWGFifo.s16 = val)
++#define GX_WRITE_S32(val) (GXWGFifo.s32 = val)
++#endif
+ 
+ static inline void GXPosition2f32(const f32 x, const f32 y)
+ {
+-	GXWGFifo.f32 = x;
+-	GXWGFifo.f32 = y;
++	GX_WRITE_F32(x);
++	GX_WRITE_F32(y);
+ }
+ 
+ static inline void GXPosition3s16(const s16 x, const s16 y, const s16 z)
+ {
+-	GXWGFifo.s16 = x;
+-	GXWGFifo.s16 = y;
+-	GXWGFifo.s16 = z;
++	GX_WRITE_S16(x);
++	GX_WRITE_S16(y);
++	GX_WRITE_S16(z);
+ }
+ 
+ static inline void GXPosition3u16(const u16 x, const u16 y, const u16 z)
+ {
+-	GXWGFifo.u16 = x;
+-	GXWGFifo.u16 = y;
+-	GXWGFifo.u16 = z;
++	GX_WRITE_U16(x);
++	GX_WRITE_U16(y);
++	GX_WRITE_U16(z);
+ }
+ 
+ static inline void GXPosition3f32(f32 x, f32 y, f32 z)
+ {
+-	GXWGFifo.f32 = x;
+-	GXWGFifo.f32 = y;
+-	GXWGFifo.f32 = z;
++	GX_WRITE_F32(x);
++	GX_WRITE_F32(y);
++	GX_WRITE_F32(z);
+ }
+ 
+ static inline void GXNormal3f32(const f32 x, const f32 y, const f32 z)
+ {
+-	GXWGFifo.f32 = x;
+-	GXWGFifo.f32 = y;
+-	GXWGFifo.f32 = z;
++	GX_WRITE_F32(x);
++	GX_WRITE_F32(y);
++	GX_WRITE_F32(z);
+ }
+ 
+ static inline void GXColor1u32(u32 c)
+ {
+-	GXWGFifo.u32 = c;
++	GX_WRITE_U32(c);
+ }
+ 
+ static inline void GXColor4u8(const u8 r, const u8 g, const u8 b, const u8 a)
+ {
+-	GXWGFifo.u8 = r;
+-	GXWGFifo.u8 = g;
+-	GXWGFifo.u8 = b;
+-	GXWGFifo.u8 = a;
++	GX_WRITE_U8(r);
++	GX_WRITE_U8(g);
++	GX_WRITE_U8(b);
++	GX_WRITE_U8(a);
+ }
+ 
+ static inline void GXTexCoord2s8(const s8 u, const s8 v)
+ {
+-	GXWGFifo.s8 = u;
+-	GXWGFifo.s8 = v;
++	GX_WRITE_S8(u);
++	GX_WRITE_S8(v);
+ }
+ 
+ static inline void GXTexCoord2u8(u8 s, u8 t)
+ {
+-	GXWGFifo.u8 = s;
+-	GXWGFifo.u8 = t;
++	GX_WRITE_U8(s);
++	GX_WRITE_U8(t);
+ }
+ 
+ static inline void GXPosition2u16(u16 x, u16 y)
+ {
+-	GXWGFifo.u16 = x;
+-	GXWGFifo.u16 = y;
++	GX_WRITE_U16(x);
++	GX_WRITE_U16(y);
+ }
+ 
+ static inline void GXTexCoord2s16(const s16 u, const s16 v)
+ {
+-	GXWGFifo.s16 = u;
+-	GXWGFifo.s16 = v;
++	GX_WRITE_S16(u);
++	GX_WRITE_S16(v);
+ }
+ 
+ static inline void GXTexCoord2u16(const u16 u, const u16 v)
+ {
+-	GXWGFifo.u16 = u;
+-	GXWGFifo.u16 = v;
++	GX_WRITE_U16(u);
++	GX_WRITE_U16(v);
+ }
+ 
+ static inline void GXTexCoord2f32(const f32 u, const f32 v)
+ {
+-	GXWGFifo.f32 = u;
+-	GXWGFifo.f32 = v;
++	GX_WRITE_F32(u);
++	GX_WRITE_F32(v);
+ }
+ 
+ static inline void GXEnd(void)
+diff --git a/include/Dolphin/GX/GXHardware.h b/include/Dolphin/GX/GXHardware.h
+index 2fcb7d869..053e4c20c 100644
+--- a/include/Dolphin/GX/GXHardware.h
++++ b/include/Dolphin/GX/GXHardware.h
+@@ -44,8 +44,8 @@ extern "C" {
+ 		__GX_FIFO_SET_LOAD_INDX_DST(cmd, dst);      \
+ 		__GX_FIFO_SET_LOAD_INDX_NELEM(cmd, nelem);  \
+ 		__GX_FIFO_SET_LOAD_INDX_INDEX(cmd, index);  \
+-		GXWGFifo.s8  = reg;                         \
+-		GXWGFifo.s32 = cmd;                         \
++		GX_WRITE_S8(reg);                         \
++		GX_WRITE_S32(cmd);                         \
+ 	}
+ 
+ #define GX_FIFO_LOAD_INDX_A(dst, nelem, index) __GX_FIFO_LOAD_INDX(GX_FIFO_CMD_LOAD_INDX_A, dst, nelem, index)
+@@ -68,8 +68,8 @@ extern "C" {
+  * Load immediate value into BP register
+  */
+ #define GX_BP_LOAD_REG(data)                \
+-	GXWGFifo.s8  = GX_FIFO_CMD_LOAD_BP_REG; \
+-	GXWGFifo.s32 = (data);
++	GX_WRITE_S8(GX_FIFO_CMD_LOAD_BP_REG); \
++	GX_WRITE_S32((data));
+ 
+ /**
+  * Set BP command opcode (first 8 bits)
+@@ -88,9 +88,9 @@ extern "C" {
+  * Load immediate value into CP register
+  */
+ #define GX_CP_LOAD_REG(addr, data)          \
+-	GXWGFifo.s8  = GX_FIFO_CMD_LOAD_CP_REG; \
+-	GXWGFifo.s8  = (addr);                  \
+-	GXWGFifo.s32 = (data);
++	GX_WRITE_S8(GX_FIFO_CMD_LOAD_CP_REG); \
++	GX_WRITE_S8((addr));                  \
++	GX_WRITE_S32((data));
+ 
+ /************************************************************
+  *
+@@ -104,15 +104,15 @@ extern "C" {
+  * Header for an XF register load
+  */
+ #define GX_XF_LOAD_REG_HDR(addr)            \
+-	GXWGFifo.s8  = GX_FIFO_CMD_LOAD_XF_REG; \
+-	GXWGFifo.s32 = (addr);
++	GX_WRITE_S8(GX_FIFO_CMD_LOAD_XF_REG); \
++	GX_WRITE_S32((addr));
+ 
+ /**
+  * Load immediate value into XF register
+  */
+ #define GX_XF_LOAD_REG(addr, data) \
+ 	GX_XF_LOAD_REG_HDR(addr);      \
+-	GXWGFifo.s32 = (data);
++	GX_WRITE_S32((data));
+ 
+ /**
+  * Load immediate values into multiple XF registers
+diff --git a/include/JSystem/J3D/J3DMaterial.h b/include/JSystem/J3D/J3DMaterial.h
+index de85e654c..2a3a1f1b0 100644
+--- a/include/JSystem/J3D/J3DMaterial.h
++++ b/include/JSystem/J3D/J3DMaterial.h
+@@ -64,8 +64,8 @@ struct J3DCurrentMtx : public J3DCurrentMtxInfo {
+ 		J3DFifoWriteCPCmd(0x30, ((J3DCurrentMtxInfo*)this)->mMtxIdxRegA); // CP_MATINDEX_A
+ 		J3DFifoWriteCPCmd(0x40, ((J3DCurrentMtxInfo*)this)->mMtxIdxRegB); // CP_MATINDEX_B
+ 		J3DFifoWriteXFCmd(0x1018, 2);
+-		GXWGFifo.s32 = getMtxIdxRegA();
+-		GXWGFifo.u32 = getMtxIdxRegB();
++		GX_WRITE_S32(getMtxIdxRegA());
++		GX_WRITE_U32(getMtxIdxRegB());
+ 	}
+ 
+ 	void setCurrentTexMtx(u8 param_1, u8 param_2, u8 param_3, u8 param_4, u8 param_5, u8 param_6, u8 param_7, u8 param_8)
+diff --git a/src/JSystem/J3D/J3DShape.cpp b/src/JSystem/J3D/J3DShape.cpp
+index dbce88f87..4ec813eda 100644
+--- a/src/JSystem/J3D/J3DShape.cpp
++++ b/src/JSystem/J3D/J3DShape.cpp
+@@ -200,9 +200,9 @@ void J3DShape::loadPreDrawSetting() const
+ 
+ void J3DLoadCPCmd(u8 cmd, u32 param)
+ {
+-	GXWGFifo.u8  = GX_CMD_LOAD_CP_REG;
+-	GXWGFifo.u8  = cmd;
+-	GXWGFifo.u32 = param;
++	GX_WRITE_U8(GX_CMD_LOAD_CP_REG);
++	GX_WRITE_U8(cmd);
++	GX_WRITE_U32(param);
+ }
+ 
+ static void J3DLoadArrayBasePtr(_GXAttr attr, void* data)
+diff --git a/src/JSystem/J3D/J3DSys.cpp b/src/JSystem/J3D/J3DSys.cpp
+index 4159bc05b..2c2a71280 100644
+--- a/src/JSystem/J3D/J3DSys.cpp
++++ b/src/JSystem/J3D/J3DSys.cpp
+@@ -59,9 +59,9 @@ J3DSys::J3DSys()
+  */
+ void J3DSys::loadPosMtxIndx(int p1, u16 p2) const
+ {
+-	GXWGFifo.u8  = 0x20;
+-	GXWGFifo.u16 = p2;
+-	GXWGFifo.u16 = (u16)(p1 * 0xC) | 0xB000;
++	GX_WRITE_U8(0x20);
++	GX_WRITE_U16(p2);
++	GX_WRITE_U16((u16)(p1 * 0xC) | 0xB000);
+ }
+ 
+ /**
+@@ -70,9 +70,9 @@ void J3DSys::loadPosMtxIndx(int p1, u16 p2) const
+  */
+ void J3DSys::loadNrmMtxIndx(int p1, u16 p2) const
+ {
+-	GXWGFifo.u8  = 0x28;
+-	GXWGFifo.u16 = p2;
+-	GXWGFifo.u16 = (u16)(p1 * 9 + 0x400) | 0x8000;
++	GX_WRITE_U8(0x28);
++	GX_WRITE_U16(p2);
++	GX_WRITE_U16((u16)(p1 * 9 + 0x400) | 0x8000);
+ }
+ 
+ static Mtx j3dIdentityMtx = {

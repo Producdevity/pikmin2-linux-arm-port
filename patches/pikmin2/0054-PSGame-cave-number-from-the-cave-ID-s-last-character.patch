@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 15:40:29 +0100
+Subject: [PATCH] PSGame: cave number from the cave ID's last character on
+ little-endian hosts
+
+---
+ src/plugProjectHikinoU/PSGame.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/plugProjectHikinoU/PSGame.cpp b/src/plugProjectHikinoU/PSGame.cpp
+index 6a93b9889..39952fe16 100644
+--- a/src/plugProjectHikinoU/PSGame.cpp
++++ b/src/plugProjectHikinoU/PSGame.cpp
+@@ -31,7 +31,13 @@ u8 CaveFloorInfo::getCaveNoFromID()
+ 	if (mCaveID.fullView == 'test') {
+ 		return 0;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	// The cave number is the ID's last character ("f_02"): byteView[3] on the console, the
++	// low byte of the value on little-endian hosts.
++	return (u8)((mCaveID.fullView & 0xff) - '1');
++#else
+ 	return (u8)(mCaveID.byteView[3] - '1');
++#endif
+ }
+ 
+ /**

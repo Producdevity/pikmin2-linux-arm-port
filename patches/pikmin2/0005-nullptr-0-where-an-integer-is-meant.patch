@@ -1,0 +1,225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] nullptr -> 0 where an integer is meant
+
+MWCC defined nullptr as 0. Use 0 where an integer field, parameter or
+return value is meant. None of these calls is overloaded on a pointer.
+---
+ include/JSystem/J3D/J3DPE.h                    | 2 +-
+ include/Radar.h                                | 2 +-
+ src/JSystem/J3D/J3DAnmLoader.cpp               | 2 +-
+ src/JSystem/J3D/J3DJoint.cpp                   | 4 ++--
+ src/JSystem/J3D/J3DModelLoader.cpp             | 2 +-
+ src/JSystem/J3D/J3DShape.cpp                   | 2 +-
+ src/JSystem/JAudio/dsp/dsptask.c               | 2 +-
+ src/JSystem/JKernel/JKRAram.cpp                | 2 +-
+ src/JSystem/JKernel/JKRAramStream.cpp          | 2 +-
+ src/JSystem/JParticle/JPAEmitter.cpp           | 2 +-
+ src/plugProjectKandoU/radarInfo.cpp            | 2 +-
+ src/plugProjectKandoU/updateMgr.cpp            | 4 ++--
+ src/plugProjectKandoU/vsCardMgr.cpp            | 2 +-
+ src/plugProjectNishimuraU/BigTreasureState.cpp | 2 +-
+ src/sysGCU/screenMgr.cpp                       | 2 +-
+ 15 files changed, 17 insertions(+), 17 deletions(-)
+
+diff --git a/include/JSystem/J3D/J3DPE.h b/include/JSystem/J3D/J3DPE.h
+index 1bc5ec5fc..c2328fa72 100644
+--- a/include/JSystem/J3D/J3DPE.h
++++ b/include/JSystem/J3D/J3DPE.h
+@@ -82,7 +82,7 @@ struct J3DPEBlock {
+ 	virtual J3DZMode* getZMode() { return nullptr; }         // _54 (weak)
+ 	virtual void setZCompLoc(const u8*) { }                  // _58 (weak)
+ 	virtual void setZCompLoc(u8) { }                         // _5C (weak)
+-	virtual u8 getZCompLoc() const { return nullptr; }       // _60 (weak)
++	virtual u8 getZCompLoc() const { return 0; }             // _60 (weak)
+ 	virtual void setDither(const u8*) { }                    // _64 (weak)
+ 	virtual void setDither(u8) { }                           // _68 (weak)
+ 	virtual u8 getDither() const { return 0; }               // _6C (weak)
+diff --git a/include/Radar.h b/include/Radar.h
+index 480dcf4df..6ea8225b1 100644
+--- a/include/Radar.h
++++ b/include/Radar.h
+@@ -41,7 +41,7 @@ struct Radar {
+ 		{
+ 			mObjType = MAP_NULL_ICON;
+ 			mObject  = nullptr;
+-			mCaveID  = nullptr;
++			mCaveID  = 0;
+ 		}
+ 
+ 		virtual ~Point() { } // _08 (weak)
+diff --git a/src/JSystem/J3D/J3DAnmLoader.cpp b/src/JSystem/J3D/J3DAnmLoader.cpp
+index b47faa20d..e2ec844fc 100644
+--- a/src/JSystem/J3D/J3DAnmLoader.cpp
++++ b/src/JSystem/J3D/J3DAnmLoader.cpp
+@@ -513,7 +513,7 @@ void J3DAnmKeyLoader_v15::setAnmTextureSRT(J3DAnmTextureSRTKey* animation, const
+ 	animation->mScale1Vals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleValOffset);
+ 	animation->mRotation1Vals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotValOffset);
+ 	animation->mTranslation1Vals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTransValOffset);
+-	if (data->mNameTab2Offset != nullptr) {
++	if (data->mNameTab2Offset != 0) {
+ 		animation->mPostUpdateMaterialName.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTab2Offset));
+ 	}
+ 	animation->mPostTrackNum         = data->mPostTrackNum;
+diff --git a/src/JSystem/J3D/J3DJoint.cpp b/src/JSystem/J3D/J3DJoint.cpp
+index a114cb0e3..70601a4f6 100644
+--- a/src/JSystem/J3D/J3DJoint.cpp
++++ b/src/JSystem/J3D/J3DJoint.cpp
+@@ -182,9 +182,9 @@ void J3DJoint::appendChild(J3DJoint* newChild)
+  */
+ J3DJoint::J3DJoint()
+ {
+-	mCallBackUserData = nullptr;
++	mCallBackUserData = 0;
+ 	mFunction         = nullptr;
+-	_08               = nullptr;
++	_08               = 0;
+ 	mChild            = nullptr;
+ 	mYounger          = nullptr;
+ 	mJointIdx         = 0;
+diff --git a/src/JSystem/J3D/J3DModelLoader.cpp b/src/JSystem/J3D/J3DModelLoader.cpp
+index beb750279..152db1a1c 100644
+--- a/src/JSystem/J3D/J3DModelLoader.cpp
++++ b/src/JSystem/J3D/J3DModelLoader.cpp
+@@ -388,7 +388,7 @@ void J3DModelLoader::readJoint(const J3DJointBlock* block)
+ {
+ 	J3DJointFactory factory(*block);
+ 	mModelData->getJointTree().mJointCnt = block->mCount;
+-	if (block->mNameTableOffset != nullptr) {
++	if (block->mNameTableOffset != 0) {
+ 		mModelData->getJointTree().mNametab = new JUTNameTab(JSUConvertOffsetToPtr<ResNTAB>(block, (const void*)block->mNameTableOffset));
+ 	} else {
+ 		mModelData->getJointTree().mNametab = nullptr;
+diff --git a/src/JSystem/J3D/J3DShape.cpp b/src/JSystem/J3D/J3DShape.cpp
+index 740d54c82..dbce88f87 100644
+--- a/src/JSystem/J3D/J3DShape.cpp
++++ b/src/JSystem/J3D/J3DShape.cpp
+@@ -153,7 +153,7 @@ void J3DShape::makeVtxArrayCmd()
+ 		if (array[i] != 0)
+ 			GDSetArray((GXAttr)(i + GX_VA_POS), array[i], stride[i]);
+ 		else
+-			GDSetArrayRaw((GXAttr)(i + GX_VA_POS), nullptr, stride[i]);
++			GDSetArrayRaw((GXAttr)(i + GX_VA_POS), 0, stride[i]);
+ 	}
+ }
+ 
+diff --git a/src/JSystem/JAudio/dsp/dsptask.c b/src/JSystem/JAudio/dsp/dsptask.c
+index 312233fd7..008f132d1 100644
+--- a/src/JSystem/JAudio/dsp/dsptask.c
++++ b/src/JSystem/JAudio/dsp/dsptask.c
+@@ -252,7 +252,7 @@ void DspBoot(DSPCallback callback)
+ 	audio_task.priority          = 0xF0;
+ 	audio_task.iram_mmem_addr    = (u16*)(0x80000000 + (size_t)jdsp);
+ 	audio_task.iram_length       = sizeof(jdsp);
+-	audio_task.iram_addr         = nullptr;
++	audio_task.iram_addr         = 0;
+ 	audio_task.dram_mmem_addr    = (u16*)(0x80000000 + (size_t)AUDIO_YIELD_BUFFER);
+ 	audio_task.dram_length       = sizeof(AUDIO_YIELD_BUFFER);
+ 	audio_task.dram_addr         = 0;
+diff --git a/src/JSystem/JKernel/JKRAram.cpp b/src/JSystem/JKernel/JKRAram.cpp
+index f9d4a5aca..ac7b1a7a2 100644
+--- a/src/JSystem/JKernel/JKRAram.cpp
++++ b/src/JSystem/JKernel/JKRAram.cpp
+@@ -84,7 +84,7 @@ JKRAram::JKRAram(u32 bufSize, u32 graphSize, s32 priority)
+ 	if (mUserMemorySize != 0) { // ternary?
+ 		mUserMemoryPtr = ARAlloc(mUserMemorySize);
+ 	} else {
+-		mUserMemoryPtr = nullptr;
++		mUserMemoryPtr = 0;
+ 	}
+ 	mAramHeap = new (JKRHeap::getSystemHeap(), 0) JKRAramHeap(mGraphMemoryPtr, mGraphMemorySize);
+ }
+diff --git a/src/JSystem/JKernel/JKRAramStream.cpp b/src/JSystem/JKernel/JKRAramStream.cpp
+index 40da996d7..77d1b13ac 100644
+--- a/src/JSystem/JKernel/JKRAramStream.cpp
++++ b/src/JSystem/JKernel/JKRAramStream.cpp
+@@ -8,7 +8,7 @@ OSMessageQueue JKRAramStream::sMessageQueue = { 0 };
+ 
+ JKRAramStream* JKRAramStream::sAramStreamObject = nullptr;
+ u8* JKRAramStream::transBuffer                  = nullptr;
+-u32 JKRAramStream::transSize                    = nullptr;
++u32 JKRAramStream::transSize                    = 0;
+ JKRHeap* JKRAramStream::transHeap               = nullptr;
+ 
+ /**
+diff --git a/src/JSystem/JParticle/JPAEmitter.cpp b/src/JSystem/JParticle/JPAEmitter.cpp
+index 0828f3779..cca319d81 100644
+--- a/src/JSystem/JParticle/JPAEmitter.cpp
++++ b/src/JSystem/JParticle/JPAEmitter.cpp
+@@ -53,7 +53,7 @@ void JPABaseEmitter::init(JPAEmitterManager* manager, JPAResource* resource)
+ 	mGlobalPrmClr.r = 0xff;
+ 	resource->getBsp()->getPrmClr(&mPrmClr);
+ 	resource->getBsp()->getEnvClr(&mEnvClr);
+-	mpUserWork = nullptr;
++	mpUserWork = 0;
+ 	mScaleOut  = 1.0f;
+ 	mEmitCount = 0.0f;
+ 	initFlag(JPAEMIT_FirstEmit | JPAEMIT_RateStepEmit);
+diff --git a/src/plugProjectKandoU/radarInfo.cpp b/src/plugProjectKandoU/radarInfo.cpp
+index 6ddda1c8f..978f9365f 100644
+--- a/src/plugProjectKandoU/radarInfo.cpp
++++ b/src/plugProjectKandoU/radarInfo.cpp
+@@ -46,7 +46,7 @@ void Radar::Mgr::clear()
+ 		pointList->clearRelations();
+ 		pointList->mObject  = nullptr;
+ 		pointList->mObjType = MAP_NULL_ICON;
+-		pointList->mCaveID  = nullptr;
++		pointList->mCaveID  = 0;
+ 
+ 		mInactiveRadarNodes.add(&mPointList[i]);
+ 	}
+diff --git a/src/plugProjectKandoU/updateMgr.cpp b/src/plugProjectKandoU/updateMgr.cpp
+index 1d853f411..2eb7c5956 100644
+--- a/src/plugProjectKandoU/updateMgr.cpp
++++ b/src/plugProjectKandoU/updateMgr.cpp
+@@ -118,8 +118,8 @@ void UpdateMgr::create(int count)
+ 	mClientCount  = 0;
+ 	mCurrentIndex = 0;
+ 	for (int i = 0; i < mMaxClientId; i++) {
+-		mClientListA[i] = nullptr;
+-		mClientListB[i] = nullptr;
++		mClientListA[i] = 0;
++		mClientListB[i] = 0;
+ 	}
+ 	_14 = 0;
+ }
+diff --git a/src/plugProjectKandoU/vsCardMgr.cpp b/src/plugProjectKandoU/vsCardMgr.cpp
+index 994db41c4..60fcb0209 100644
+--- a/src/plugProjectKandoU/vsCardMgr.cpp
++++ b/src/plugProjectKandoU/vsCardMgr.cpp
+@@ -975,7 +975,7 @@ void VsGame::CardMgr::drawSlot(Graphics& gfx, Vector3f& place, SlotMachine& mach
+ 	GXSetColorUpdate(1);
+ 	GXSetZMode(0, GX_LESS, 0);
+ 	GXSetZMode(1, GX_LESS, 1);
+-	GXSetCurrentMtx(nullptr);
++	GXSetCurrentMtx(0);
+ 	GXSetNumTexGens(1);
+ 	GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3X4, GX_TG_TEXCOORD0, 0x3c, 0, 0x7d);
+ 	GXSetCullMode(GX_CULL_BACK);
+diff --git a/src/plugProjectNishimuraU/BigTreasureState.cpp b/src/plugProjectNishimuraU/BigTreasureState.cpp
+index 5ea2e1474..8e4d3aa39 100644
+--- a/src/plugProjectNishimuraU/BigTreasureState.cpp
++++ b/src/plugProjectNishimuraU/BigTreasureState.cpp
+@@ -330,7 +330,7 @@ void StateWait::exec(EnemyBase* enemy)
+ 		if ((u32)titan->mCurAnim->mType == KEYEVENT_END_BLEND) {
+ 			titan->endBlendAnimation();
+ 		} else if ((u32)titan->mCurAnim->mType == 0) {
+-			titan->getJAIObject()->startSound(PSSE_EN_BIGTAKARA_WAIT2, nullptr);
++			titan->getJAIObject()->startSound(PSSE_EN_BIGTAKARA_WAIT2, 0);
+ 		} else if ((u32)titan->mCurAnim->mType == KEYEVENT_END) {
+ 			transit(titan, titan->mNextState, nullptr);
+ 		}
+diff --git a/src/sysGCU/screenMgr.cpp b/src/sysGCU/screenMgr.cpp
+index e43dd1711..814d66aca 100644
+--- a/src/sysGCU/screenMgr.cpp
++++ b/src/sysGCU/screenMgr.cpp
+@@ -685,7 +685,7 @@ bool Mgr::setDispMember(og::Screen::DispMemberBase* disp)
+ 		return mBackupScene->setDispMember(disp);
+ 	}
+ 
+-	return nullptr;
++	return 0;
+ }
+ 
+ /**

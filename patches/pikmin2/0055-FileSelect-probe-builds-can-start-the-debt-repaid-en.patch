@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 15:44:04 +0100
+Subject: [PATCH] FileSelect: probe builds can start the debt-repaid ending
+
+---
+ src/plugProjectKandoU/singleGS_FileSelect.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+index 296a3258a..8e56e985a 100644
+--- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
++++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+@@ -150,6 +150,12 @@ void FileState::startGame(SingleGameSection* game)
+ 			for (int color = Blue; color <= Yellow; color++) {
+ 				playData->mPikiContainer.getCount(color, Leaf) = 60;
+ 			}
++			if (course < 0) {
++				// The debt-repaid ending as the repay demo starts it: its movie, the staff roll, results.
++				EndingArg arg(0);
++				transit(game, SGS_Ending, &arg);
++				return;
++			}
+ 			CourseInfo* info         = stageList->getCourseInfo(course);
+ 			game->mCurrentCourseInfo = info;
+ 			playData->setCurrentCourse(course);

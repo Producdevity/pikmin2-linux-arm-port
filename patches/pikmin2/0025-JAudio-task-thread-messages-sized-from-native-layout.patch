@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:34:30 +0100
+Subject: [PATCH] JAudio: task thread messages sized from native layouts
+
+---
+ src/JSystem/JAudio/JAS/JASTaskThread.cpp    | 9 +++++++++
+ src/JSystem/JAudio/JAS/JASWaveArcLoader.cpp | 2 +-
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/JSystem/JAudio/JAS/JASTaskThread.cpp b/src/JSystem/JAudio/JAS/JASTaskThread.cpp
+index d891ccc9c..f7ccaa1c7 100644
+--- a/src/JSystem/JAudio/JAS/JASTaskThread.cpp
++++ b/src/JSystem/JAudio/JAS/JASTaskThread.cpp
+@@ -44,7 +44,12 @@ JASCmdHeap::Header* JASTaskThread::allocCallStack(RunFunction cmd, const void* m
+ {
+ 	// UNUSED FUNCTION
+ 	// TODO: Wrong.
++#ifdef PIKMIN2_NATIVE
++	// The message follows the header, where run() reads JASThreadCallStack::mByteBuffer; keep pointer alignment.
++	size_t fullLength = ALIGN_NEXT(sizeof(JASCmdHeap::Header) + msgLength, sizeof(void*));
++#else
+ 	size_t fullLength          = msgLength + 8;
++#endif
+ 	JASCmdHeap::Header* header = (JASCmdHeap::Header*)JASKernel::getCommandHeap()->alloc(fullLength);
+ 	if (header == nullptr) {
+ 		return nullptr;
+@@ -64,7 +69,11 @@ void* JASTaskThread::allocCallStack(RunFunction cmd, void* data)
+ 	JASCmdHeap* heap;
+ 	JASThreadCallStack* callStack;
+ 	heap      = JASKernel::getCommandHeap();
++#ifdef PIKMIN2_NATIVE
++	callStack = (JASThreadCallStack*)heap->alloc(offsetof(JASThreadCallStack, mVoidBuffer) + sizeof(void*));
++#else
+ 	callStack = (JASThreadCallStack*)heap->alloc(0xc);
++#endif
+ 	if (callStack == nullptr) {
+ 		return nullptr;
+ 	}
+diff --git a/src/JSystem/JAudio/JAS/JASWaveArcLoader.cpp b/src/JSystem/JAudio/JAS/JASWaveArcLoader.cpp
+index b72aca912..d085808a2 100644
+--- a/src/JSystem/JAudio/JAS/JASWaveArcLoader.cpp
++++ b/src/JSystem/JAudio/JAS/JASWaveArcLoader.cpp
+@@ -145,7 +145,7 @@ bool JASWaveArc::sendLoadCmd()
+ 	args.mFileNumber = mFileNumber;
+ 	args._08         = mHeap.mBase;
+ 	args._0C         = ++_58;
+-	if (JASDvd::getThreadPointer()->sendCmdMsg(loadToAramCallback, &args, 0x10) == false) {
++	if (JASDvd::getThreadPointer()->sendCmdMsg(loadToAramCallback, &args, sizeof(args)) == false) {
+ 		mHeap.free();
+ 		return false;
+ 	}

@@ -1,0 +1,1393 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:43:47 +0100
+Subject: [PATCH] JStudio: big-endian STB/FVB data and adaptor payloads; object
+ lists use native node offsets
+
+---
+ include/JSystem/JGadget/binary.h              | 10 +++
+ include/JSystem/JStudio/TFactory.h            | 11 ++-
+ include/JSystem/JStudio/functionvalue.h       | 41 ++++-----
+ include/JSystem/JStudio/fvb-data.h            | 17 ++--
+ include/JSystem/JStudio/fvb.h                 | 25 ++++--
+ include/JSystem/JStudio/stb-data-parse.h      |  4 +
+ include/JSystem/JStudio/stb-data.h            | 32 +++----
+ include/JSystem/JStudio/stb.h                 | 25 ++++--
+ include/JSystem/JStudio_JStage.h              | 11 ++-
+ src/JSystem/JGadget/binary.cpp                | 14 +++
+ src/JSystem/JStudio/functionvalue.cpp         | 18 ++--
+ src/JSystem/JStudio/fvb.cpp                   | 89 ++++++++++++++++++-
+ src/JSystem/JStudio/jstudio-control.cpp       |  2 +-
+ src/JSystem/JStudio/jstudio-object.cpp        | 13 +++
+ src/JSystem/JStudio/stb.cpp                   | 14 +++
+ src/JSystem/JStudio_JAudio/object-sound.cpp   | 21 +++++
+ .../JStudio_JParticle/object-particle.cpp     | 21 +++++
+ src/JSystem/JStudio_JStage/object-actor.cpp   | 45 ++++++++++
+ src/JSystem/JStudio_JStage/object-camera.cpp  | 21 +++++
+ src/JSystem/JStudio_JStage/object-light.cpp   |  5 ++
+ src/JSystem/JStudio_JStage/object.cpp         |  9 ++
+ src/sysGCU/moviePlayer.cpp                    |  4 +-
+ 22 files changed, 371 insertions(+), 81 deletions(-)
+
+diff --git a/include/JSystem/JGadget/binary.h b/include/JSystem/JGadget/binary.h
+index fb81b25df..0432e2858 100644
+--- a/include/JSystem/JGadget/binary.h
++++ b/include/JSystem/JGadget/binary.h
+@@ -2,6 +2,7 @@
+ #define _JSYSTEM_JGADGET_BINARY_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ #include "JSystem/JGadget/search.h"
+ 
+ namespace JGadget {
+@@ -69,7 +70,11 @@ struct TParseValue_raw : public TParseValue_raw_<T> {
+ 
+ template <typename T>
+ struct TParseValue_endian_big_ : public TParseValue_raw_<T> {
++#ifdef PIKMIN2_NATIVE
++	static T parse(const void* data) { return read_be<T>(data); }
++#else
+ 	static T parse(const void* data) { return TParseValue_raw_<T>::parse(data); }
++#endif
+ };
+ 
+ template <class Parser>
+@@ -159,7 +164,12 @@ struct TValueIterator_raw : public TValueIterator<TParseValue_raw<T>, sizeof(T)>
+ template <typename T>
+ struct TParseValue_misaligned_ : public TParseValue_raw_<T> {
+ 	typedef T ParseType;
++#ifdef PIKMIN2_NATIVE
++	// Parses resource file data, which is big-endian.
++	static T parse(const void* data) { return read_be<T>(data); }
++#else
+ 	static T parse(const void* data) { return TParseValue_raw_<T>::parse(data); }
++#endif
+ };
+ 
+ template <typename T>
+diff --git a/include/JSystem/JStudio/TFactory.h b/include/JSystem/JStudio/TFactory.h
+index 52abec42f..8c94e53bb 100644
+--- a/include/JSystem/JStudio/TFactory.h
++++ b/include/JSystem/JStudio/TFactory.h
+@@ -6,6 +6,13 @@
+ #include "JSystem/JGadget/linklist.h"
+ #include "JSystem/JStudio/fvb.h"
+ 
++#ifdef PIKMIN2_NATIVE
++// TLinkList's offset from a TCreateObject to its list node: -4 was MWCC's layout (vtable first, 4 bytes).
++#define JSTUDIO_CREATE_OBJECT_LINK (-(int)__builtin_offsetof(JStudio::TCreateObject, mLinkListNode))
++#else
++#define JSTUDIO_CREATE_OBJECT_LINK (-4)
++#endif
++
+ namespace JStudio {
+ struct TObject;
+ 
+@@ -19,8 +26,8 @@ struct TFactory : public stb::TFactory {
+ 	void removeCreateObject(JStudio::TCreateObject*);
+ 	void removeCreateObject_all();
+ 
+-	JGadget::TLinkList<TCreateObject, -4> mList; // _04
+-	fvb::TFactory mFvbFactory;                   // _10
++	JGadget::TLinkList<TCreateObject, JSTUDIO_CREATE_OBJECT_LINK> mList; // _04
++	fvb::TFactory mFvbFactory;                                           // _10
+ };
+ } // namespace JStudio
+ 
+diff --git a/include/JSystem/JStudio/functionvalue.h b/include/JSystem/JStudio/functionvalue.h
+index 4a69a57b2..d82654212 100644
+--- a/include/JSystem/JStudio/functionvalue.h
++++ b/include/JSystem/JStudio/functionvalue.h
+@@ -6,6 +6,7 @@
+ #include "JSystem/JGadget/vector.h"
+ #include "JSystem/JGadget/search.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ #ifndef PIKMIN2_NATIVE
+ typedef int ptrdiff_t;
+@@ -385,7 +386,7 @@ struct TFunctionValue_list : public TFunctionValue, public TFunctionValueAttribu
+ 	virtual void prepare();                               // _18
+ 	virtual f64 getValue(f64);                            // _1C
+ 
+-	void data_set(const f32* ptr, u32 p2)
++	void data_set(const BEf32* ptr, u32 p2)
+ 	{
+ 		mEntries = ptr;
+ 		mData    = p2;
+@@ -406,7 +407,7 @@ struct TFunctionValue_list : public TFunctionValue, public TFunctionValueAttribu
+ 	// _00     = VTBL (TFunctionValue)
+ 	// _04-_40 = TFunctionValueAttribute_range
+ 	// _40-_44 = TFunctionValueAttribute_interpolate
+-	const f32* mEntries;                // _44
++	const BEf32* mEntries;              // _44, FVB key values
+ 	u32 mData;                          // _48
+ 	f64 _50;                            // _50
+ 	update_INTERPOLATE mUpdateFunction; // _58
+@@ -416,7 +417,7 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+                                        public TFunctionValueAttribute_range,
+                                        public TFunctionValueAttribute_interpolate {
+ 	struct TIterator_data_ : public JGadget::TIterator<std::random_access_iterator_tag, const f32, ptrdiff_t, const f32*, const f32&> {
+-		TIterator_data_(const TFunctionValue_list_parameter& rParent, const f32* value)
++		TIterator_data_(const TFunctionValue_list_parameter& rParent, const BEf32* value)
+ 		    : mValue(value)
+ 		{
+ 		}
+@@ -427,8 +428,8 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+ 		}
+ 		friend bool operator==(const TIterator_data_& data1, const TIterator_data_& data2) { return data1.mValue == data2.mValue; }
+ 
+-		const f32* get() const { return mValue; }
+-		void set(const f32* value) { mValue = value; }
++		const BEf32* get() const { return mValue; }
++		void set(const BEf32* value) { mValue = value; }
+ 		f32 operator*() { return *mValue; }
+ 
+ 		TIterator_data_& operator++()
+@@ -451,7 +452,7 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+ 
+ 		friend s32 operator-(const TIterator_data_& r1, const TIterator_data_& r2) { return (r1.mValue - r2.mValue) / suData_size; }
+ 
+-		const f32* mValue; // _00
++		const BEf32* mValue; // _00
+ 	};
+ 
+ 	typedef f64 (*update_INTERPOLATE)(const TFunctionValue_list_parameter&, f64);
+@@ -465,7 +466,7 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+ 	virtual void prepare();                               // _18
+ 	virtual f64 getValue(f64);                            // _1C
+ 
+-	void data_set(const f32*, u32);
++	void data_set(const BEf32*, u32);
+ 	static f64 update_INTERPOLATE_NONE_(const JStudio::TFunctionValue_list_parameter&, f64);
+ 	static f64 update_INTERPOLATE_LINEAR_(const JStudio::TFunctionValue_list_parameter&, f64);
+ 	static f64 update_INTERPOLATE_PLATEAU_(const JStudio::TFunctionValue_list_parameter&, f64);
+@@ -485,7 +486,7 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+ 	// _00     = VTBL (TFunctionValue)
+ 	// _04-_40 = TFunctionValueAttribute_range
+ 	// _40-_44 = TFunctionValueAttribute_interpolate
+-	const f32* mFloatData;              // _44
++	const BEf32* mFloatData;            // _44, FVB key values
+ 	u32 _48;                            // _48
+ 	TIterator_data_ mData1;             // _4C
+ 	TIterator_data_ mData2;             // _50
+@@ -495,15 +496,15 @@ struct TFunctionValue_list_parameter : public TFunctionValue,
+ 
+ struct TFunctionValue_hermite : public TFunctionValue, public TFunctionValueAttribute_range {
+ 	struct TIterator_data_ : public JGadget::TIterator<std::random_access_iterator_tag, const f32, ptrdiff_t, const f32*, const f32&> {
+-		TIterator_data_(const TFunctionValue_hermite& rParent, const f32* value)
++		TIterator_data_(const TFunctionValue_hermite& rParent, const BEf32* value)
+ 		{
+ 			mValue = value;
+ 			size_  = rParent.data_getSize();
+ 		}
+ 
+-		const f32* get() { return mValue; }
++		const BEf32* get() { return mValue; }
+ 
+-		void set(const f32* value, u32 size)
++		void set(const BEf32* value, u32 size)
+ 		{
+ 			mValue = value;
+ 			size_  = size;
+@@ -539,8 +540,8 @@ struct TFunctionValue_hermite : public TFunctionValue, public TFunctionValueAttr
+ 
+ 		f32 operator*() { return *mValue; }
+ 
+-		const f32* mValue; // _00
+-		u32 size_;         // _04
++		const BEf32* mValue; // _00
++		u32 size_;           // _04
+ 	};
+ 
+ 	TFunctionValue_hermite();
+@@ -552,7 +553,7 @@ struct TFunctionValue_hermite : public TFunctionValue, public TFunctionValueAttr
+ 	virtual void prepare();                               // _18
+ 	virtual f64 getValue(f64);                            // _1C
+ 
+-	void data_set(const f32*, u32, u32);
++	void data_set(const BEf32*, u32, u32);
+ 
+ 	u32 data_getSize() const { return mSize; }
+ 	f64 data_getValue_back() { return mFloatData[(_44 - 1) * mSize]; }
+@@ -560,12 +561,12 @@ struct TFunctionValue_hermite : public TFunctionValue, public TFunctionValueAttr
+ 
+ 	// _00     = VTBL (TFunctionValue)
+ 	// _04-_40 = TFunctionValueAttribute_range
+-	const f32* mFloatData;  // _40
+-	u32 _44;                // _44
+-	u32 mSize;              // _48
+-	TIterator_data_ mData1; // _4C
+-	TIterator_data_ mData2; // _54
+-	TIterator_data_ mData3; // _5C
++	const BEf32* mFloatData; // _40
++	u32 _44;                 // _44
++	u32 mSize;               // _48
++	TIterator_data_ mData1;  // _4C
++	TIterator_data_ mData2;  // _54
++	TIterator_data_ mData3;  // _5C
+ };
+ 
+ } // namespace JStudio
+diff --git a/include/JSystem/JStudio/fvb-data.h b/include/JSystem/JStudio/fvb-data.h
+index d20184bf5..f3036da4f 100644
+--- a/include/JSystem/JStudio/fvb-data.h
++++ b/include/JSystem/JStudio/fvb-data.h
+@@ -23,19 +23,20 @@ typedef enum TEComposite {
+ 	COMPOSITE_ENUM_SIZE, // 8
+ };
+ 
++// FVB file structures (big-endian).
+ struct TBlock {
+-	u32 mSize;   // _00
+-	u16 mType;   // _04
+-	u16 mIDSize; // _06
+-	u8 mID[0];   // _08
++	BEu32 mSize;   // _00
++	BEu16 mType;   // _04
++	BEu16 mIDSize; // _06
++	u8 mID[0];     // _08
+ };
+ 
+ struct THeader {
+ 	char mSignature[4]; // _00
+-	u16 mByteOrder;     // _04, must be 0xFEFF
+-	u16 mVersion;       // _06, 0-1 = obsolete, 2-7 = OK
+-	u32 _08;            // _08
+-	u32 mBlockNumber;   // _0C
++	BEu16 mByteOrder;   // _04, must be 0xFEFF
++	BEu16 mVersion;     // _06, 0-1 = obsolete, 2-7 = OK
++	BEu32 _08;          // _08
++	BEu32 mBlockNumber; // _0C
+ 	u8 mContent[0];     // _10
+ };
+ 
+diff --git a/include/JSystem/JStudio/fvb.h b/include/JSystem/JStudio/fvb.h
+index 9208105dd..b2f6eacd7 100644
+--- a/include/JSystem/JStudio/fvb.h
++++ b/include/JSystem/JStudio/fvb.h
+@@ -58,6 +58,13 @@ struct TObject : public object::TObject_ID {
+ 	TFunctionValue* mBaseFV;      //_14
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// TLinkList's offset from an object to its list node: -12 was MWCC's layout (vtable after the ID data).
++#define JSTUDIO_FVB_OBJECT_LINK (-(int)__builtin_offsetof(JStudio::fvb::TObject, mNode))
++#else
++#define JSTUDIO_FVB_OBJECT_LINK (-12)
++#endif
++
+ struct TFactory {
+ 	TFactory() { }
+ 
+@@ -84,8 +91,8 @@ struct TControl {
+ 	void setFactory(TFactory* factory) { mFactory = factory; }
+ 
+ 	// _00 = VTBL
+-	TFactory* mFactory;                                // _04
+-	JGadget::TLinkList<TObject, -12> mObjectContainer; // _08
++	TFactory* mFactory;                                                    // _04
++	JGadget::TLinkList<TObject, JSTUDIO_FVB_OBJECT_LINK> mObjectContainer; // _08
+ };
+ 
+ struct TObject_composite : public TObject {
+@@ -129,9 +136,9 @@ struct TObject_transition : public TObject {
+ 
+ struct TObject_list : public TObject {
+ 	struct TData {
+-		f32 _00;    // _00
+-		u32 _04;    // _04
+-		f32 _08[0]; // _08
++		BEf32 _00;    // _00
++		BEu32 _04;    // _04
++		BEf32 _08[0]; // _08
+ 	};
+ 
+ 	TObject_list();
+@@ -148,8 +155,8 @@ struct TObject_list : public TObject {
+ 
+ struct TObject_list_parameter : public TObject {
+ 	struct TData {
+-		u32 _00;    // _00
+-		f32 _04[0]; // _04
++		BEu32 _00;    // _00
++		BEf32 _04[0]; // _04
+ 	};
+ 
+ 	TObject_list_parameter();
+@@ -166,8 +173,8 @@ struct TObject_list_parameter : public TObject {
+ 
+ struct TObject_hermite : public TObject {
+ 	struct TData {
+-		u32 _00;    // _00
+-		f32 _04[0]; // _04
++		BEu32 _00;    // _00
++		BEf32 _04[0]; // _04
+ 	};
+ 
+ 	TObject_hermite();
+diff --git a/include/JSystem/JStudio/stb-data-parse.h b/include/JSystem/JStudio/stb-data-parse.h
+index fe5148bce..9e787f29f 100644
+--- a/include/JSystem/JStudio/stb-data-parse.h
++++ b/include/JSystem/JStudio/stb-data-parse.h
+@@ -74,7 +74,11 @@ struct TParse_TSequence : public TParseData_aligned<4> {
+ 	void getData(TData*) const;
+ 
+ 	const void* get() const { return getRaw(); }
++#ifdef PIKMIN2_NATIVE
++	u32 getHead() const { return read_be<u32>(get()); }
++#else
+ 	u32 getHead() const { return *(u32*)get(); }
++#endif
+ 
+ 	// _00-_04 = TParseData_aligned
+ };
+diff --git a/include/JSystem/JStudio/stb-data.h b/include/JSystem/JStudio/stb-data.h
+index bbbb7c29f..ccf406a76 100644
+--- a/include/JSystem/JStudio/stb-data.h
++++ b/include/JSystem/JStudio/stb-data.h
+@@ -2,6 +2,7 @@
+ #define _JSTUDIO_STBDATA_H
+ 
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace JStudio {
+ namespace stb {
+@@ -26,38 +27,39 @@ extern const u32 gauDataSize_TEParagraph_data[8];
+ inline void toString_block(char* a5c, u32 arg1); // unused/inlined
+ 
+ // For header information
++// STB file structures (big-endian).
+ struct THeader {
+ 	struct Target {
+-		char mName[8];      // _00, 'jstudio'
+-		u16 _08[3];         // _08
+-		u16 mTargetVersion; // _0E
++		char mName[8];        // _00, 'jstudio'
++		BEu16 _08[3];         // _08
++		BEu16 mTargetVersion; // _0E
+ 	};
+ 
+ 	char mSignature[4]; // _00
+-	u16 mByteOrder;     // _04, must be 0xFEFF
+-	u16 mVersion;       // _06, 0=obsolete, 1-3=okay
+-	u32 _08;            // _08
+-	u32 mBlockNum;      // _0C
++	BEu16 mByteOrder;   // _04, must be 0xFEFF
++	BEu16 mVersion;     // _06, 0=obsolete, 1-3=okay
++	BEu32 _08;          // _08
++	BEu32 mBlockNum;    // _0C
+ 	Target mTarget;     // _10
+ 	u8 mContent[0];     // _20
+ };
+ 
+ struct TBlock {
+-	u32 mSize; // _00
+-	u32 mType; // _04, see BLOCK TYPES above
++	BEu32 mSize; // _00
++	BEu32 mType; // _04, see BLOCK TYPES above
+ };
+ 
+ struct TBlock_object : public TBlock {
+ 	// _00-_08 = TBlock
+-	u16 mFlag;   // _08
+-	u16 mIDSize; // _0A
+-	u8 mID[0];   // _0C
++	BEu16 mFlag;   // _08
++	BEu16 mIDSize; // _0A
++	u8 mID[0];     // _0C
+ };
+ 
+ struct TParagraph {
+-	u16 _00;     // _00
+-	u16 mIDSize; // _02
+-	u8 mID[0];   // _04
++	BEu16 _00;     // _00
++	BEu16 mIDSize; // _02
++	u8 mID[0];     // _04
+ };
+ 
+ } // namespace data
+diff --git a/include/JSystem/JStudio/stb.h b/include/JSystem/JStudio/stb.h
+index 5f72ecc2e..a930d00c3 100644
+--- a/include/JSystem/JStudio/stb.h
++++ b/include/JSystem/JStudio/stb.h
+@@ -175,6 +175,13 @@ struct TObject : public JStudio::object::TObject_ID {
+ 	TEStatus mStatus;             // _30
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// TLinkList's offset from an object to its list node: -12 was MWCC's layout (vtable after the ID data).
++#define JSTUDIO_STB_OBJECT_LINK (-(int)__builtin_offsetof(JStudio::stb::TObject, mNode))
++#else
++#define JSTUDIO_STB_OBJECT_LINK (-12)
++#endif
++
+ struct TObject_control : public TObject {
+ 	TObject_control(const void*, u32);
+ 	TObject_control(const data::TParse_TBlock_object&);
+@@ -207,22 +214,22 @@ struct TControl {
+ 	TObject_control& referObject_control() { return mObject_control; }
+ 	int getSuspend() const { return mSuspend; }
+ 	void setSuspend(s32 suspend) { mObject_control.setSuspend(suspend); }
+-	JGadget::TLinkList<TObject, -12>& referObjectContainer() { return mObjectContainer; }
++	JGadget::TLinkList<TObject, JSTUDIO_STB_OBJECT_LINK>& referObjectContainer() { return mObjectContainer; }
+ 
+ 	// _00 = VTBL
+-	int _04;                                           // _04
+-	int _08;                                           // _08
+-	TFactory* mFactory;                                // _0C
+-	JGadget::TLinkList<TObject, -12> mObjectContainer; // _10
+-	u32 mStatus;                                       // _1C
+-	TObject_control mObject_control;                   // _20
+-	s32 mSuspend;                                      // _54 - "second per frame"?
++	int _04;                                                               // _04
++	int _08;                                                               // _08
++	TFactory* mFactory;                                                    // _0C
++	JGadget::TLinkList<TObject, JSTUDIO_STB_OBJECT_LINK> mObjectContainer; // _10
++	u32 mStatus;                                                           // _1C
++	TObject_control mObject_control;                                       // _20
++	s32 mSuspend;                                                          // _54 - "second per frame"?
+ };
+ } // namespace stb
+ } // namespace JStudio
+ 
+ namespace JGadget {
+-typedef JGadget::TLinkList<JStudio::stb::TObject, -12> TObjectList;
++typedef JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK> TObjectList;
+ } // namespace JGadget
+ 
+ #endif
+diff --git a/include/JSystem/JStudio_JStage.h b/include/JSystem/JStudio_JStage.h
+index 7d5c7a7bc..6f3019e90 100644
+--- a/include/JSystem/JStudio_JStage.h
++++ b/include/JSystem/JStudio_JStage.h
+@@ -62,7 +62,14 @@ struct TAdaptor_actor : public JStudio::TAdaptor_actor {
+ 		typedef f32 (JStage::TActor::*Getter)() const;
+ 		typedef f32 (JStage::TActor::*MaxGetter)() const;
+ 
+-		TVVOutput_ANIMATION_FRAME_(int valueIndex, u32 val, Setter setter, Getter getter, MaxGetter maxGetter)
++#ifdef PIKMIN2_NATIVE
++		// The console table holds MWCC's member-pointer encoding (offset + 1) of the mode field.
++		typedef u32 TAdaptor_actor::*ModeField;
++#else
++		typedef u32 ModeField;
++#endif
++
++		TVVOutput_ANIMATION_FRAME_(int valueIndex, ModeField val, Setter setter, Getter getter, MaxGetter maxGetter)
+ 		    : TOutput()
+ 		    , mValueIndex(valueIndex)
+ 		    , _08(val)
+@@ -77,7 +84,7 @@ struct TAdaptor_actor : public JStudio::TAdaptor_actor {
+ 
+ 		// _00 = VTBL
+ 		int mValueIndex;      // _04
+-		u32 _08;              // _08
++		ModeField _08;        // _08
+ 		Setter mSetter;       // _0C
+ 		Getter mGetter;       // _18
+ 		MaxGetter mMaxGetter; // _24
+diff --git a/src/JSystem/JGadget/binary.cpp b/src/JSystem/JGadget/binary.cpp
+index 68a72dd78..ae6457cca 100644
+--- a/src/JSystem/JGadget/binary.cpp
++++ b/src/JSystem/JGadget/binary.cpp
+@@ -45,13 +45,21 @@ const void* parseVariableUInt_16_32_following(void const* inputBuffer, u32* outp
+ 	}
+ 
+ 	// Read the first 16 bits from the buffer
++#ifdef PIKMIN2_NATIVE
++	u32 bufferValue = read_be<u16>(inputBuffer);
++#else
+ 	u32 bufferValue = *(u16*)inputBuffer;
++#endif
+ 
+ 	// If the most significant bit is 0
+ 	if ((bufferValue & 0x8000) == 0) {
+ 		bitPointer->mValue = 0x10;                          // Set bit value to 16
+ 		*output1           = bufferValue;                   // Assign the 16-bit value to output1
++#ifdef PIKMIN2_NATIVE
++		*output2 = read_be<u16>((u8*)inputBuffer + 2);
++#else
+ 		*output2           = *(u16*)((u8*)inputBuffer + 2); // Assign the next 16 bits to output2
++#endif
+ 		return (u8*)inputBuffer + 4;                        // Return the buffer pointer moved by 4 bytes
+ 	}
+ 
+@@ -59,9 +67,15 @@ const void* parseVariableUInt_16_32_following(void const* inputBuffer, u32* outp
+ 	bitPointer->mValue = 0x20;                    // Set bit value to 32
+ 	bufferValue <<= 16;                           // Shift the 16-bit value to the left by 16 bits
+ 	bufferValue &= 0x7fff0000;                    // Mask the value to keep only the 15 bits following the most significant bit
++#ifdef PIKMIN2_NATIVE
++	bufferValue |= read_be<u16>((u8*)inputBuffer + 2);
++	*output1 = bufferValue;
++	*output2 = read_be<u32>((u8*)inputBuffer + 4);
++#else
+ 	bufferValue |= *(u16*)((u8*)inputBuffer + 2); // OR the value with the next 16 bits from the buffer
+ 	*output1 = bufferValue;                       // Assign the 32-bit value to output1
+ 	*output2 = *(u32*)((u8*)inputBuffer + 4);     // Assign the next 32 bits to output2
++#endif
+ 	return (u8*)inputBuffer + 8;                  // Return the buffer pointer moved by 8 bytes
+ }
+ 
+diff --git a/src/JSystem/JStudio/functionvalue.cpp b/src/JSystem/JStudio/functionvalue.cpp
+index 0e6e44909..989f89413 100644
+--- a/src/JSystem/JStudio/functionvalue.cpp
++++ b/src/JSystem/JStudio/functionvalue.cpp
+@@ -839,7 +839,7 @@ f64 TFunctionValue_list::update_INTERPOLATE_PLATEAU_(const TFunctionValue_list&
+  */
+ f64 TFunctionValue_list::update_INTERPOLATE_BSPLINE_dataMore3_(const TFunctionValue_list& list, const TIndexData_& data)
+ {
+-	const f32* l = list.mEntries;
++	const BEf32* l = list.mEntries;
+ 	f64 dVar11   = l[data.mEntryIndex];
+ 	f64 dVar10   = l[data.mEntryIndex + 1];
+ 	f64 dVar9;
+@@ -899,7 +899,7 @@ TFunctionValueAttributeSet TFunctionValue_list_parameter::getAttributeSet()
+  * @note Address: 0x80009FE8
+  * @note Size: 0x30
+  */
+-void TFunctionValue_list_parameter::data_set(const f32* p1, u32 p2)
++void TFunctionValue_list_parameter::data_set(const BEf32* p1, u32 p2)
+ {
+ 	mFloatData = p1;
+ 	_48        = p2;
+@@ -974,7 +974,7 @@ f64 TFunctionValue_list_parameter::getValue(f64 p1)
+ 		return mData3.get()[1];
+ 	}
+ 
+-	const f32* pf = mData3.get();
++	const BEf32* pf = mData3.get();
+ 	return mUpdateFunction(*this, p1);
+ }
+ 
+@@ -993,7 +993,7 @@ f64 TFunctionValue_list_parameter::update_INTERPOLATE_NONE_(const TFunctionValue
+  */
+ f64 TFunctionValue_list_parameter::update_INTERPOLATE_LINEAR_(const TFunctionValue_list_parameter& list, f64 p2)
+ {
+-	const f32* data = list.mData3.get();
++	const BEf32* data = list.mData3.get();
+ 	return functionvalue::interpolateValue_linear(p2, data[-2], data[-1], data[0], data[1]);
+ }
+ 
+@@ -1003,7 +1003,7 @@ f64 TFunctionValue_list_parameter::update_INTERPOLATE_LINEAR_(const TFunctionVal
+  */
+ f64 TFunctionValue_list_parameter::update_INTERPOLATE_PLATEAU_(const TFunctionValue_list_parameter& list, f64 p2)
+ {
+-	const f32* data = list.mData3.get();
++	const BEf32* data = list.mData3.get();
+ 	return functionvalue::interpolateValue_plateau(p2, data[-2], data[-1], data[0], data[1]);
+ }
+ 
+@@ -1013,7 +1013,7 @@ f64 TFunctionValue_list_parameter::update_INTERPOLATE_PLATEAU_(const TFunctionVa
+  */
+ f64 TFunctionValue_list_parameter::update_INTERPOLATE_BSPLINE_dataMore3_(const TFunctionValue_list_parameter& list, f64 p2)
+ {
+-	const f32* pfVar2 = list.mData3.get();
++	const BEf32* pfVar2 = list.mData3.get();
+ 	f64 local_68[4];
+ 	local_68[1] = pfVar2[-1];
+ 	local_68[2] = pfVar2[1];
+@@ -1122,7 +1122,7 @@ TFunctionValueAttributeSet TFunctionValue_hermite::getAttributeSet()
+  * @note Address: 0x8000AD20
+  * @note Size: 0x50
+  */
+-void TFunctionValue_hermite::data_set(const f32* floatData, u32 p2, u32 size)
++void TFunctionValue_hermite::data_set(const BEf32* floatData, u32 p2, u32 size)
+ {
+ 	mFloatData = floatData;
+ 	_44        = p2;
+@@ -1177,8 +1177,8 @@ f64 TFunctionValue_hermite::getValue(f64 p1)
+ 		return mData3.get()[1];
+ 	}
+ 
+-	const f32* pfVar5 = mData3.get();
+-	const f32* pfVar7 = pfVar5 - mSize;
++	const BEf32* pfVar5 = mData3.get();
++	const BEf32* pfVar7 = pfVar5 - mSize;
+ 
+ 	return functionvalue::interpolateValue_hermite(p1, pfVar7[0], pfVar7[1], pfVar7[mSize - 1], pfVar5[0], pfVar5[1], pfVar5[2]);
+ }
+diff --git a/src/JSystem/JStudio/fvb.cpp b/src/JSystem/JStudio/fvb.cpp
+index 042b2a000..f2e8be2f2 100644
+--- a/src/JSystem/JStudio/fvb.cpp
++++ b/src/JSystem/JStudio/fvb.cpp
+@@ -2,6 +2,7 @@
+ #include "JSystem/JStudio/functionvalue.h"
+ #include "JSystem/JStudio/object.h"
+ #include "stl/mem.h"
++#include "native/big_endian.h"
+ 
+ typedef const void* (*CompositeOperation)(JStudio::TFunctionValue_composite::TData);
+ 
+@@ -50,10 +51,18 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 			JGadget::TVector_pointer<TFunctionValue*>& rCnt = referGet->refer_referContainer();
+ 
+ 			u8* content = (u8*)pContent;
++#ifdef PIKMIN2_NATIVE
++			u32 i = read_be<u32>(content);
++#else
+ 			u32 i       = *(u32*)content;
++#endif
+ 			u8* ptr     = content + 4;
+ 			for (; i != 0; i--) {
++#ifdef PIKMIN2_NATIVE
++				u32 size = read_be<u32>(ptr);
++#else
+ 				u32 size         = *(u32*)ptr;
++#endif
+ 				TObject* pObject = control->getObject(ptr + 4, size);
+ 				if (pObject) {
+ 					TFunctionValue& rfv = *pObject->referFunctionValue();
+@@ -71,8 +80,13 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 			}
+ 
+ 			JGadget::TVector_pointer<TFunctionValue*>& rCnt = pfvaRefer->refer_referContainer();
++#ifdef PIKMIN2_NATIVE
++			const BEu32* content = (const BEu32*)pContent;
++			const BEu32* ptr     = content;
++#else
+ 			u32* content                                    = (u32*)pContent;
+ 			u32* ptr                                        = content;
++#endif
+ 			u32 i                                           = content[0];
+ 			for (; ptr++, i != 0; i--) {
+ 				u32 index        = *ptr;
+@@ -90,7 +104,11 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 			if (!pfvaRange) {
+ 				break;
+ 			}
++#ifdef PIKMIN2_NATIVE
++			const BEf32* arr = static_cast<const BEf32*>(pContent);
++#else
+ 			const f32* arr = static_cast<const f32*>(pContent);
++#endif
+ 
+ 			pfvaRange->range_set(arr[0], arr[1]);
+ 		} break;
+@@ -101,7 +119,11 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 				break;
+ 			}
+ 
++#ifdef PIKMIN2_NATIVE
++			TFunctionValue::TEProgress prog = (TFunctionValue::TEProgress)read_be<u32>(pContent);
++#else
+ 			TFunctionValue::TEProgress prog = *static_cast<const TFunctionValue::TEProgress*>(pContent);
++#endif
+ 			pfvaRange->range_setProgress(prog);
+ 
+ 		} break;
+@@ -112,7 +134,11 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 				break;
+ 			}
+ 
++#ifdef PIKMIN2_NATIVE
++			TFunctionValue::TEAdjust adjust = (TFunctionValue::TEAdjust)read_be<u32>(pContent);
++#else
+ 			TFunctionValue::TEAdjust adjust = *static_cast<const TFunctionValue::TEAdjust*>(pContent);
++#endif
+ 			pfvaRange->range_setAdjust(adjust);
+ 
+ 		} break;
+@@ -123,8 +149,13 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 				break;
+ 			}
+ 
++#ifdef PIKMIN2_NATIVE
++			TFunctionValue::TEOutside a = (TFunctionValue::TEOutside)(u16)(static_cast<const BEu16*>(pContent))[0];
++			TFunctionValue::TEOutside b = (TFunctionValue::TEOutside)(u16)(static_cast<const BEu16*>(pContent))[1];
++#else
+ 			TFunctionValue::TEOutside a = (TFunctionValue::TEOutside)(static_cast<const u16*>(pContent))[0];
+ 			TFunctionValue::TEOutside b = (TFunctionValue::TEOutside)(static_cast<const u16*>(pContent))[1];
++#endif
+ 
+ 			pfvaRange->range_setOutside(a, b);
+ 
+@@ -136,7 +167,11 @@ void TObject::prepare(const JStudio::fvb::data::TParse_TBlock& block, JStudio::f
+ 				break;
+ 			}
+ 
++#ifdef PIKMIN2_NATIVE
++			TFunctionValue::TEInterpolate interp = (TFunctionValue::TEInterpolate)read_be<u32>(pContent);
++#else
+ 			TFunctionValue::TEInterpolate interp = *static_cast<const TFunctionValue::TEInterpolate*>(pContent);
++#endif
+ 			pfvaInterpolate->interpolate_set(interp);
+ 
+ 		} break;
+@@ -156,7 +191,12 @@ namespace {
+  */
+ TFunctionValue_composite::TData getCompositeData_raw_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	// A 32-bit word in the file, read back by composite_raw with getAsWord().
++	return TFunctionValue_composite::TData(read_be<u32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(const void**)data);
++#endif
+ }
+ 
+ /**
+@@ -165,7 +205,11 @@ TFunctionValue_composite::TData getCompositeData_raw_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_index_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<u32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(u32*)data);
++#endif
+ }
+ 
+ /**
+@@ -174,7 +218,11 @@ TFunctionValue_composite::TData getCompositeData_index_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_parameter_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<f32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(f32*)data);
++#endif
+ }
+ 
+ /**
+@@ -183,7 +231,11 @@ TFunctionValue_composite::TData getCompositeData_parameter_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_add_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<f32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(f32*)data);
++#endif
+ }
+ 
+ /**
+@@ -192,7 +244,11 @@ TFunctionValue_composite::TData getCompositeData_add_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_subtract_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<f32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(f32*)data);
++#endif
+ }
+ 
+ /**
+@@ -201,7 +257,11 @@ TFunctionValue_composite::TData getCompositeData_subtract_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_multiply_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<f32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(f32*)data);
++#endif
+ }
+ 
+ /**
+@@ -210,7 +270,11 @@ TFunctionValue_composite::TData getCompositeData_multiply_(const void* data)
+  */
+ TFunctionValue_composite::TData getCompositeData_divide_(const void* data)
+ {
++#ifdef PIKMIN2_NATIVE
++	return TFunctionValue_composite::TData(read_be<f32>(data));
++#else
+ 	return TFunctionValue_composite::TData(*(f32*)data);
++#endif
+ }
+ 
+ static const CompositeOperation saCompositeOperation_[data::COMPOSITE_ENUM_SIZE] = {
+@@ -259,12 +323,21 @@ void TObject_composite::prepare_data_(const data::TParse_TParagraph::TData& rDat
+ 	u32 u32Size = rData.mSize;
+ 
+ 	const void* pControl_             = rData.mContent;
++#ifdef PIKMIN2_NATIVE
++	// File layout: a 32-bit composite type, then the operation's data at +4.
++	JStudio::fvb::data::TEComposite v = (JStudio::fvb::data::TEComposite)read_be<u32>(pControl_);
++	const CompositeOperation* res     = getCompositeOperation_(v);
++	GetCompositeFunc pfvaRange        = res->mGetFunc;
++
++	mSpecFV.data_set(res->mSetFunc, pfvaRange((const u8*)pControl_ + 4));
++#else
+ 	const unkOperation* content       = (const unkOperation*)(pControl_);
+ 	JStudio::fvb::data::TEComposite v = content->_00;
+ 	const CompositeOperation* res     = getCompositeOperation_(v);
+ 	GetCompositeFunc pfvaRange        = res->mGetFunc;
+ 
+ 	mSpecFV.data_set(res->mSetFunc, pfvaRange(&content->_04));
++#endif
+ }
+ 
+ /**
+@@ -282,7 +355,11 @@ TObject_constant::TObject_constant(const data::TParse_TBlock& block)
+  */
+ void TObject_constant::prepare_data_(const data::TParse_TParagraph::TData& data, TControl* control)
+ {
++#ifdef PIKMIN2_NATIVE
++	const BEf32* content = static_cast<const BEf32*>(data.mContent);
++#else
+ 	const f32* content = static_cast<const f32*>(data.mContent);
++#endif
+ 	mSpecFV.data_set(content[0]);
+ }
+ 
+@@ -301,7 +378,11 @@ TObject_transition::TObject_transition(const data::TParse_TBlock& block)
+  */
+ void TObject_transition::prepare_data_(const data::TParse_TParagraph::TData& data, TControl* control)
+ {
++#ifdef PIKMIN2_NATIVE
++	const BEf32* content = static_cast<const BEf32*>(data.mContent);
++#else
+ 	const f32* content = static_cast<const f32*>(data.mContent);
++#endif
+ 	mSpecFV.data_set(content[0], content[1]);
+ }
+ 
+@@ -397,9 +478,9 @@ void TControl::appendObject(TObject* object)
+  */
+ TObject* TControl::getObject(const void* id, u32 length)
+ {
+-	JGadget::TLinkList<TObject, -12>::iterator start  = mObjectContainer.begin();
+-	JGadget::TLinkList<TObject, -12>::iterator end    = mObjectContainer.end();
+-	JGadget::TLinkList<TObject, -12>::iterator target = std::find_if(start, end, object::TPRObject_ID_equal(id, length));
++	JGadget::TLinkList<TObject, JSTUDIO_FVB_OBJECT_LINK>::iterator start  = mObjectContainer.begin();
++	JGadget::TLinkList<TObject, JSTUDIO_FVB_OBJECT_LINK>::iterator end    = mObjectContainer.end();
++	JGadget::TLinkList<TObject, JSTUDIO_FVB_OBJECT_LINK>::iterator target = std::find_if(start, end, object::TPRObject_ID_equal(id, length));
+ 
+ 	// this needs to not inline later - probably an inline depth thing with iterators but Not Today :')
+ 	// clang-format off
+@@ -426,7 +507,7 @@ TObject* TControl::getObject_index(u32 idx)
+ 		return nullptr;
+ 	}
+ 
+-	JGadget::TLinkList<TObject, -12>::iterator begin(mObjectContainer.begin());
++	JGadget::TLinkList<TObject, JSTUDIO_FVB_OBJECT_LINK>::iterator begin(mObjectContainer.begin());
+ 	while (idx != 0) {
+ 		begin++;
+ 		idx--;
+diff --git a/src/JSystem/JStudio/jstudio-control.cpp b/src/JSystem/JStudio/jstudio-control.cpp
+index f4b11af65..7e75d1271 100644
+--- a/src/JSystem/JStudio/jstudio-control.cpp
++++ b/src/JSystem/JStudio/jstudio-control.cpp
+@@ -123,7 +123,7 @@ void TFactory::removeCreateObject_all()
+  */
+ TObject* TFactory::create(JStudio::stb::data::TParse_TBlock_object const& object)
+ {
+-	JGadget::TContainerEnumerator<TCreateObject, -4> container(&mList);
++	JGadget::TContainerEnumerator<TCreateObject, JSTUDIO_CREATE_OBJECT_LINK> container(&mList);
+ 
+ 	while (container) {
+ 		TCreateObject& createObj = *container;
+diff --git a/src/JSystem/JStudio/jstudio-object.cpp b/src/JSystem/JStudio/jstudio-object.cpp
+index 91617f782..e8577d54d 100644
+--- a/src/JSystem/JStudio/jstudio-object.cpp
++++ b/src/JSystem/JStudio/jstudio-object.cpp
+@@ -6,6 +6,7 @@
+ #include "JSystem/JUtility/TColor.h"
+ #include "JSystem/JGadget/enumerator.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace JStudio {
+ 
+@@ -351,7 +352,11 @@ void TAdaptor::adaptor_setVariableValue_VOID_(JStudio::TAdaptor* adaptor, JStudi
+ void TAdaptor::adaptor_setVariableValue_IMMEDIATE_(JStudio::TAdaptor* adaptor, JStudio::TObject* object, u32 idx, const void* value,
+                                                    u32 size)
+ {
++#ifdef PIKMIN2_NATIVE
++	adaptor->mVariableValues[idx].setValueImmediate(read_be<f32>(value));
++#else
+ 	adaptor->mVariableValues[idx].setValueImmediate(*(f32*)value);
++#endif
+ }
+ 
+ /**
+@@ -360,7 +365,11 @@ void TAdaptor::adaptor_setVariableValue_IMMEDIATE_(JStudio::TAdaptor* adaptor, J
+  */
+ void TAdaptor::adaptor_setVariableValue_TIME_(JStudio::TAdaptor* adaptor, JStudio::TObject* object, u32 idx, const void* value, u32 size)
+ {
++#ifdef PIKMIN2_NATIVE
++	adaptor->mVariableValues[idx].setValueTime(read_be<f32>(value));
++#else
+ 	adaptor->mVariableValues[idx].setValueTime(*(f32*)value);
++#endif
+ }
+ 
+ /**
+@@ -382,7 +391,11 @@ void TAdaptor::adaptor_setVariableValue_FVR_INDEX_(JStudio::TAdaptor* adaptor, J
+                                                    u32 size)
+ {
+ 	TVariableValue* varVal = &adaptor->mVariableValues[idx];
++#ifdef PIKMIN2_NATIVE
++	varVal->setValueFunctionValue(object->getControl()->getFunctionValue_index(read_be<u32>(value)));
++#else
+ 	varVal->setValueFunctionValue(object->getControl()->getFunctionValue_index(*(u32*)value));
++#endif
+ }
+ 
+ /**
+diff --git a/src/JSystem/JStudio/stb.cpp b/src/JSystem/JStudio/stb.cpp
+index 8f33cf5f7..2fd412bf1 100644
+--- a/src/JSystem/JStudio/stb.cpp
++++ b/src/JSystem/JStudio/stb.cpp
+@@ -308,6 +308,19 @@ void TObject::process_sequence_()
+ void TObject::process_paragraph_reserved_(u32 type, const void* content, u32 size)
+ {
+ 	switch (type) {
++#ifdef PIKMIN2_NATIVE
++	case 0x1:
++		setFlag_operation(read_be<u32>(content));
++		break;
++	case 0x2:
++		setWait(read_be<u32>(content));
++		break;
++	case 0x3: {
++		const void* seq = getSequenceOffset(read_be<s32>(content));
++		setNextSequence(seq);
++		break;
++	}
++#else
+ 	case 0x1:
+ 		setFlag_operation(*(u32*)content);
+ 		break;
+@@ -319,6 +332,7 @@ void TObject::process_paragraph_reserved_(u32 type, const void* content, u32 siz
+ 		setNextSequence(seq);
+ 		break;
+ 	}
++#endif
+ 	case 0x80:
+ 		on_data(nullptr, 0, content, size);
+ 		break;
+diff --git a/src/JSystem/JStudio_JAudio/object-sound.cpp b/src/JSystem/JStudio_JAudio/object-sound.cpp
+index 8c7483040..686f6c243 100644
+--- a/src/JSystem/JStudio_JAudio/object-sound.cpp
++++ b/src/JSystem/JStudio_JAudio/object-sound.cpp
+@@ -3,6 +3,7 @@
+ #include "JSystem/JAudio/JAI/JAISound.h"
+ #include "JSystem/JStudio_JStage.h"
+ #include "stl/math.h"
++#include "native/big_endian.h"
+ 
+ namespace JStudio_JAudio {
+ 
+@@ -121,7 +122,11 @@ void TAdaptor_sound::adaptor_do_SOUND(JStudio::data::TEOperationData op, const v
+ {
+ 	switch (op) {
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		mFlags = read_be<int>(data);
++#else
+ 		mFlags = *(int*)data;
++#endif
+ 		if (mFlags & 0xc0000000) {
+ 			if (mSound) {
+ 				mSound->stop(0);
+@@ -156,7 +161,11 @@ void TAdaptor_sound::adaptor_do_BEGIN_FADE_IN(JStudio::data::TEOperationData op,
+ {
+ 	switch (op) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		beginSound_fadeIn_(read_be<f32>(data));
++#else
+ 		beginSound_fadeIn_(*(f32*)data);
++#endif
+ 		break;
+ 	}
+ }
+@@ -182,7 +191,11 @@ void TAdaptor_sound::adaptor_do_END_FADE_OUT(JStudio::data::TEOperationData op,
+ {
+ 	switch (op) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		endSound_fadeOut_(read_be<f32>(data));
++#else
+ 		endSound_fadeOut_(*(f32*)data);
++#endif
+ 		break;
+ 	}
+ }
+@@ -224,7 +237,11 @@ void TAdaptor_sound::adaptor_do_PARENT_NODE(JStudio::data::TEOperationData op, c
+ 		break;
+ 	}
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_100 = read_be<int>(data);
++#else
+ 		_100 = *(int*)data;
++#endif
+ 	}
+ }
+ 
+@@ -236,7 +253,11 @@ void TAdaptor_sound::adaptor_do_PARENT_ENABLE(JStudio::data::TEOperationData op,
+ {
+ 	switch (op) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		_104 = read_be<int>(data);
++#else
+ 		_104 = *(int*)data;
++#endif
+ 		break;
+ 	}
+ }
+diff --git a/src/JSystem/JStudio_JParticle/object-particle.cpp b/src/JSystem/JStudio_JParticle/object-particle.cpp
+index f72aa5b6b..1f22b4fcb 100644
+--- a/src/JSystem/JStudio_JParticle/object-particle.cpp
++++ b/src/JSystem/JStudio_JParticle/object-particle.cpp
+@@ -7,6 +7,7 @@
+ #include "math.h"
+ #include "float.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ /**
+  * @note Address: 0x800056C0
+@@ -115,7 +116,11 @@ void JStudio_JParticle::TAdaptor_particle::adaptor_do_BEGIN_FADE_IN(JStudio::dat
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		beginParticle_fadeIn_(read_be<f32>(p2));
++#else
+ 		beginParticle_fadeIn_(*(f32*)p2);
++#endif
+ 		break;
+ 	}
+ }
+@@ -147,7 +152,11 @@ void JStudio_JParticle::TAdaptor_particle::adaptor_do_END_FADE_OUT(JStudio::data
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		endParticle_fadeOut_(read_be<f32>(p2));
++#else
+ 		endParticle_fadeOut_(*(f32*)p2);
++#endif
+ 		break;
+ 	}
+ }
+@@ -160,7 +169,11 @@ void JStudio_JParticle::TAdaptor_particle::adaptor_do_PARTICLE(JStudio::data::TE
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_188 = read_be<int>(p2);
++#else
+ 		_188 = *(int*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -198,7 +211,11 @@ void JStudio_JParticle::TAdaptor_particle::adaptor_do_PARENT_NODE(JStudio::data:
+ 		}
+ 		break;
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_1A0 = read_be<u32>(p2);
++#else
+ 		_1A0 = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -211,7 +228,11 @@ void JStudio_JParticle::TAdaptor_particle::adaptor_do_PARENT_ENABLE(JStudio::dat
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		_1A4 = read_be<u32>(p2);
++#else
+ 		_1A4 = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+diff --git a/src/JSystem/JStudio_JStage/object-actor.cpp b/src/JSystem/JStudio_JStage/object-actor.cpp
+index 4333ecf3e..e357db817 100644
+--- a/src/JSystem/JStudio_JStage/object-actor.cpp
++++ b/src/JSystem/JStudio_JStage/object-actor.cpp
+@@ -7,6 +7,7 @@
+ #include "JSystem/JStudio/math.h"
+ #include "JSystem/JStudio_JStage.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace JStudio_JStage {
+ 
+@@ -124,7 +125,11 @@ void TAdaptor_actor::adaptor_do_ANIMATION_MODE(JStudio::data::TEOperationData op
+ 	if (operation != JStudio::data::TEOD_Unknown_02) {
+ 		return;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	_12C = read_be<u32>(p2);
++#else
+ 	_12C = *(u32*)p2;
++#endif
+ }
+ 
+ /**
+@@ -145,7 +150,11 @@ void TAdaptor_actor::adaptor_do_TEXTURE_ANIMATION_MODE(JStudio::data::TEOperatio
+ 	if (operation != JStudio::data::TEOD_Unknown_02) {
+ 		return;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	_130 = read_be<u32>(p2);
++#else
+ 	_130 = *(u32*)p2;
++#endif
+ }
+ 
+ /**
+@@ -172,7 +181,11 @@ void TAdaptor_actor::adaptor_do_PARENT_NODE(JStudio::data::TEOperationData opera
+ 		_13C = TAdaptor_object_::adaptor_findJSGObjectNode_(_138, (const char*)p2);
+ 		break;
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_13C = read_be<u32>(p2);
++#else
+ 		_13C = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -185,7 +198,11 @@ void TAdaptor_actor::adaptor_do_PARENT_ENABLE(JStudio::data::TEOperationData ope
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		bool v0 = (read_be<u32>(p2) != 0);
++#else
+ 		bool v0 = (*(u32*)p2 != 0);
++#endif
+ 		if (_140 != v0) {
+ 			_140 = v0;
+ 			switch (_134) {
+@@ -215,7 +232,11 @@ void TAdaptor_actor::adaptor_do_PARENT_FUNCTION(JStudio::data::TEOperationData o
+ 	if (operation != JStudio::data::TEOD_Unknown_02) {
+ 		return;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	_134 = read_be<u32>(p2);
++#else
+ 	_134 = *(u32*)p2;
++#endif
+ }
+ 
+ /**
+@@ -242,7 +263,11 @@ void TAdaptor_actor::adaptor_do_RELATION_NODE(JStudio::data::TEOperationData ope
+ 		_148 = TAdaptor_object_::adaptor_findJSGObjectNode_(_138, (const char*)p2);
+ 		break;
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_148 = read_be<u32>(p2);
++#else
+ 		_148 = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -255,7 +280,11 @@ void TAdaptor_actor::adaptor_do_RELATION_ENABLE(JStudio::data::TEOperationData o
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		mObject->JSGSetRelation(read_be<u32>(p2), _144, _148);
++#else
+ 		mObject->JSGSetRelation(*(u32*)p2, _144, _148);
++#endif
+ 		break;
+ 	}
+ }
+@@ -269,7 +298,11 @@ void TAdaptor_actor::setJSG_ID_(IDFunction function, JStudio::data::TEOperationD
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		(mObject->*function)(read_be<u32>(p3));
++#else
+ 		(mObject->*function)(*(u32*)p3);
++#endif
+ 		break;
+ 	}
+ }
+@@ -390,7 +423,11 @@ void TAdaptor_actor::TVVOutput_ANIMATION_FRAME_::operator()(f32 p1, JStudio::TAd
+ {
+ 	JStage::TActor* actor = static_cast<TAdaptor_actor*>(adaptor)->get_pJSG();
+ 	// not sure what this bit is
++#ifdef PIKMIN2_NATIVE
++	u32 idx = static_cast<TAdaptor_actor*>(adaptor)->*_08;
++#else
+ 	u32 idx = *(u32*)(((u32)adaptor - 1) + _08);
++#endif
+ 
+ 	u8 idx_lowBytes  = idx;
+ 	u8 idx_highBytes = idx >> 8;
+@@ -415,10 +452,18 @@ const TAdaptor_actor::TVVOutputObject TAdaptor_actor::saoVVOutput_[2]
+         TVVOutputObject(-1, nullptr, nullptr) };
+ 
+ const TAdaptor_actor::TVVOutput_ANIMATION_FRAME_ TAdaptor_actor::saoVVOutput_ANIMATION_FRAME_[3]
++#ifdef PIKMIN2_NATIVE
++    = { TVVOutput_ANIMATION_FRAME_(0, &TAdaptor_actor::_12C, &JStage::TActor::JSGSetAnimationFrame, &JStage::TActor::JSGGetAnimationFrame,
++                                   &JStage::TActor::JSGGetAnimationFrameMax),
++        TVVOutput_ANIMATION_FRAME_(2, &TAdaptor_actor::_130, &JStage::TActor::JSGSetTextureAnimationFrame,
++                                   &JStage::TActor::JSGGetTextureAnimationFrame, &JStage::TActor::JSGGetTextureAnimationFrameMax),
++        TVVOutput_ANIMATION_FRAME_(-1, nullptr, nullptr, nullptr, nullptr) };
++#else
+     = { TVVOutput_ANIMATION_FRAME_(0, 301, &JStage::TActor::JSGSetAnimationFrame, &JStage::TActor::JSGGetAnimationFrame,
+                                    &JStage::TActor::JSGGetAnimationFrameMax),
+         TVVOutput_ANIMATION_FRAME_(2, 305, &JStage::TActor::JSGSetTextureAnimationFrame, &JStage::TActor::JSGGetTextureAnimationFrame,
+ 	                               &JStage::TActor::JSGGetTextureAnimationFrameMax),
+         TVVOutput_ANIMATION_FRAME_(-1, 0, nullptr, nullptr, nullptr) };
++#endif
+ 
+ } // namespace JStudio_JStage
+diff --git a/src/JSystem/JStudio_JStage/object-camera.cpp b/src/JSystem/JStudio_JStage/object-camera.cpp
+index 5aaf023d8..511f51d23 100644
+--- a/src/JSystem/JStudio_JStage/object-camera.cpp
++++ b/src/JSystem/JStudio_JStage/object-camera.cpp
+@@ -2,6 +2,7 @@
+ #include "JSystem/JStudio/TVariableValue.h"
+ #include "JSystem/JStudio_JStage.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ namespace JStudio_JStage {
+ 
+@@ -120,7 +121,11 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_PARENT_NODE(JStudio::data::TEOp
+ 		_10C = TAdaptor_object_::adaptor_findJSGObjectNode_(_108, (const char*)p2);
+ 		break;
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_10C = read_be<u32>(p2);
++#else
+ 		_10C = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -133,7 +138,11 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_PARENT_ENABLE(JStudio::data::TE
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02:
++#ifdef PIKMIN2_NATIVE
++		_110 = read_be<int>(p2) != 0;
++#else
+ 		_110 = ((int*)p2)[0] != 0;
++#endif
+ 		switch (_104) {
+ 		case 1: {
+ 			JStage::TObject* parent = nullptr;
+@@ -161,7 +170,11 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_PARENT_FUNCTION(JStudio::data::
+ 	if (operation != JStudio::data::TEOD_Unknown_02) {
+ 		return;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	_104 = read_be<u32>(p2);
++#else
+ 	_104 = *(u32*)p2;
++#endif
+ }
+ 
+ /**
+@@ -188,7 +201,11 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_TARGET_PARENT_NODE(JStudio::dat
+ 		_118 = TAdaptor_object_::adaptor_findJSGObjectNode_(_114, (const char*)p2);
+ 		break;
+ 	case JStudio::data::TEOD_Unknown_19:
++#ifdef PIKMIN2_NATIVE
++		_118 = read_be<u32>(p2);
++#else
+ 		_118 = *(u32*)p2;
++#endif
+ 		break;
+ 	}
+ }
+@@ -202,7 +219,11 @@ void JStudio_JStage::TAdaptor_camera::adaptor_do_TARGET_PARENT_ENABLE(JStudio::d
+ 	if (operation != JStudio::data::TEOD_Unknown_02) {
+ 		return;
+ 	}
++#ifdef PIKMIN2_NATIVE
++	_11C = read_be<int>(data) != 0;
++#else
+ 	_11C = ((int*)data)[0] != 0;
++#endif
+ }
+ 
+ /**
+diff --git a/src/JSystem/JStudio_JStage/object-light.cpp b/src/JSystem/JStudio_JStage/object-light.cpp
+index 4be51b993..5025005e4 100644
+--- a/src/JSystem/JStudio_JStage/object-light.cpp
++++ b/src/JSystem/JStudio_JStage/object-light.cpp
+@@ -1,5 +1,6 @@
+ #include "JSystem/JStudio_JStage.h"
+ #include "stl/math.h"
++#include "native/big_endian.h"
+ 
+ #define DEG_TO_RAD(degrees) (degrees * (PI / 180.0f))
+ #define RAD_TO_DEG(radians) (radians * (180.0f / PI + 0.000005f)) // the 0.000005f is probably a fakematch
+@@ -154,7 +155,11 @@ void TAdaptor_light::adaptor_do_FACULTY(JStudio::data::TEOperationData op, const
+ 	switch (op) {
+ 	case JStudio::data::TEOD_Unknown_02:
+ 		JStage::TELight lightType;
++#ifdef PIKMIN2_NATIVE
++		switch (read_be<int>(data)) {
++#else
+ 		switch (((int*)data)[0]) {
++#endif
+ 		case 0x301:
+ 			lightType = JStage::TELIGHT_Unk1;
+ 			break;
+diff --git a/src/JSystem/JStudio_JStage/object.cpp b/src/JSystem/JStudio_JStage/object.cpp
+index de63a1401..16143fb39 100644
+--- a/src/JSystem/JStudio_JStage/object.cpp
++++ b/src/JSystem/JStudio_JStage/object.cpp
+@@ -6,6 +6,7 @@
+ #include "JSystem/JStudio/math.h"
+ #include "JSystem/JStudio_JStage.h"
+ #include "types.h"
++#include "native/big_endian.h"
+ 
+ /**
+  * @note Address: 0x80011DCC
+@@ -99,7 +100,11 @@ bool JStudio_JStage::transform_toLocalFromGlobal(f32 (*p1)[4], const JStudio::TC
+  */
+ void JStudio_JStage::TAdaptor_object_::adaptor_data_(JStage::TObject* object, const void* p2, u32 p3, const void* p4, u32 p5)
+ {
++#ifdef PIKMIN2_NATIVE
++	object->JSGSetData((p3 == 0 ? 0xFFFFFFFF : read_be<u32>(p2)), p4, p5);
++#else
+ 	object->JSGSetData((p3 == 0 ? 0xFFFFFFFF : *(u32*)p2), p4, p5);
++#endif
+ }
+ 
+ /**
+@@ -133,7 +138,11 @@ void JStudio_JStage::TAdaptor_object_::adaptor_ENABLE_(JStage::TObject* object,
+ {
+ 	switch (operation) {
+ 	case JStudio::data::TEOD_Unknown_02: {
++#ifdef PIKMIN2_NATIVE
++		if ((read_be<u32>(p3)) != 0) {
++#else
+ 		if ((*(u32*)p3) != 0) {
++#endif
+ 			object->setFlagOn(2);
+ 		} else {
+ 			object->setFlagOff(2);
+diff --git a/src/sysGCU/moviePlayer.cpp b/src/sysGCU/moviePlayer.cpp
+index af7cbd2f5..10eca704f 100644
+--- a/src/sysGCU/moviePlayer.cpp
++++ b/src/sysGCU/moviePlayer.cpp
+@@ -917,8 +917,8 @@ void MoviePlayer::skip()
+ 	gameSystem->setPause(true, "moviePl:skip", 0);
+ 
+ 	// gets rid of all objects with IDs starting with #
+-	JGadget::TLinkList<JStudio::stb::TObject, -12>& objects = mStudioControl->referObjectContainer();
+-	for (JGadget::TLinkList<JStudio::stb::TObject, -12>::iterator it = objects.begin(); it != objects.end(); ++it) {
++	JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>& objects = mStudioControl->referObjectContainer();
++	for (JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>::iterator it = objects.begin(); it != objects.end(); ++it) {
+ 		char* id = (char*)it->mIDString;
+ 		if (id[0] == '#') {
+ 			delete it.operator->();

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:58:09 +0100
+Subject: [PATCH] JUtility: console list uses the native offset of its list
+ node
+
+---
+ include/JSystem/JUtility/JUTConsole.h | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/include/JSystem/JUtility/JUTConsole.h b/include/JSystem/JUtility/JUTConsole.h
+index 4467d9cf4..acb7ac7f0 100644
+--- a/include/JSystem/JUtility/JUTConsole.h
++++ b/include/JSystem/JUtility/JUTConsole.h
+@@ -137,7 +137,12 @@ struct JUTConsole : public JKRDisposer {
+ };
+ 
+ struct JUTConsoleManager {
++#ifdef PIKMIN2_NATIVE
++	// TLinkList's offset from a console to its list node: 0x18 was MWCC's layout of JKRDisposer.
++	typedef JGadget::TLinkList<JUTConsole, -(int)__builtin_offsetof(JUTConsole, mListNode)> ConsoleList;
++#else
+ 	typedef JGadget::TLinkList<JUTConsole, -0x18> ConsoleList;
++#endif
+ 
+ 	JUTConsoleManager();
+ 

@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:39:34 +0100
+Subject: [PATCH] Field vertex colours and farm centre read big-endian model
+ data
+
+FieldVtxColorMgr walks shape display lists (vertex counts and 16-bit
+indices) and reads SHP1 vertex descriptors and VTX1 positions; Farm sums
+VTX1 positions. All of these are big-endian file data.
+---
+ src/plugProjectYamashitaU/farm.cpp   |  5 +++
+ src/plugProjectYamashitaU/vtxAnm.cpp | 62 ++++++++++++++++++----------
+ 2 files changed, 45 insertions(+), 22 deletions(-)
+
+diff --git a/src/plugProjectYamashitaU/farm.cpp b/src/plugProjectYamashitaU/farm.cpp
+index 1d9e4e374..b870d9bbb 100644
+--- a/src/plugProjectYamashitaU/farm.cpp
++++ b/src/plugProjectYamashitaU/farm.cpp
+@@ -117,7 +117,12 @@ void Farm::loadResource(u32 modelType, void* mdlData)
+ 	sys->heapStatusEnd("mdlData");
+ 	mPosition = Vector3f(0.0f);
+ 
++#ifdef PIKMIN2_NATIVE
++	// VTX1 positions are big-endian file data.
++	J3DVecBE* vtxPos = (J3DVecBE*)mModelData->getVtxPosArray();
++#else
+ 	Vector3f* vtxPos = (Vector3f*)mModelData->getVtxPosArray();
++#endif
+ 	for (u16 i = 0; (u32)i < mModelData->getVertexData()->getVtxNum(); i++) {
+ 		mPosition.x += (vtxPos)[i].x;
+ 		mPosition.y += (vtxPos)[i].y;
+diff --git a/src/plugProjectYamashitaU/vtxAnm.cpp b/src/plugProjectYamashitaU/vtxAnm.cpp
+index 5dcaabb88..9d71af7c8 100644
+--- a/src/plugProjectYamashitaU/vtxAnm.cpp
++++ b/src/plugProjectYamashitaU/vtxAnm.cpp
+@@ -1,4 +1,12 @@
+ #include "Game/FieldVtxColorMgr.h"
++#include "native/big_endian.h"
++
++// Shape display lists and VTX1 positions are big-endian file data.
++#ifdef PIKMIN2_NATIVE
++static inline u16 readDLIndex(const u8* data) { return read_be<u16>(data); }
++#else
++static inline u16 readDLIndex(const u8* data) { return *reinterpret_cast<const u16*>(data); }
++#endif
+ 
+ namespace Game {
+ 
+@@ -230,18 +238,18 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromFan(void* fan, int p1, int p2,
+ 	u8* vertex0 = static_cast<u8*>(fan);
+ 	u8* vertex1 = static_cast<u8*>(fan) + p1;
+ 
+-	u16 positionIndex0 = *reinterpret_cast<u16*>(vertex0 + p2);
+-	u16 positionIndex1 = *reinterpret_cast<u16*>(vertex1 + p2);
+-	u16 colorIndex0    = *reinterpret_cast<u16*>(vertex0 + p3);
+-	u16 colorIndex1    = *reinterpret_cast<u16*>(vertex1 + p3);
++	u16 positionIndex0 = readDLIndex(vertex0 + p2);
++	u16 positionIndex1 = readDLIndex(vertex1 + p2);
++	u16 colorIndex0    = readDLIndex(vertex0 + p3);
++	u16 colorIndex1    = readDLIndex(vertex1 + p3);
+ 
+ 	mInfo[positionIndex0].setVtxColorIndex(colorIndex0);
+ 	mInfo[positionIndex1].setVtxColorIndex(colorIndex1);
+ 
+ 	for (int i = 2; i < p4; i++) {
+ 		u8* vertex2        = static_cast<u8*>(fan) + i * p1;
+-		u16 positionIndex2 = *reinterpret_cast<u16*>(vertex2 + p2);
+-		u16 colorIndex2    = *reinterpret_cast<u16*>(vertex2 + p3);
++		u16 positionIndex2 = readDLIndex(vertex2 + p2);
++		u16 colorIndex2    = readDLIndex(vertex2 + p3);
+ 		mInfo[positionIndex2].setVtxColorIndex(colorIndex2);
+ 	}
+ }
+@@ -257,12 +265,12 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromStrip(void* strip, int p1, int
+ 	u8* vertex1  = vertices + p1;
+ 	u8* vertex2  = vertices + 2 * p1;
+ 
+-	u16 positionIndex0 = *reinterpret_cast<u16*>(vertex0 + p2);
+-	u16 positionIndex1 = *reinterpret_cast<u16*>(vertex1 + p2);
+-	u16 positionIndex2 = *reinterpret_cast<u16*>(vertex2 + p2);
+-	u16 colorIndex0    = *reinterpret_cast<u16*>(vertex0 + p3);
+-	u16 colorIndex1    = *reinterpret_cast<u16*>(vertex1 + p3);
+-	u16 colorIndex2    = *reinterpret_cast<u16*>(vertex2 + p3);
++	u16 positionIndex0 = readDLIndex(vertex0 + p2);
++	u16 positionIndex1 = readDLIndex(vertex1 + p2);
++	u16 positionIndex2 = readDLIndex(vertex2 + p2);
++	u16 colorIndex0    = readDLIndex(vertex0 + p3);
++	u16 colorIndex1    = readDLIndex(vertex1 + p3);
++	u16 colorIndex2    = readDLIndex(vertex2 + p3);
+ 
+ 	if (p4 <= 3) {
+ 		mInfo[positionIndex0].setVtxColorIndex(colorIndex0);
+@@ -274,12 +282,12 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromStrip(void* strip, int p1, int
+ 			u8* v1 = vertices + p1 * (i + 1);
+ 			u8* v2 = vertices + p1 * (i + 2);
+ 
+-			u16 pos0 = *reinterpret_cast<u16*>(v0 + p2);
+-			u16 pos1 = *reinterpret_cast<u16*>(v1 + p2);
+-			u16 pos2 = *reinterpret_cast<u16*>(v2 + p2);
+-			u16 col0 = *reinterpret_cast<u16*>(v0 + p3);
+-			u16 col1 = *reinterpret_cast<u16*>(v1 + p3);
+-			u16 col2 = *reinterpret_cast<u16*>(v2 + p3);
++			u16 pos0 = readDLIndex(v0 + p2);
++			u16 pos1 = readDLIndex(v1 + p2);
++			u16 pos2 = readDLIndex(v2 + p2);
++			u16 col0 = readDLIndex(v0 + p3);
++			u16 col1 = readDLIndex(v1 + p3);
++			u16 col2 = readDLIndex(v2 + p3);
+ 
+ 			mInfo[pos0].setVtxColorIndex(col0);
+ 			mInfo[pos1].setVtxColorIndex(col1);
+@@ -298,7 +306,7 @@ void FieldVtxColorMgr::setupFieldVtxColorInfo(J3DShape* shape)
+ 	int p2                  = -1;
+ 	int p3                  = 0;
+ 	const int indices[]     = { 0, 1, 1, 2 };
+-	GXVtxDescList* descList = shape->mVtxDesc;
++	J3DVtxDescListBE* descList = shape->mVtxDesc;
+ 
+ 	while (descList->mAttr != GX_VA_NULL) {
+ 		switch (descList->mAttr) {
+@@ -327,7 +335,7 @@ void FieldVtxColorMgr::setupFieldVtxColorInfo(J3DShape* shape)
+ 				return;
+ 			}
+ 
+-			u16 val = *reinterpret_cast<u16*>(ptr + 1);
++			u16 val = readDLIndex(ptr + 1);
+ 			if (ptr[0] == 152) {
+ 				setupFieldVtxColorInfoFromStrip(&ptr[3], p3, p1, p2, val);
+ 			} else if (ptr[0] == 160) {
+@@ -364,15 +372,25 @@ FieldVtxColorControl* FieldVtxColorMgr::createNewControl(Vector3f& position, f32
+  */
+ void FieldVtxColorMgr::setupFieldVtxColorControl(Game::FieldVtxColorControl* control, Vector3f& pos, f32 radius, f32 power)
+ {
++#ifdef PIKMIN2_NATIVE
++	J3DVecBE* vtxPosArray = (J3DVecBE*)mModelData->getVtxPosArray();
++#else
+ 	Vector3f* vtxPosArray = (Vector3f*)mModelData->getVtxPosArray();
++#endif
+ 	control->mPosition    = pos;
+ 	control->mRadius      = radius;
+ 	control->mPower       = power;
+ 
+ 	for (u16 i = 0; i < mInfoCount; i++) {
+ 		FieldVtxColorInfo* info = &mInfo[i];
+-		Vector3f* vtxPos        = &vtxPosArray[info->_02];
+-		f32 dist                = pos.distance(*vtxPos);
++#ifdef PIKMIN2_NATIVE
++		Vec filePos = vtxPosArray[info->_02];
++		Vector3f vtxPos(filePos.x, filePos.y, filePos.z);
++		f32 dist = pos.distance(vtxPos);
++#else
++		Vector3f* vtxPos = &vtxPosArray[info->_02];
++		f32 dist         = pos.distance(*vtxPos);
++#endif
+ 		if (dist < radius) {
+ 			FieldVtxColorControlInfo* ctrlInfo = new FieldVtxColorControlInfo(info, dist / radius);
+ 			control->addControlInfo(ctrlInfo);

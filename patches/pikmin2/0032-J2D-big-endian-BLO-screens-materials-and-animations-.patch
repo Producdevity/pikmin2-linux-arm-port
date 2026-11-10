@@ -1,0 +1,1326 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 04:41:13 +0100
+Subject: [PATCH] J2D: big-endian BLO screens, materials and animations;
+ J2DGXColorS10 assignment copies the colour
+
+---
+ include/JSystem/J2D/J2DAnm.h             | 149 ++++++++++++--------
+ include/JSystem/J2D/J2DAnmLoader.h       |  11 +-
+ include/JSystem/J2D/J2DGXColorS10.h      |  16 +++
+ include/JSystem/J2D/J2DManage.h          |   6 +-
+ include/JSystem/J2D/J2DMaterialFactory.h | 170 ++++++++++++++++-------
+ include/JSystem/J2D/J2DPane.h            |  95 +++++++------
+ include/JSystem/J2D/J2DWindow.h          |  27 ++--
+ src/JSystem/J2D/J2DAnimation.cpp         |  10 ++
+ src/JSystem/J2D/J2DAnmLoader.cpp         | 156 ++++++++++-----------
+ src/JSystem/J2D/J2DMaterialFactory.cpp   |  50 +++----
+ src/JSystem/J2D/J2DPane.cpp              |   4 +
+ src/JSystem/J2D/J2DPicture.cpp           |   4 +
+ src/JSystem/J2D/J2DPictureEx.cpp         |  14 +-
+ src/JSystem/J2D/J2DPrint.cpp             |   8 ++
+ src/JSystem/J2D/J2DScreen.cpp            |   4 +
+ src/JSystem/J2D/J2DWindow.cpp            |  12 ++
+ src/JSystem/J2D/J2DWindowEx.cpp          |  16 ++-
+ 17 files changed, 469 insertions(+), 283 deletions(-)
+
+diff --git a/include/JSystem/J2D/J2DAnm.h b/include/JSystem/J2D/J2DAnm.h
+index 77965fce0..ad05aca63 100644
+--- a/include/JSystem/J2D/J2DAnm.h
++++ b/include/JSystem/J2D/J2DAnm.h
+@@ -8,6 +8,8 @@
+ #include "JSystem/JUtility/JUTNameTab.h"
+ #include "JSystem/J3D/J3DAnmVtxColor.h"
+ #include "JSystem/JMath.h"
++#include "JSystem/J3D/J3DFileBlock.h"
++#include "native/big_endian.h"
+ 
+ struct J2DAnmTexPatternTIMGPointer;
+ struct J2DScreen;
+@@ -156,9 +158,9 @@ struct J2DAnmColor : public J2DAnmBase {
+ 	u16 _12;                // _12
+ 	u16 _14;                // _14
+ 	u16 _16;                // _16
+-	u16 mUpdateMaterialNum; // _18
+-	u16* mUpdateMaterialID; // _1C, array of IDs
+-	JUTNameTab mNameTab;    // _20
++	u16 mUpdateMaterialNum;   // _18
++	BEu16* mUpdateMaterialID; // _1C, array of IDs
++	JUTNameTab mNameTab;      // _20
+ };
+ 
+ /**
+@@ -240,10 +242,10 @@ struct J2DAnmColorKey : public J2DAnmColor {
+ 
+ 	// _00     = VTBL
+ 	// _00-_30 = J2DAnmColor
+-	s16* mRedVals;                // _30
+-	s16* mGreenVals;              // _34
+-	s16* mBlueVals;               // _38
+-	s16* mAlphaVals;              // _3C
++	BEs16* mRedVals;              // _30
++	BEs16* mGreenVals;            // _34
++	BEs16* mBlueVals;             // _38
++	BEs16* mAlphaVals;            // _3C
+ 	J3DAnmColorKeyTable* mTables; // _40
+ };
+ 
+@@ -373,20 +375,20 @@ struct J2DAnmTevRegKey : public J2DAnmBase {
+ 	u16 _1E;                           // _1E
+ 	u16 _20;                           // _20
+ 	u16 _22;                           // _22
+-	u16* mCRegUpdateMaterialID;        // _24
++	BEu16* mCRegUpdateMaterialID;      // _24
+ 	JUTNameTab mCRegNameTab;           // _28
+-	u16* mKRegUpdateMaterialID;        // _38
++	BEu16* mKRegUpdateMaterialID;      // _38
+ 	JUTNameTab mKRegNameTab;           // _3C
+ 	J3DAnmCRegKeyTable* mCRegKeyTable; // _4C
+ 	J3DAnmKRegKeyTable* mKRegKeyTable; // _50
+-	s16* mCRedVals;                    // _54
+-	s16* mCGreenVals;                  // _58
+-	s16* mCBlueVals;                   // _5C
+-	s16* mCAlphaVals;                  // _60
+-	s16* mKRedVals;                    // _64
+-	s16* mKGreenVals;                  // _68
+-	s16* mKBlueVals;                   // _6C
+-	s16* mKAlphaVals;                  // _70
++	BEs16* mCRedVals;                  // _54
++	BEs16* mCGreenVals;                // _58
++	BEs16* mCBlueVals;                 // _5C
++	BEs16* mCAlphaVals;                // _60
++	BEs16* mKRedVals;                  // _64
++	BEs16* mKGreenVals;                // _68
++	BEs16* mKBlueVals;                 // _6C
++	BEs16* mKAlphaVals;                // _70
+ };
+ 
+ // Size: 0x34
+@@ -423,11 +425,11 @@ struct J2DAnmTexPattern : public J2DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_10 = J2DAnmBase
+-	u16* mValues;                              // _10
++	BEu16* mValues;                            // _10
+ 	J3DAnmTexPatternFullTable* mAnmTable;      // _14
+ 	u16 _18;                                   // _18
+ 	u16 mUpdateMaterialNum;                    // _1A
+-	u16* mUpdateMaterialID;                    // _1C
++	BEu16* mUpdateMaterialID;                  // _1C
+ 	JUTNameTab mNameTab;                       // _20
+ 	J2DAnmTexPatternTIMGPointer* mImgPtrArray; // _30
+ };
+@@ -479,31 +481,31 @@ struct J2DAnmTextureSRTKey : public J2DAnmBase {
+ 	u16 _1E;                             // _1E
+ 	u16 _20;                             // _20
+ 	u16 _22;                             // _22
+-	f32* mScaleVals;                     // _24
+-	s16* mRotationVals;                  // _28
+-	f32* mTranslationVals;               // _2C
++	BEf32* mScaleVals;                   // _24
++	BEs16* mRotationVals;                // _28
++	BEf32* mTranslationVals;             // _2C
+ 	u8* mUpdateTexMtxID;                 // _30
+-	u16* mUpdateMaterialID;              // _34
++	BEu16* mUpdateMaterialID;            // _34
+ 	JUTNameTab mNameTab;                 // _38
+-	Vec* _48;                            // _48
++	J3DVecBE* _48;                       // _48
+ 	u16 _4C;                             // _4C
+ 	u16 _4E;                             // _4E
+ 	u16 _50;                             // _50
+ 	u16 _52;                             // _52
+-	f32* _54;                            // _54
+-	s16* _58;                            // _58
+-	f32* _5C;                            // _5C
++	BEf32* _54;                          // _54
++	BEs16* _58;                          // _58
++	BEf32* _5C;                          // _5C
+ 	u16 _60;                             // _60
+ 	J3DAnmTransformKeyTable* _64;        // _64
+ 	u8* _68;                             // _68
+-	u16* _6C;                            // _6C
++	BEu16* _6C;                          // _6C
+ 	JUTNameTab mNameTab2;                // _70
+-	Vec* _80;                            // _80
++	J3DVecBE* _80;                       // _80
+ 	u32 _84;                             // _84
+ };
+ 
+ struct J2DAnmTransform : public J2DAnmBase {
+-	J2DAnmTransform(f32* pScaleValues, s16* pRotationValues, f32* pTranslateValues)
++	J2DAnmTransform(BEf32* pScaleValues, BEs16* pRotationValues, BEf32* pTranslateValues)
+ 	{
+ 		mScaleVals       = pScaleValues;
+ 		mRotationVals    = pRotationValues;
+@@ -516,9 +518,9 @@ struct J2DAnmTransform : public J2DAnmBase {
+ 
+ 	// _00     = VTBL
+ 	// _00-_10 = J2DAnmBase
+-	f32* mScaleVals;       // _10
+-	s16* mRotationVals;    // _14
+-	f32* mTranslationVals; // _18
++	BEf32* mScaleVals;       // _10
++	BEs16* mRotationVals;    // _14
++	BEf32* mTranslationVals; // _18
+ };
+ 
+ // Size: 0x28
+@@ -603,13 +605,13 @@ struct J2DAnmVtxColor : public J2DAnmBase {
+ 
+ 	u16 getAnmTableNum(u8 idx) { return mAnmTableNum[idx]; }
+ 	J3DAnmVtxColorIndexData* getAnmVtxColorIndexData(u8 idx, u16 p1) const { return &mVtxColorIndexData[idx][p1]; }
+-	u16* getVtxColorIndexPointer(u8 idx) const { return mVtxColorIndexPtr[idx]; }
++	BEu16* getVtxColorIndexPointer(u8 idx) const { return mVtxColorIndexPtr[idx]; }
+ 
+ 	// _00     = VTBL
+ 	// _00-_10 = J2DAnmBase
+ 	u16 mAnmTableNum[2];                            // _10
+ 	J3DAnmVtxColorIndexData* mVtxColorIndexData[2]; // _14
+-	u16* mVtxColorIndexPtr[2];                      // _1C
++	BEu16* mVtxColorIndexPtr[2];                    // _1C
+ };
+ 
+ struct J2DAnmVtxColorFull : public J2DAnmVtxColor {
+@@ -647,42 +649,34 @@ struct J2DAnmVtxColorKey : public J2DAnmVtxColor {
+ 	// _00     = VTBL
+ 	// _00-_24 = J2DAnmVtxColor
+ 	J3DAnmColorKeyTable* mInfoTables[2]; // _24
+-	s16* mRedVals;                       // _2C
+-	s16* mGreenVals;                     // _30
+-	s16* mBlueVals;                      // _34
+-	s16* mAlphaVals;                     // _38
++	BEs16* mRedVals;                     // _2C
++	BEs16* mGreenVals;                   // _30
++	BEs16* mBlueVals;                    // _34
++	BEs16* mAlphaVals;                   // _38
+ };
+ 
++#ifdef PIKMIN2_NATIVE
++// Key values lie big-endian in the animation file.
+ template <typename T>
+-inline f32 J2DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
++inline f32 J2DHermiteInterpolation(f32, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*);
+ 
+ template <>
+-inline f32 J2DHermiteInterpolation<f32>(f32 f1, f32* f2, f32* f3, f32* f4, f32* f5, f32* f6, f32* f7)
++inline f32 J2DHermiteInterpolation<f32>(f32 f1, BEf32* f2, BEf32* f3, BEf32* f4, BEf32* f5, BEf32* f6, BEf32* f7)
+ {
+ 	return JMAHermiteInterpolation(f1, *f2, *f3, *f4, *f5, *f6, *f7);
+ }
+ 
+ template <>
+-inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, register s16* pp3, register s16* pp4, register s16* pp5,
+-                                        register s16* pp6, register s16* pp7)
++inline f32 J2DHermiteInterpolation<s16>(f32 p1, BEs16* p2, BEs16* p3, BEs16* p4, BEs16* p5, BEs16* p6, BEs16* p7)
+ {
+-	register f32 p1 = pp1;
+-	register f32 ff8;
+-	register f32 ff7;
+-	register f32 ff6;
+-	register f32 ff5;
+-	register f32 ff4;
+-	register f32 ff3;
+-	register f32 ff2;
+-	register f32 ff0;
+-	register f32 fout;
+-	register s16* p2 = pp2;
+-	register s16* p3 = pp3;
+-	register s16* p4 = pp4;
+-	register s16* p5 = pp5;
+-	register s16* p6 = pp6;
+-	register s16* p7 = pp7;
+-#ifdef PIKMIN2_NATIVE
++	f32 ff7;
++	f32 ff6;
++	f32 ff5;
++	f32 ff4;
++	f32 ff3;
++	f32 ff2;
++	f32 ff0;
++	f32 fout;
+ 	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
+ 	ff2  = (f32)*p2;
+ 	ff0  = (f32)*p5;
+@@ -704,7 +698,39 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ 	fout = __builtin_fmaf(fout, ff3, ff7);
+ 	fout = __builtin_fmaf(ff4, ff2, fout);
+ 	fout = fout - ff0;
+-#elif defined(__MWERKS__) // clang-format off
++	return fout;
++}
++#else
++template <typename T>
++inline f32 J2DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
++
++template <>
++inline f32 J2DHermiteInterpolation<f32>(f32 f1, f32* f2, f32* f3, f32* f4, f32* f5, f32* f6, f32* f7)
++{
++	return JMAHermiteInterpolation(f1, *f2, *f3, *f4, *f5, *f6, *f7);
++}
++
++template <>
++inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, register s16* pp3, register s16* pp4, register s16* pp5,
++                                        register s16* pp6, register s16* pp7)
++{
++	register f32 p1 = pp1;
++	register f32 ff8;
++	register f32 ff7;
++	register f32 ff6;
++	register f32 ff5;
++	register f32 ff4;
++	register f32 ff3;
++	register f32 ff2;
++	register f32 ff0;
++	register f32 fout;
++	register s16* p2 = pp2;
++	register s16* p3 = pp3;
++	register s16* p4 = pp4;
++	register s16* p5 = pp5;
++	register s16* p6 = pp6;
++	register s16* p7 = pp7;
++#if defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l ff2, 0(p2), 0x1, 5
+ 		psq_l ff0, 0(p5), 0x1, 5
+@@ -730,5 +756,6 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ #endif // clang-format on
+ 	return fout;
+ }
++#endif
+ 
+ #endif
+diff --git a/include/JSystem/J2D/J2DAnmLoader.h b/include/JSystem/J2D/J2DAnmLoader.h
+index 976e40b7c..ed8add043 100644
+--- a/include/JSystem/J2D/J2DAnmLoader.h
++++ b/include/JSystem/J2D/J2DAnmLoader.h
+@@ -12,16 +12,17 @@ struct J2DAnmLoaderDataBase {
+ 	static J2DAnmBase* load(const void*);
+ };
+ 
++// Big-endian animation file header and block headers.
+ struct J2DAnmDataBlockHeader {
+-	u32 mType;       // _00
+-	u32 mNextOffset; // _04
++	BEu32 mType;       // _00
++	BEu32 mNextOffset; // _04
+ };
+ 
+ struct J2DAnmDataHeader {
+-	u32 mMagic;                   // _00
+-	u32 mType;                    // _04
++	BEu32 mMagic;                 // _00
++	BEu32 mType;                  // _04
+ 	u8 _08[4];                    // _08
+-	u32 mCount;                   // _0C
++	BEu32 mCount;                 // _0C
+ 	u8 _10[0x20 - 0x10];          // _10
+ 	J2DAnmDataBlockHeader mFirst; // _20
+ };
+diff --git a/include/JSystem/J2D/J2DGXColorS10.h b/include/JSystem/J2D/J2DGXColorS10.h
+index 59458db22..e2ad2463b 100644
+--- a/include/JSystem/J2D/J2DGXColorS10.h
++++ b/include/JSystem/J2D/J2DGXColorS10.h
+@@ -28,6 +28,16 @@ struct J2DGXColorS10 : public GXColorS10 {
+ 		a = other.a;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	// The inverse of toUInt64, as the console's memory view of the word gives it.
++	J2DGXColorS10(const u64& other)
++	{
++		r = (s16)(other >> 48);
++		g = (s16)(other >> 32);
++		b = (s16)(other >> 16);
++		a = (s16)other;
++	}
++#else
+ 	J2DGXColorS10(const u64& other)
+ 	{
+ 		GXColorS10* otherBytes = (GXColorS10*)&other;
+@@ -36,6 +46,7 @@ struct J2DGXColorS10 : public GXColorS10 {
+ 		b                      = otherBytes->b;
+ 		a                      = otherBytes->a;
+ 	}
++#endif
+ 
+ 	J2DGXColorS10(const GXColorS10& color)
+ 	{
+@@ -59,7 +70,12 @@ struct J2DGXColorS10 : public GXColorS10 {
+ 		a = (s16)other.a;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	// MWCC treats the cast of *this as an lvalue and copies the colour; in standard C++ it is a temporary.
++	inline void operator=(const J2DGXColorS10& other) { static_cast<GXColorS10&>(*this) = other; }
++#else
+ 	inline void operator=(const J2DGXColorS10& other) { (GXColorS10)* this = (GXColorS10)other; }
++#endif
+ 
+ 	inline void set(u16 _r, u16 _g, u16 _b, u16 _a)
+ 	{
+diff --git a/include/JSystem/J2D/J2DManage.h b/include/JSystem/J2D/J2DManage.h
+index cefb5b1e8..4f548713f 100644
+--- a/include/JSystem/J2D/J2DManage.h
++++ b/include/JSystem/J2D/J2DManage.h
+@@ -1,6 +1,7 @@
+ #ifndef _JSYSTEM_J2D_J2DMANAGE_H
+ #define _JSYSTEM_J2D_J2DMANAGE_H
+ 
++#include "native/big_endian.h"
+ #include "types.h"
+ #include "JSystem/JSupport/JSUStream.h"
+ 
+@@ -8,8 +9,9 @@ struct J2DResReference {
+ 	char* getName(u16) const;
+ 	s8* getResReference(u16) const;
+ 
+-	u16 mCount;     // _00
+-	u16 mOffsets[]; // _02, array of offsets
++	// Big-endian, from the BLO TEX1/FNT1 block.
++	BEu16 mCount;     // _00
++	BEu16 mOffsets[]; // _02, array of offsets
+ };
+ 
+ // fabricated name, but struct should exist
+diff --git a/include/JSystem/J2D/J2DMaterialFactory.h b/include/JSystem/J2D/J2DMaterialFactory.h
+index cb96ac73b..879ccafe7 100644
+--- a/include/JSystem/J2D/J2DMaterialFactory.h
++++ b/include/JSystem/J2D/J2DMaterialFactory.h
+@@ -4,14 +4,86 @@
+ #include "JSystem/J2D/J2DMaterial.h"
+ #include "JSystem/J2D/J2DManage.h"
+ #include "JSystem/JKernel/JKRArchive.h"
++#include "native/big_endian.h"
+ #include "types.h"
+ 
++// The MAT1 block of a BLO file is big-endian. Its tables of runtime info
++// structs with fields wider than a byte are read through these file layouts.
++#ifdef PIKMIN2_NATIVE
++struct J2DResIndTexMtxInfo {
++	operator J2DIndTexMtxInfo() const
++	{
++		J2DIndTexMtxInfo info;
++		for (int i = 0; i < 2; i++) {
++			for (int j = 0; j < 3; j++) {
++				info.mMtx[i][j] = mMtx[i][j];
++			}
++		}
++		info.mScale = mScale;
++		return info;
++	}
++
++	BEf32 mMtx[2][3]; // _00
++	s8 mScale;        // _18
++};
++
++struct J2DResTexMtxInfo {
++	operator J2DTexMtxInfo() const
++	{
++		J2DTexMtxInfo info;
++		info.mTexMtxType                   = mTexMtxType;
++		info.mTexMtxDCC                    = mTexMtxDCC;
++		info._02                           = _02;
++		info.mCenter.x                     = mCenter[0];
++		info.mCenter.y                     = mCenter[1];
++		info.mCenter.z                     = mCenter[2];
++		info.mTextureSRTInfo.mScaleX       = mScaleX;
++		info.mTextureSRTInfo.mScaleY       = mScaleY;
++		info.mTextureSRTInfo.mRotationDeg  = mRotationDeg;
++		info.mTextureSRTInfo.mTranslationX = mTranslationX;
++		info.mTextureSRTInfo.mTranslationY = mTranslationY;
++		return info;
++	}
++
++	u8 mTexMtxType;     // _00
++	u8 mTexMtxDCC;      // _01
++	BEu16 _02;          // _02
++	BEf32 mCenter[3];   // _04
++	BEf32 mScaleX;      // _10
++	BEf32 mScaleY;      // _14
++	BEf32 mRotationDeg; // _18
++	BEf32 mTranslationX; // _1C
++	BEf32 mTranslationY; // _20
++};
++
++struct J2DResGXColorS10 {
++	operator J2DGXColorS10() const { return J2DGXColorS10(r, g, b, a); }
++
++	BEs16 r; // _00
++	BEs16 g; // _02
++	BEs16 b; // _04
++	BEs16 a; // _06
++};
++
++typedef J2DResIndTexMtxInfo J2DIndTexMtxInfoData;
++typedef J2DResTexMtxInfo J2DTexMtxInfoData;
++typedef J2DResGXColorS10 J2DTevColorData;
++typedef BE<GXCullMode> J2DCullModeData;
++typedef BEu16 J2DIndexData;
++#else
++typedef J2DIndTexMtxInfo J2DIndTexMtxInfoData;
++typedef J2DTexMtxInfo J2DTexMtxInfoData;
++typedef GXColorS10 J2DTevColorData;
++typedef GXCullMode J2DCullModeData;
++typedef u16 J2DIndexData;
++#endif
++
+ struct J2DIndInitData {
+ 	u8 mUseData;                                      // _00
+ 	u8 mIndTexStageNum;                               // _01
+ 	u8 _02[2];                                        // _02
+ 	J2DIndTexOrderInfo mIndTexOrderInfo[4];           // _04
+-	J2DIndTexMtxInfo mIndTexMtxInfo[3];               // _0C
++	J2DIndTexMtxInfoData mIndTexMtxInfo[3];           // _0C
+ 	J2DIndTexCoordScaleInfo mIndTexCoordScaleInfo[4]; // _60
+ 	J2DIndTevStageInfo mIndTevStageInfo[4];           // _68
+ 	u8 _AC[0x90];                                     // _AC
+@@ -21,31 +93,31 @@ struct J2DIndInitData {
+  * @size{0x68}
+  */
+ struct J2DMaterialBlock {
+-	u8 _00[8];                   // _00, unknown
+-	u16 _08;                     // _08, connected to J2DMaterialFactory's _00
+-	u32 mMatInitDataOffset;      // _0C
+-	u32 mMatIndexTableOffset;    // _10
+-	u32 _14;                     // _14
+-	u32 mIndInitDataOffset;      // _18
+-	u32 mCullModeOffset;         // _1C
+-	u32 mMatColorOffset;         // _20
+-	u32 mColorChanNumOffset;     // _24
+-	u32 mColorChanInfoOffset;    // _28
+-	u32 mTexGenNumOffset;        // _2C
+-	u32 mTexCoordInfoOffset;     // _30
+-	u32 mTexMtxInfoOffset;       // _34
+-	u32 mTexNoOffset;            // _38
+-	u32 mFontNoOffset;           // _3C
+-	u32 mTevOrderInfoOffset;     // _40
+-	u32 mTevColorOffset;         // _44
+-	u32 mTevKColorOffset;        // _48
+-	u32 mTevStageNumOffset;      // _4C
+-	u32 mTevStageInfoOffset;     // _50
+-	u32 mTevSwapInfoOffset;      // _54
+-	u32 mTevSwapTableInfoOffset; // _58
+-	u32 mAlphaCompInfoOffset;    // _5C
+-	u32 mBlendInfoOffset;        // _60
+-	u32 mDitherOffset;           // _64
++	u8 _00[8];                     // _00, unknown
++	BEu16 _08;                     // _08, connected to J2DMaterialFactory's _00
++	BEu32 mMatInitDataOffset;      // _0C
++	BEu32 mMatIndexTableOffset;    // _10
++	BEu32 _14;                     // _14
++	BEu32 mIndInitDataOffset;      // _18
++	BEu32 mCullModeOffset;         // _1C
++	BEu32 mMatColorOffset;         // _20
++	BEu32 mColorChanNumOffset;     // _24
++	BEu32 mColorChanInfoOffset;    // _28
++	BEu32 mTexGenNumOffset;        // _2C
++	BEu32 mTexCoordInfoOffset;     // _30
++	BEu32 mTexMtxInfoOffset;       // _34
++	BEu32 mTexNoOffset;            // _38
++	BEu32 mFontNoOffset;           // _3C
++	BEu32 mTevOrderInfoOffset;     // _40
++	BEu32 mTevColorOffset;         // _44
++	BEu32 mTevKColorOffset;        // _48
++	BEu32 mTevStageNumOffset;      // _4C
++	BEu32 mTevStageInfoOffset;     // _50
++	BEu32 mTevSwapInfoOffset;      // _54
++	BEu32 mTevSwapTableInfoOffset; // _58
++	BEu32 mAlphaCompInfoOffset;    // _5C
++	BEu32 mBlendInfoOffset;        // _60
++	BEu32 mDitherOffset;           // _64
+ };
+ 
+ /**
+@@ -59,23 +131,23 @@ struct J2DMaterialInitData {
+ 	u8 mTevStageIdx;                 // _04
+ 	u8 mDitherIdx;                   // _05
+ 	u8 mAlphaCalc;                   // _06
+-	u16 mMatColorIdx[2];             // _08
+-	u16 mColorChanInfoIdx[4];        // _0C
+-	u16 mTexCoordIdx[8];             // _14
+-	u16 mTexMtxIdx[10];              // _24
+-	u16 mTexNoIdx[8];                // _38
+-	u16 mFontNoIdx;                  // _48
+-	u16 mTevKColorIdx[4];            // _4A
+-	u8 mTevKColorSel[16];            // _52
+-	u8 mTevKAlphaSel[16];            // _62
+-	u16 mTevOrderInfoIdx[16];        // _72
+-	u16 mTevColorIdx[4];             // _92
+-	u16 mTevStageInfoIdx[16];        // _9A
+-	u16 mTevSwapInfoIdx[16];         // _BA
+-	u16 mTevSwapModeTableInfoIdx[4]; // _DA
+-	u16 mAlphaCompInfoIdx;           // _E2
+-	u16 mBlendInfoIdx;               // _E4
+-	u16 _E6;                         // _E6, padding?
++	J2DIndexData mMatColorIdx[2];             // _08
++	J2DIndexData mColorChanInfoIdx[4];        // _0C
++	J2DIndexData mTexCoordIdx[8];             // _14
++	J2DIndexData mTexMtxIdx[10];              // _24
++	J2DIndexData mTexNoIdx[8];                // _38
++	J2DIndexData mFontNoIdx;                  // _48
++	J2DIndexData mTevKColorIdx[4];            // _4A
++	u8 mTevKColorSel[16];                     // _52
++	u8 mTevKAlphaSel[16];                     // _62
++	J2DIndexData mTevOrderInfoIdx[16];        // _72
++	J2DIndexData mTevColorIdx[4];             // _92
++	J2DIndexData mTevStageInfoIdx[16];        // _9A
++	J2DIndexData mTevSwapInfoIdx[16];         // _BA
++	J2DIndexData mTevSwapModeTableInfoIdx[4]; // _DA
++	J2DIndexData mAlphaCompInfoIdx;           // _E2
++	J2DIndexData mBlendInfoIdx;               // _E4
++	J2DIndexData _E6;                         // _E6, padding?
+ };
+ 
+ /**
+@@ -116,19 +188,19 @@ struct J2DMaterialFactory {
+ 
+ 	u16 _00;                                    // _00
+ 	J2DMaterialInitData* mMaterialInitData;     // _04
+-	u16* mMatIndexTable;                        // _08
++	J2DIndexData* mMatIndexTable;               // _08
+ 	J2DIndInitData* mIndInitData;               // _0C
+ 	GXColor* mMatColor;                         // _10
+ 	u8* mColorChanNum;                          // _14
+ 	J2DColorChanInfo* mColorChanInfo;           // _18
+ 	u8* mTexGenNum;                             // _1C
+ 	J2DTexCoordInfo* mTexCoordInfo;             // _20
+-	J2DTexMtxInfo* mTexMtxInfo;                 // _24
+-	u16* mTexNo;                                // _28
+-	u16* mFontNo;                               // _2C
+-	GXCullMode* mCullMode;                      // _30
++	J2DTexMtxInfoData* mTexMtxInfo;             // _24
++	J2DIndexData* mTexNo;                       // _28
++	J2DIndexData* mFontNo;                      // _2C
++	J2DCullModeData* mCullMode;                 // _30
+ 	J2DTevOrderInfo* mTevOrderInfo;             // _34
+-	GXColorS10* mTevColor;                      // _38
++	J2DTevColorData* mTevColor;                 // _38
+ 	GXColor* mTevKColor;                        // _3C
+ 	u8* mTevStageNum;                           // _40
+ 	J2DTevStageInfo* mTevStageInfo;             // _44
+diff --git a/include/JSystem/J2D/J2DPane.h b/include/JSystem/J2D/J2DPane.h
+index 145897967..ea116e6d9 100644
+--- a/include/JSystem/J2D/J2DPane.h
++++ b/include/JSystem/J2D/J2DPane.h
+@@ -12,6 +12,7 @@
+ #include "JSystem/JSupport/JSUStream.h"
+ #include "JSystem/JUtility/TColor.h"
+ #include "JSystem/J2D/J2DMaterial.h"
++#include "native/big_endian.h"
+ #include "types.h"
+ 
+ struct J2DAnmBase;
+@@ -68,9 +69,10 @@ enum J2DBasePosition {
+ 	J2DPOS_BottomRight  = 8,
+ };
+ 
++// BLO block structs overlay the big-endian file data.
+ struct J2DScrnBlockHeader {
+-	u32 mBloBlockType; // _00
+-	int mBlockLength;  // _04
++	BEu32 mBloBlockType; // _00
++	BEs32 mBlockLength;  // _04
+ };
+ 
+ /**
+@@ -78,63 +80,70 @@ struct J2DScrnBlockHeader {
+  * @size{0x20}
+  */
+ struct J2DTextBoxBlock {
+-	u16 _00;             // _00
+-	u16 mAnimPaneIndex;  // _02
+-	u16 mMaterialNum;    // _04
+-	s16 mCharSpacing;    // _06 - converted to f32
+-	s16 mLineSpacing;    // _08 - converted to f32
+-	u16 mFontSizeX;      // _0A - converted to f32
+-	u16 mFontSizeY;      // _0C - converted to f32 for _120
+-	u8 mHBind;           // _0E - J2DTextBoxHBinding for _130
+-	u8 mVBind;           // _0F - J2DTextBoxVBinding for _130
+-	u32 mCharColor;      // _10
+-	u32 mGradientColor;  // _14
+-	u8 mDoConnectParent; // _18
+-	u8 _19[3];           // _19, padding?
+-	u16 mTextBoxLength;  // _1C
+-	u16 mMaxReadLength;  // _1E
++	BEu16 _00;             // _00
++	BEu16 mAnimPaneIndex;  // _02
++	BEu16 mMaterialNum;    // _04
++	BEs16 mCharSpacing;    // _06 - converted to f32
++	BEs16 mLineSpacing;    // _08 - converted to f32
++	BEu16 mFontSizeX;      // _0A - converted to f32
++	BEu16 mFontSizeY;      // _0C - converted to f32 for _120
++	u8 mHBind;             // _0E - J2DTextBoxHBinding for _130
++	u8 mVBind;             // _0F - J2DTextBoxVBinding for _130
++	BEu32 mCharColor;      // _10
++	BEu32 mGradientColor;  // _14
++	u8 mDoConnectParent;   // _18
++	u8 _19[3];             // _19, padding?
++	BEu16 mTextBoxLength;  // _1C
++	BEu16 mMaxReadLength;  // _1E
+ };
+ 
+ // Representation of "PAN2" entry in a scrnblo2 file
+ struct J2DPaneExBlock : J2DScrnBlockHeader {
+-	u16 _08;          // _08, padding?
+-	u16 mAnimIndex;   // _0A, "joint" index used for applying .bck animations
+-	bool mIsVisible;  // _0C, whether the pane is visible by default, applies to all children as well
+-	u8 mBasePosition; // _0D, anchor point for position, see J2DBasePosition enum
+-	u16 _0E;          // _0E, padding
+-	u64 mTag;         // _10, name of the pane
+-	u64 mMessageID;   // _18, secondary tag of pane, usually used for message id
+-	f32 mWidth;       // _20, pixel dimensions X (unused in j2dpane)
+-	f32 mHeight;      // _24, pixel dimensions Y (unused in j2dpane)
+-	f32 mWidthScale;  // _28, horizontal scale modifier
+-	f32 mHeightScale; // _2C, vertical scale modifier
+-	f32 mAngleX;      // _30, X axis rotation, never touched normally
+-	f32 mAngleY;      // _34, Y axis rotation, never touched normally
+-	f32 mAngleZ;      // _38, Z axis rotation, the one you probably want
+-	f32 mOffsetX;     // _3C, base X position, relative to parent
+-	f32 mOffsetY;     // _40, base Y position, relative to parent
++	BEu16 _08;          // _08, padding?
++	BEu16 mAnimIndex;   // _0A, "joint" index used for applying .bck animations
++	bool mIsVisible;    // _0C, whether the pane is visible by default, applies to all children as well
++	u8 mBasePosition;   // _0D, anchor point for position, see J2DBasePosition enum
++	BEu16 _0E;          // _0E, padding
++	BE<u64> mTag;       // _10, name of the pane
++	BE<u64> mMessageID; // _18, secondary tag of pane, usually used for message id
++	BEf32 mWidth;       // _20, pixel dimensions X (unused in j2dpane)
++	BEf32 mHeight;      // _24, pixel dimensions Y (unused in j2dpane)
++	BEf32 mWidthScale;  // _28, horizontal scale modifier
++	BEf32 mHeightScale; // _2C, vertical scale modifier
++	BEf32 mAngleX;      // _30, X axis rotation, never touched normally
++	BEf32 mAngleY;      // _34, Y axis rotation, never touched normally
++	BEf32 mAngleZ;      // _38, Z axis rotation, the one you probably want
++	BEf32 mOffsetX;     // _3C, base X position, relative to parent
++	BEf32 mOffsetY;     // _40, base Y position, relative to parent
+ };
+ 
+ /**
+  * @size{0x30}
+  * @fabricated
+  */
++struct J2DScrnBlockTexCoord {
++	operator JGeometry::TVec2<s16>() const { return JGeometry::TVec2<s16>((s16)x, (s16)y); }
++
++	BEs16 x; // _00
++	BEs16 y; // _02
++};
++
+ struct J2DScrnBlockPictureParameter {
+-	u8 _00[2];                           // _00
+-	u16 mMaterialNum;                    // _02
+-	u16 mMaterialID;                     // _04
+-	u8 _06[2];                           // _06 - padding?
+-	u16 _08[4];                          // _08
+-	JGeometry::TVec2<s16> mTexCoords[4]; // _10
+-	u32 mCornerColor[4];                 // _20 (using u32 instead of GXColor fixes some functions)
++	u8 _00[2];                            // _00
++	BEu16 mMaterialNum;                   // _02
++	BEu16 mMaterialID;                    // _04
++	u8 _06[2];                            // _06 - padding?
++	BEu16 _08[4];                         // _08
++	J2DScrnBlockTexCoord mTexCoords[4];   // _10
++	BEu32 mCornerColor[4];                // _20 (using u32 instead of GXColor fixes some functions)
+ };
+ 
+ struct J2DScreenInfoBlock : public J2DScrnBlockHeader {
+ 
+ 	// _00-_08 = J2DScrnBlockHeader
+-	u16 mWidth;  // _08
+-	u16 mHeight; // _0A
+-	u32 mColor;  // _0C
++	BEu16 mWidth;  // _08
++	BEu16 mHeight; // _0A
++	BEu32 mColor;  // _0C
+ };
+ 
+ // Size: 0x100
+diff --git a/include/JSystem/J2D/J2DWindow.h b/include/JSystem/J2D/J2DWindow.h
+index 5b4909b73..5ee3853bf 100644
+--- a/include/JSystem/J2D/J2DWindow.h
++++ b/include/JSystem/J2D/J2DWindow.h
+@@ -4,20 +4,21 @@
+ #include "JSystem/J2D/J2DPane.h"
+ 
+ // Size: 0x40
++// Overlays the big-endian WIN2 block.
+ struct J2DWindowData {
+-	u8 _00[0x10];          // _00, unknown
+-	u16 mContentIds[4];    // _10
+-	u8 _18;                // _18
+-	u8 _19;                // _19
+-	u16 mMinX;             // _1A
+-	u16 mMinY;             // _1C
+-	u16 mOffsetX;          // _1E
+-	u16 mOffsetY;          // _20
+-	u16 _22;               // _22
+-	u16 mParentId;         // _24
+-	u16 _26;               // _26
+-	u16 _28[4];            // _28
+-	u32 mContentColors[4]; // _30
++	u8 _00[0x10];            // _00, unknown
++	BEu16 mContentIds[4];    // _10
++	u8 _18;                  // _18
++	u8 _19;                  // _19
++	BEu16 mMinX;             // _1A
++	BEu16 mMinY;             // _1C
++	BEu16 mOffsetX;          // _1E
++	BEu16 mOffsetY;          // _20
++	BEu16 _22;               // _22
++	BEu16 mParentId;         // _24
++	BEu16 _26;               // _26
++	BEu16 _28[4];            // _28
++	BEu32 mContentColors[4]; // _30
+ };
+ 
+ enum J2DTextureBase {
+diff --git a/src/JSystem/J2D/J2DAnimation.cpp b/src/JSystem/J2D/J2DAnimation.cpp
+index d7736651c..5004d7ddf 100644
+--- a/src/JSystem/J2D/J2DAnimation.cpp
++++ b/src/JSystem/J2D/J2DAnimation.cpp
+@@ -7,8 +7,14 @@
+ #include "JSystem/J3D/J3DAnmTevRegKey.h"
+ #include "types.h"
+ 
++#ifdef PIKMIN2_NATIVE
++// Key values lie big-endian in the animation file.
++template <class T>
++f32 J2DGetKeyFrameInterpolation(f32, J3DAnmKeyTableBase*, BE<T>*);
++#else
+ template <class T>
+ f32 J2DGetKeyFrameInterpolation(f32, J3DAnmKeyTableBase*, T*);
++#endif
+ 
+ /**
+  * @note Address: 0x8005AF0C
+@@ -915,7 +921,11 @@ void J2DAnmTevRegKey::searchUpdateMaterialID(J2DScreen* screen)
+ }
+ 
+ template <class T>
++#ifdef PIKMIN2_NATIVE
++f32 J2DGetKeyFrameInterpolation(f32 currentFrame, J3DAnmKeyTableBase* keyTable, BE<T>* keyValues)
++#else
+ f32 J2DGetKeyFrameInterpolation(f32 currentFrame, J3DAnmKeyTableBase* keyTable, T* keyValues)
++#endif
+ {
+ 	if (currentFrame < keyValues[0]) {
+ 		return keyValues[1];
+diff --git a/src/JSystem/J2D/J2DAnmLoader.cpp b/src/JSystem/J2D/J2DAnmLoader.cpp
+index 1dffc69f4..e67aca6b0 100644
+--- a/src/JSystem/J2D/J2DAnmLoader.cpp
++++ b/src/JSystem/J2D/J2DAnmLoader.cpp
+@@ -194,10 +194,10 @@ void J2DAnmKeyLoader_v15::setAnmTransform(J2DAnmTransformKey* anm, const J3DAnmT
+ 	anm->mAttribute       = data->mAttribute;
+ 	anm->mRotationScale   = data->mRotationScale;
+ 	anm->mCurrentFrame    = 0;
+-	anm->mInfoTable       = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTableOffset);
+-	anm->mScaleVals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleOffset);
+-	anm->mRotationVals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotationOffset);
+-	anm->mTranslationVals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTranslateOffset);
++	anm->mInfoTable       = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTableOffset);
++	anm->mScaleVals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleOffset);
++	anm->mRotationVals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotationOffset);
++	anm->mTranslationVals = JSUConvertOffsetToPtr<BEf32>(data, data->mTranslateOffset);
+ }
+ 
+ /**
+@@ -224,30 +224,30 @@ void J2DAnmKeyLoader_v15::setAnmTextureSRT(J2DAnmTextureSRTKey* anm, const J3DAn
+ 	anm->_1C                = data->mExtraInfo2;
+ 	anm->_1E                = data->mRotationNum;
+ 	anm->_20                = data->mTranslationNum;
+-	anm->mInfoTable         = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTableOffset);
+-	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMatIDOffset);
+-	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTab1Offset));
+-	anm->mUpdateTexMtxID  = JSUConvertOffsetToPtr<u8>(data, (void*)data->mUpdateTexMtxIDOffset);
+-	anm->_48              = JSUConvertOffsetToPtr<Vec>(data, (void*)data->mSrtCenterOffset);
+-	anm->mScaleVals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleValOffset);
+-	anm->mRotationVals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotValOffset);
+-	anm->mTranslationVals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTransValOffset);
++	anm->mInfoTable         = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTableOffset);
++	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMatIDOffset);
++	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTab1Offset));
++	anm->mUpdateTexMtxID  = JSUConvertOffsetToPtr<u8>(data, data->mUpdateTexMtxIDOffset);
++	anm->_48              = JSUConvertOffsetToPtr<J3DVecBE>(data, data->mSrtCenterOffset);
++	anm->mScaleVals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleValOffset);
++	anm->mRotationVals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotValOffset);
++	anm->mTranslationVals = JSUConvertOffsetToPtr<BEf32>(data, data->mTransValOffset);
+ 
+ 	if (data->mNameTab2Offset != 0) {
+-		anm->mNameTab2.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTab2Offset));
++		anm->mNameTab2.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTab2Offset));
+ 	}
+ 
+ 	anm->_60 = data->mPostTrackNum;
+ 	anm->_4C = data->_36;
+ 	anm->_4E = data->_38;
+ 	anm->_50 = data->_3A;
+-	anm->_64 = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, (void*)data->mTransformKeyTableOffset);
+-	anm->_6C = JSUConvertOffsetToPtr<u16>(data, (void*)data->mPostUpdateMaterialIDOffset);
+-	anm->_68 = JSUConvertOffsetToPtr<u8>(data, (void*)data->mPostUpdateTexMtxIDOffset);
+-	anm->_80 = JSUConvertOffsetToPtr<Vec>(data, (void*)data->mPostSRTCenterOffset);
+-	anm->_54 = JSUConvertOffsetToPtr<f32>(data, (void*)data->_50);
+-	anm->_58 = JSUConvertOffsetToPtr<s16>(data, (void*)data->_54);
+-	anm->_5C = JSUConvertOffsetToPtr<f32>(data, (void*)data->_58);
++	anm->_64 = JSUConvertOffsetToPtr<J3DAnmTransformKeyTable>(data, data->mTransformKeyTableOffset);
++	anm->_6C = JSUConvertOffsetToPtr<BEu16>(data, data->mPostUpdateMaterialIDOffset);
++	anm->_68 = JSUConvertOffsetToPtr<u8>(data, data->mPostUpdateTexMtxIDOffset);
++	anm->_80 = JSUConvertOffsetToPtr<J3DVecBE>(data, data->mPostSRTCenterOffset);
++	anm->_54 = JSUConvertOffsetToPtr<BEf32>(data, data->_50);
++	anm->_58 = JSUConvertOffsetToPtr<BEs16>(data, data->_54);
++	anm->_5C = JSUConvertOffsetToPtr<BEf32>(data, data->_58);
+ 
+ 	switch (data->mTexMtxCalcType) {
+ 	case 0:
+@@ -285,13 +285,13 @@ void J2DAnmKeyLoader_v15::setAnmColor(J2DAnmColorKey* anm, const J3DAnmColorKeyD
+ 	anm->_12                = data->_12;
+ 	anm->_14                = data->_14;
+ 	anm->_16                = data->_16;
+-	anm->mTables            = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffset);
+-	anm->mRedVals           = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRValOffset);
+-	anm->mGreenVals         = JSUConvertOffsetToPtr<s16>(data, (void*)data->mGValOffset);
+-	anm->mBlueVals          = JSUConvertOffsetToPtr<s16>(data, (void*)data->mBValOffset);
+-	anm->mAlphaVals         = JSUConvertOffsetToPtr<s16>(data, (void*)data->mAValOffset);
+-	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
+-	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	anm->mTables            = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffset);
++	anm->mRedVals           = JSUConvertOffsetToPtr<BEs16>(data, data->mRValOffset);
++	anm->mGreenVals         = JSUConvertOffsetToPtr<BEs16>(data, data->mGValOffset);
++	anm->mBlueVals          = JSUConvertOffsetToPtr<BEs16>(data, data->mBValOffset);
++	anm->mAlphaVals         = JSUConvertOffsetToPtr<BEs16>(data, data->mAValOffset);
++	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
++	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -314,16 +314,16 @@ void J2DAnmKeyLoader_v15::setAnmVtxColor(J2DAnmVtxColorKey* anm, const J3DAnmVtx
+ 	anm->mCurrentFrame         = 0;
+ 	anm->mAnmTableNum[0]       = data->mAnmTableNum[0];
+ 	anm->mAnmTableNum[1]       = data->mAnmTableNum[1];
+-	anm->mInfoTables[0]        = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffsets[0]);
+-	anm->mInfoTables[1]        = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, (void*)data->mTableOffsets[1]);
+-	anm->mVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColoIndexDataOffset[0]);
+-	anm->mVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColoIndexDataOffset[1]);
+-	anm->mVtxColorIndexPtr[0]  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffset[0]);
+-	anm->mVtxColorIndexPtr[1]  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffset[1]);
+-	anm->mRedVals              = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRValOffset);
+-	anm->mGreenVals            = JSUConvertOffsetToPtr<s16>(data, (void*)data->mGValOffset);
+-	anm->mBlueVals             = JSUConvertOffsetToPtr<s16>(data, (void*)data->mBValOffset);
+-	anm->mAlphaVals            = JSUConvertOffsetToPtr<s16>(data, (void*)data->mAValOffset);
++	anm->mInfoTables[0]        = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffsets[0]);
++	anm->mInfoTables[1]        = JSUConvertOffsetToPtr<J3DAnmColorKeyTable>(data, data->mTableOffsets[1]);
++	anm->mVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColoIndexDataOffset[0]);
++	anm->mVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColoIndexDataOffset[1]);
++	anm->mVtxColorIndexPtr[0]  = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffset[0]);
++	anm->mVtxColorIndexPtr[1]  = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffset[1]);
++	anm->mRedVals              = JSUConvertOffsetToPtr<BEs16>(data, data->mRValOffset);
++	anm->mGreenVals            = JSUConvertOffsetToPtr<BEs16>(data, data->mGValOffset);
++	anm->mBlueVals             = JSUConvertOffsetToPtr<BEs16>(data, data->mBValOffset);
++	anm->mAlphaVals            = JSUConvertOffsetToPtr<BEs16>(data, data->mAValOffset);
+ }
+ 
+ /**
+@@ -433,10 +433,10 @@ void J2DAnmFullLoader_v15::setAnmTransform(J2DAnmTransformFull* anm, const J3DAn
+ 	anm->mTotalFrameCount = data->mTotalFrameCount;
+ 	anm->mAttribute       = data->mAttribute;
+ 	anm->mCurrentFrame    = 0;
+-	anm->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformFullTable>(data, (void*)data->mTableOffset);
+-	anm->mScaleVals       = JSUConvertOffsetToPtr<f32>(data, (void*)data->mScaleValOffset);
+-	anm->mRotationVals    = JSUConvertOffsetToPtr<s16>(data, (void*)data->mRotValOffset);
+-	anm->mTranslationVals = JSUConvertOffsetToPtr<f32>(data, (void*)data->mTransValOffset);
++	anm->mTable           = JSUConvertOffsetToPtr<J3DAnmTransformFullTable>(data, data->mTableOffset);
++	anm->mScaleVals       = JSUConvertOffsetToPtr<BEf32>(data, data->mScaleValOffset);
++	anm->mRotationVals    = JSUConvertOffsetToPtr<BEs16>(data, data->mRotValOffset);
++	anm->mTranslationVals = JSUConvertOffsetToPtr<BEf32>(data, data->mTransValOffset);
+ }
+ 
+ /**
+@@ -460,13 +460,13 @@ void J2DAnmFullLoader_v15::setAnmColor(J2DAnmColorFull* anm, const J3DAnmColorFu
+ 	anm->mAttribute         = data->_08;
+ 	anm->mCurrentFrame      = 0;
+ 	anm->mUpdateMaterialNum = data->mUpdateMaterialNum;
+-	anm->mTables            = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffset);
+-	anm->mRedVals           = JSUConvertOffsetToPtr<u8>(data, (void*)data->mRValuesOffset);
+-	anm->mGreenVals         = JSUConvertOffsetToPtr<u8>(data, (void*)data->mGValuesOffset);
+-	anm->mBlueVals          = JSUConvertOffsetToPtr<u8>(data, (void*)data->mBValuesOffset);
+-	anm->mAlphaVals         = JSUConvertOffsetToPtr<u8>(data, (void*)data->mAValuesOffset);
+-	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
+-	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	anm->mTables            = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffset);
++	anm->mRedVals           = JSUConvertOffsetToPtr<u8>(data, data->mRValuesOffset);
++	anm->mGreenVals         = JSUConvertOffsetToPtr<u8>(data, data->mGValuesOffset);
++	anm->mBlueVals          = JSUConvertOffsetToPtr<u8>(data, data->mBValuesOffset);
++	anm->mAlphaVals         = JSUConvertOffsetToPtr<u8>(data, data->mAValuesOffset);
++	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
++	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -489,10 +489,10 @@ void J2DAnmFullLoader_v15::setAnmTexPattern(J2DAnmTexPattern* anm, const J3DAnmT
+ 	anm->mCurrentFrame      = 0;
+ 	anm->mUpdateMaterialNum = data->mExtraInfo1;
+ 	anm->_18                = data->mExtraInfo2;
+-	anm->mAnmTable          = JSUConvertOffsetToPtr<J3DAnmTexPatternFullTable>(data, (void*)data->mTableOffset);
+-	anm->mValues            = JSUConvertOffsetToPtr<u16>(data, (void*)data->mValuesOffset);
+-	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mUpdateMaterialIDOffset);
+-	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mNameTabOffset));
++	anm->mAnmTable          = JSUConvertOffsetToPtr<J3DAnmTexPatternFullTable>(data, data->mTableOffset);
++	anm->mValues            = JSUConvertOffsetToPtr<BEu16>(data, data->mValuesOffset);
++	anm->mUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mUpdateMaterialIDOffset);
++	anm->mNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mNameTabOffset));
+ }
+ 
+ /**
+@@ -514,29 +514,29 @@ void J2DAnmKeyLoader_v15::setAnmTevReg(J2DAnmTevRegKey* anm, const J3DAnmTevRegK
+ 	anm->mAttribute             = data->mAttribute;
+ 	anm->mCurrentFrame          = 0;
+ 	anm->mCRegUpdateMaterialNum = data->mCRegUpdateMaterialNum;
+-	anm->mCRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmCRegKeyTable>(data, (void*)data->mCRegTableOffset);
+-	anm->mCRegUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mCRegUpdateMaterialIDOffset);
+-	anm->mCRegNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mCRegNameTabOffset));
++	anm->mCRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmCRegKeyTable>(data, data->mCRegTableOffset);
++	anm->mCRegUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mCRegUpdateMaterialIDOffset);
++	anm->mCRegNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mCRegNameTabOffset));
+ 	anm->mKRegUpdateMaterialNum = data->mKRegUpdateMaterialNum;
+-	anm->mKRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmKRegKeyTable>(data, (void*)data->mKRegTableOffset);
+-	anm->mKRegUpdateMaterialID  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mKRegUpdateMaterialIDOffset);
+-	anm->mKRegNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, (void*)data->mKRegNameTabOffset));
++	anm->mKRegKeyTable          = JSUConvertOffsetToPtr<J3DAnmKRegKeyTable>(data, data->mKRegTableOffset);
++	anm->mKRegUpdateMaterialID  = JSUConvertOffsetToPtr<BEu16>(data, data->mKRegUpdateMaterialIDOffset);
++	anm->mKRegNameTab.setResource(JSUConvertOffsetToPtr<ResNTAB>(data, data->mKRegNameTabOffset));
+ 	anm->_14         = data->_10;
+ 	anm->_16         = data->_12;
+ 	anm->_18         = data->_14;
+ 	anm->_1A         = data->_16;
+-	anm->mCRedVals   = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCRValuesOffset);
+-	anm->mCGreenVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCGValuesOffset);
+-	anm->mCBlueVals  = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCBValuesOffset);
+-	anm->mCAlphaVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mCAValuesOffset);
++	anm->mCRedVals   = JSUConvertOffsetToPtr<BEs16>(data, data->mCRValuesOffset);
++	anm->mCGreenVals = JSUConvertOffsetToPtr<BEs16>(data, data->mCGValuesOffset);
++	anm->mCBlueVals  = JSUConvertOffsetToPtr<BEs16>(data, data->mCBValuesOffset);
++	anm->mCAlphaVals = JSUConvertOffsetToPtr<BEs16>(data, data->mCAValuesOffset);
+ 	anm->_1C         = data->_18;
+ 	anm->_1E         = data->_1A;
+ 	anm->_20         = data->_1C;
+ 	anm->_22         = data->_1E;
+-	anm->mKRedVals   = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKRValuesOffset);
+-	anm->mKGreenVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKGValuesOffset);
+-	anm->mKBlueVals  = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKBValuesOffset);
+-	anm->mKAlphaVals = JSUConvertOffsetToPtr<s16>(data, (void*)data->mKAValuesOffset);
++	anm->mKRedVals   = JSUConvertOffsetToPtr<BEs16>(data, data->mKRValuesOffset);
++	anm->mKGreenVals = JSUConvertOffsetToPtr<BEs16>(data, data->mKGValuesOffset);
++	anm->mKBlueVals  = JSUConvertOffsetToPtr<BEs16>(data, data->mKBValuesOffset);
++	anm->mKAlphaVals = JSUConvertOffsetToPtr<BEs16>(data, data->mKAValuesOffset);
+ }
+ 
+ /**
+@@ -559,8 +559,8 @@ void J2DAnmFullLoader_v15::setAnmVisibility(J2DAnmVisibilityFull* anm, const J3D
+ 	anm->mCurrentFrame    = 0;
+ 	anm->mAnimTableNum1   = data->mExtraInfo1;
+ 	anm->mAnimTableNum2   = data->mExtraInfo2;
+-	anm->mTable           = JSUConvertOffsetToPtr<J3DAnmVisibilityFullTable>(data, (void*)data->mTableOffset);
+-	anm->mValues          = JSUConvertOffsetToPtr<u8>(data, (void*)data->mValuesOffset);
++	anm->mTable           = JSUConvertOffsetToPtr<J3DAnmVisibilityFullTable>(data, data->mTableOffset);
++	anm->mValues          = JSUConvertOffsetToPtr<u8>(data, data->mValuesOffset);
+ }
+ 
+ /**
+@@ -585,14 +585,14 @@ void J2DAnmFullLoader_v15::setAnmVtxColor(J2DAnmVtxColorFull* anm, const J3DAnmV
+ 	anm->mCurrentFrame         = 0;
+ 	anm->mAnmTableNum[0]       = data->mExtraInfo1;
+ 	anm->mAnmTableNum[1]       = data->mExtraInfo2;
+-	anm->mInfoTables[0]        = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffsets[0]);
+-	anm->mInfoTables[1]        = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, (void*)data->mTableOffsets[1]);
+-	anm->mVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColorIndexDataOffsets[0]);
+-	anm->mVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, (void*)data->mVtxColorIndexDataOffsets[1]);
+-	anm->mVtxColorIndexPtr[0]  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffsets[0]);
+-	anm->mVtxColorIndexPtr[1]  = JSUConvertOffsetToPtr<u16>(data, (void*)data->mVtxColorIndexPointerOffsets[1]);
+-	anm->mRedVals              = JSUConvertOffsetToPtr<u8>(data, (void*)data->mRValuesOffset);
+-	anm->mGreenVals            = JSUConvertOffsetToPtr<u8>(data, (void*)data->mGValuesOffset);
+-	anm->mBlueVals             = JSUConvertOffsetToPtr<u8>(data, (void*)data->mBValuesOffset);
+-	anm->mAlphaVals            = JSUConvertOffsetToPtr<u8>(data, (void*)data->mAValuesOffset);
++	anm->mInfoTables[0]        = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffsets[0]);
++	anm->mInfoTables[1]        = JSUConvertOffsetToPtr<J3DAnmColorFullTable>(data, data->mTableOffsets[1]);
++	anm->mVtxColorIndexData[0] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColorIndexDataOffsets[0]);
++	anm->mVtxColorIndexData[1] = JSUConvertOffsetToPtr<J3DAnmVtxColorIndexData>(data, data->mVtxColorIndexDataOffsets[1]);
++	anm->mVtxColorIndexPtr[0]  = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffsets[0]);
++	anm->mVtxColorIndexPtr[1]  = JSUConvertOffsetToPtr<BEu16>(data, data->mVtxColorIndexPointerOffsets[1]);
++	anm->mRedVals              = JSUConvertOffsetToPtr<u8>(data, data->mRValuesOffset);
++	anm->mGreenVals            = JSUConvertOffsetToPtr<u8>(data, data->mGValuesOffset);
++	anm->mBlueVals             = JSUConvertOffsetToPtr<u8>(data, data->mBValuesOffset);
++	anm->mAlphaVals            = JSUConvertOffsetToPtr<u8>(data, data->mAValuesOffset);
+ }
+diff --git a/src/JSystem/J2D/J2DMaterialFactory.cpp b/src/JSystem/J2D/J2DMaterialFactory.cpp
+index 49b10da52..16fe64273 100644
+--- a/src/JSystem/J2D/J2DMaterialFactory.cpp
++++ b/src/JSystem/J2D/J2DMaterialFactory.cpp
+@@ -10,37 +10,37 @@
+ J2DMaterialFactory::J2DMaterialFactory(const J2DMaterialBlock& header)
+ {
+ 	_00               = header._08;
+-	mMaterialInitData = JSUConvertOffsetToPtr<J2DMaterialInitData>(&header, (void*)header.mMatInitDataOffset);
+-	mMatIndexTable    = JSUConvertOffsetToPtr<u16>(&header, (void*)header.mMatIndexTableOffset);
++	mMaterialInitData = JSUConvertOffsetToPtr<J2DMaterialInitData>(&header, header.mMatInitDataOffset);
++	mMatIndexTable    = JSUConvertOffsetToPtr<J2DIndexData>(&header, header.mMatIndexTableOffset);
+ 
+ 	if (header.mIndInitDataOffset && header.mIndInitDataOffset - header._14 > 4) {
+-		mIndInitData = JSUConvertOffsetToPtr<J2DIndInitData>(&header, (void*)header.mIndInitDataOffset);
++		mIndInitData = JSUConvertOffsetToPtr<J2DIndInitData>(&header, header.mIndInitDataOffset);
+ 	} else {
+ 		mIndInitData = nullptr;
+ 	}
+ 
+-	mCullMode      = JSUConvertOffsetToPtr<GXCullMode>(&header, (void*)header.mCullModeOffset);
+-	mMatColor      = JSUConvertOffsetToPtr<GXColor>(&header, (void*)header.mMatColorOffset);
+-	mColorChanNum  = JSUConvertOffsetToPtr<u8>(&header, (void*)header.mColorChanNumOffset);
+-	mColorChanInfo = JSUConvertOffsetToPtr<J2DColorChanInfo>(&header, (void*)header.mColorChanInfoOffset);
+-	mTexGenNum     = JSUConvertOffsetToPtr<u8>(&header, (void*)header.mTexGenNumOffset);
+-
+-	mTexCoordInfo = JSUConvertOffsetToPtr<J2DTexCoordInfo>(&header, (void*)header.mTexCoordInfoOffset);
+-	mTexMtxInfo   = JSUConvertOffsetToPtr<J2DTexMtxInfo>(&header, (void*)header.mTexMtxInfoOffset);
+-	mTexNo        = JSUConvertOffsetToPtr<u16>(&header, (void*)header.mTexNoOffset);
+-	mFontNo       = JSUConvertOffsetToPtr<u16>(&header, (void*)header.mFontNoOffset);
+-
+-	mTevOrderInfo     = JSUConvertOffsetToPtr<J2DTevOrderInfo>(&header, (void*)header.mTevOrderInfoOffset);
+-	mTevColor         = JSUConvertOffsetToPtr<GXColorS10>(&header, (void*)header.mTevColorOffset);
+-	mTevKColor        = JSUConvertOffsetToPtr<GXColor>(&header, (void*)header.mTevKColorOffset);
+-	mTevStageNum      = JSUConvertOffsetToPtr<u8>(&header, (void*)header.mTevStageNumOffset);
+-	mTevStageInfo     = JSUConvertOffsetToPtr<J2DTevStageInfo>(&header, (void*)header.mTevStageInfoOffset);
+-	mTevSwapInfo      = JSUConvertOffsetToPtr<J2DTevSwapModeInfo>(&header, (void*)header.mTevSwapInfoOffset);
+-	mTevSwapTableInfo = JSUConvertOffsetToPtr<J2DTevSwapModeTableInfo>(&header, (void*)header.mTevSwapTableInfoOffset);
+-
+-	mAlphaCompInfo = JSUConvertOffsetToPtr<J2DAlphaCompInfo>(&header, (void*)header.mAlphaCompInfoOffset);
+-	mBlendInfo     = JSUConvertOffsetToPtr<J2DBlendInfo>(&header, (void*)header.mBlendInfoOffset);
+-	mDither        = JSUConvertOffsetToPtr<u8>(&header, (void*)header.mDitherOffset);
++	mCullMode      = JSUConvertOffsetToPtr<J2DCullModeData>(&header, header.mCullModeOffset);
++	mMatColor      = JSUConvertOffsetToPtr<GXColor>(&header, header.mMatColorOffset);
++	mColorChanNum  = JSUConvertOffsetToPtr<u8>(&header, header.mColorChanNumOffset);
++	mColorChanInfo = JSUConvertOffsetToPtr<J2DColorChanInfo>(&header, header.mColorChanInfoOffset);
++	mTexGenNum     = JSUConvertOffsetToPtr<u8>(&header, header.mTexGenNumOffset);
++
++	mTexCoordInfo = JSUConvertOffsetToPtr<J2DTexCoordInfo>(&header, header.mTexCoordInfoOffset);
++	mTexMtxInfo   = JSUConvertOffsetToPtr<J2DTexMtxInfoData>(&header, header.mTexMtxInfoOffset);
++	mTexNo        = JSUConvertOffsetToPtr<J2DIndexData>(&header, header.mTexNoOffset);
++	mFontNo       = JSUConvertOffsetToPtr<J2DIndexData>(&header, header.mFontNoOffset);
++
++	mTevOrderInfo     = JSUConvertOffsetToPtr<J2DTevOrderInfo>(&header, header.mTevOrderInfoOffset);
++	mTevColor         = JSUConvertOffsetToPtr<J2DTevColorData>(&header, header.mTevColorOffset);
++	mTevKColor        = JSUConvertOffsetToPtr<GXColor>(&header, header.mTevKColorOffset);
++	mTevStageNum      = JSUConvertOffsetToPtr<u8>(&header, header.mTevStageNumOffset);
++	mTevStageInfo     = JSUConvertOffsetToPtr<J2DTevStageInfo>(&header, header.mTevStageInfoOffset);
++	mTevSwapInfo      = JSUConvertOffsetToPtr<J2DTevSwapModeInfo>(&header, header.mTevSwapInfoOffset);
++	mTevSwapTableInfo = JSUConvertOffsetToPtr<J2DTevSwapModeTableInfo>(&header, header.mTevSwapTableInfoOffset);
++
++	mAlphaCompInfo = JSUConvertOffsetToPtr<J2DAlphaCompInfo>(&header, header.mAlphaCompInfoOffset);
++	mBlendInfo     = JSUConvertOffsetToPtr<J2DBlendInfo>(&header, header.mBlendInfoOffset);
++	mDither        = JSUConvertOffsetToPtr<u8>(&header, header.mDitherOffset);
+ }
+ 
+ /**
+diff --git a/src/JSystem/J2D/J2DPane.cpp b/src/JSystem/J2D/J2DPane.cpp
+index 27d02b1f0..d5b2b8d38 100644
+--- a/src/JSystem/J2D/J2DPane.cpp
++++ b/src/JSystem/J2D/J2DPane.cpp
+@@ -138,7 +138,11 @@ void J2DPane::makePaneStream(J2DPane* parent, JSURandomInputStream* input)
+ 	input->read(&valuesRemaining, 1);
+ 	input->read(&mIsVisible, 1);
+ 	input->skip(2);
++#ifdef PIKMIN2_NATIVE
++	BEu32 tag;
++#else
+ 	u32 tag;
++#endif
+ 	input->read(&tag, 4);
+ 	mTag = tag;
+ 
+diff --git a/src/JSystem/J2D/J2DPicture.cpp b/src/JSystem/J2D/J2DPicture.cpp
+index 2ad5c4dbd..12f5a2442 100644
+--- a/src/JSystem/J2D/J2DPicture.cpp
++++ b/src/JSystem/J2D/J2DPicture.cpp
+@@ -53,7 +53,11 @@ J2DPicture::J2DPicture(J2DPane* parent, JSURandomInputStream* input, J2DMaterial
+ 
+ 	for (int i = 0; i < 4; i++) {
+ 		mTexCoords[i]    = trailer.mTexCoords[i];
++#ifdef PIKMIN2_NATIVE
++		mCornerColors[i] = JUtility::TColor(trailer.mCornerColor[i]);
++#else
+ 		mCornerColors[i] = JUtility::TColor(GXCOLOR_AS_U32(trailer.mCornerColor[i]));
++#endif
+ 	}
+ 	input->seek(headerPosition + header.mBlockLength, SEEK_SET);
+ 
+diff --git a/src/JSystem/J2D/J2DPictureEx.cpp b/src/JSystem/J2D/J2DPictureEx.cpp
+index d65ea73c4..2dcb16017 100644
+--- a/src/JSystem/J2D/J2DPictureEx.cpp
++++ b/src/JSystem/J2D/J2DPictureEx.cpp
+@@ -93,12 +93,20 @@ J2DPictureEx::J2DPictureEx(J2DPane* parent, JSURandomInputStream* input, u32 fla
+ 	mAnmVtxColor     = nullptr;
+ 	int origPosition = input->getPosition();
+ 
++#ifdef PIKMIN2_NATIVE
++	BEu32 info[2];
++#else
+ 	u32 info[2];
++#endif
+ 	input->read(info, 8);
+ 	mBloBlockType = info[0];
+ 
+ 	int newPosition = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEu32 nextInfo[2];
++#else
+ 	u32 nextInfo[2];
++#endif
+ 	input->peek(nextInfo, 8);
+ 	makePaneExStream(parent, input);
+ 	input->seek(newPosition + nextInfo[1], SEEK_SET);
+@@ -1445,8 +1453,8 @@ void J2DPictureEx::setAnimation(J2DAnmVtxColor* animation)
+ 				for (u16 j = 0; j < anm_table_num; j++) {
+ 
+ 					J3DAnmVtxColorIndexData* data = animation->getAnmVtxColorIndexData(0, j);
+-					u16* index                    = animation->getVtxColorIndexPointer(0);
+-					u16* index2                   = index + (u32)data->mData;
++					BEu16* index                  = animation->getVtxColorIndexPointer(0);
++					BEu16* index2                 = index + (u32)data->mData;
+ 
+ 					for (u16 k = 0; k < data->mNum; k++) {
+ 						if (index2[k] == _170[i]) {
+@@ -1487,7 +1495,7 @@ const J2DAnmTransform* J2DPictureEx::animationPane(const J2DAnmTransform* animat
+ 			if (_1A4 & (1 << i)) {
+ 				for (u16 j = 0; j < num0; j++) {
+ 					J3DAnmVtxColorIndexData* data = mAnmVtxColor->getAnmVtxColorIndexData(0, j);
+-					u16* index                    = mAnmVtxColor->getVtxColorIndexPointer(0) + (int)data->mData;
++					BEu16* index                  = mAnmVtxColor->getVtxColorIndexPointer(0) + (int)data->mData;
+ 					for (u16 k = 0; k < data->mNum; k++) {
+ 						if (index[k] == _170[i]) {
+ 							mAnmVtxColor->getColor(0, j, &mCornerColors[i]);
+diff --git a/src/JSystem/J2D/J2DPrint.cpp b/src/JSystem/J2D/J2DPrint.cpp
+index 194b23f5d..d9a3dcf8f 100644
+--- a/src/JSystem/J2D/J2DPrint.cpp
++++ b/src/JSystem/J2D/J2DPrint.cpp
+@@ -599,7 +599,11 @@ u16 J2DPrint::doEscapeCode(const u8** strPtr, u8 alpha)
+ 	}
+ 
+ 	case 'CC': { // char color
++#ifdef PIKMIN2_NATIVE
++		mActiveCharColor = getNumberS32(strPtr, mCharColor.toUInt32(), mActiveCharColor.toUInt32(), 16);
++#else
+ 		mActiveCharColor = getNumberS32(strPtr, *(u32*)&mCharColor, *(u32*)&mActiveCharColor, 16);
++#endif
+ 		charColor        = mActiveCharColor;
+ 		charColor.a      = charColor.a * alpha / 255;
+ 		gradColor.a      = gradColor.a * alpha / 255;
+@@ -613,7 +617,11 @@ u16 J2DPrint::doEscapeCode(const u8** strPtr, u8 alpha)
+ 	} break;
+ 
+ 	case 'GC': { // grad color
++#ifdef PIKMIN2_NATIVE
++		mActiveGradColor = getNumberS32(strPtr, mGradientColor.toUInt32(), mActiveGradColor.toUInt32(), 16);
++#else
+ 		mActiveGradColor = getNumberS32(strPtr, *(u32*)&mGradientColor, *(u32*)&mActiveGradColor, 16);
++#endif
+ 		gradColor        = mActiveGradColor;
+ 		charColor.a      = charColor.a * alpha / 255;
+ 		gradColor.a      = gradColor.a * alpha / 255;
+diff --git a/src/JSystem/J2D/J2DScreen.cpp b/src/JSystem/J2D/J2DScreen.cpp
+index c77cb32cb..4dc91c2ea 100644
+--- a/src/JSystem/J2D/J2DScreen.cpp
++++ b/src/JSystem/J2D/J2DScreen.cpp
+@@ -394,7 +394,11 @@ J2DResReference* J2DScreen::getResReference(JSURandomInputStream* input, u32 fla
+ bool J2DScreen::createMaterial(JSURandomInputStream* input, u32 flags, JKRArchive* archive)
+ {
+ 	int initialPosition = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEu32 blank[2];
++#else
+ 	u32 blank[2];
++#endif
+ 	input->read(blank, 8);
+ 	mMaterialCount = input->readU16();
+ 	input->skip(2);
+diff --git a/src/JSystem/J2D/J2DWindow.cpp b/src/JSystem/J2D/J2DWindow.cpp
+index b3f7ddd15..ce4446f97 100644
+--- a/src/JSystem/J2D/J2DWindow.cpp
++++ b/src/JSystem/J2D/J2DWindow.cpp
+@@ -92,14 +92,22 @@ J2DWindow::J2DWindow(J2DPane* parent, JSURandomInputStream* input, J2DMaterial*
+     , mContentsTexture(nullptr)
+     , mPalette(nullptr)
+ {
++#ifdef PIKMIN2_NATIVE
++	BEu32 streamData[2];
++#else
+ 	u32 streamData[2];
++#endif
+ 	u32 startPos = input->getPosition();
+ 	input->read(streamData, 8);
+ 
+ 	mBloBlockType = 'WIN1';
+ 
+ 	u32 newPos = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEs32 newData[2];
++#else
+ 	int newData[2];
++#endif
+ 	input->peek(newData, 8);
+ 	makePaneExStream(parent, input);
+ 	input->seek(newPos + newData[1], SEEK_SET);
+@@ -296,7 +304,11 @@ void J2DWindow::initiate(const ResTIMG* timg1, const ResTIMG* timg2, const ResTI
+ void J2DWindow::private_readStream(J2DPane* parent, JSURandomInputStream* input, JKRArchive* arc)
+ {
+ 	int startPos = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEu32 startData[2];
++#else
+ 	u32 startData[2];
++#endif
+ 	input->read(startData, 8);
+ 	mBloBlockType = startData[0];
+ 	makePaneStream(parent, input);
+diff --git a/src/JSystem/J2D/J2DWindowEx.cpp b/src/JSystem/J2D/J2DWindowEx.cpp
+index 5d4229237..813071c8b 100644
+--- a/src/JSystem/J2D/J2DWindowEx.cpp
++++ b/src/JSystem/J2D/J2DWindowEx.cpp
+@@ -20,11 +20,19 @@ J2DWindowEx::J2DWindowEx(J2DPane* parent, JSURandomInputStream* input, u32 flags
+ 	mAnmVisibility = nullptr;
+ 	mAnmVtxColor   = nullptr;
+ 	int position   = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEs32 uStack_88[2];
++#else
+ 	int uStack_88[2];
++#endif
+ 	input->read(uStack_88, 8);
+ 	mBloBlockType = uStack_88[0];
+ 	int iVar2     = input->getPosition();
++#ifdef PIKMIN2_NATIVE
++	BEs32 auStack_90[2];
++#else
+ 	int auStack_90[2];
++#endif
+ 	input->peek(auStack_90, 8);
+ 	makePaneExStream(parent, input);
+ 	input->seek(iVar2 + auStack_90[1], SEEK_SET);
+@@ -952,8 +960,8 @@ void J2DWindowEx::setAnimation(J2DAnmVtxColor* animation)
+ 			if (_168[i] != 0xffff) {
+ 				for (u16 j = 0; j < uVar3; j++) {
+ 					J3DAnmVtxColorIndexData* puVar1 = animation->getAnmVtxColorIndexData(0, j);
+-					u16* indexPointer               = animation->getVtxColorIndexPointer(0);
+-					u16* indexPointer2              = indexPointer + (u32)puVar1->mData;
++					BEu16* indexPointer             = animation->getVtxColorIndexPointer(0);
++					BEu16* indexPointer2            = indexPointer + (u32)puVar1->mData;
+ 					for (u16 k = 0; k < puVar1->mNum; k++) {
+ 						if (indexPointer2[k] == _168[i]) {
+ 							mAnmVtxColor = animation;
+@@ -999,8 +1007,8 @@ const J2DAnmTransform* J2DWindowEx::animationPane(const J2DAnmTransform* animati
+ 			if ((_17C & (1 << i))) {
+ 				for (u16 j = 0; j < uVar3; j++) {
+ 					J3DAnmVtxColorIndexData* puVar1 = mAnmVtxColor->getAnmVtxColorIndexData(0, j);
+-					u16* indexPointer               = mAnmVtxColor->getVtxColorIndexPointer(0);
+-					u16* indexPointer2              = indexPointer + (u32)puVar1->mData;
++					BEu16* indexPointer             = mAnmVtxColor->getVtxColorIndexPointer(0);
++					BEu16* indexPointer2            = indexPointer + (u32)puVar1->mData;
+ 					for (u16 k = 0; k < puVar1->mNum; k++) {
+ 						if (indexPointer2[k] == _168[i]) {
+ 							mAnmVtxColor->getColor(0, j, local_38[i]);

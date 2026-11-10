@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:07 +0100
+Subject: [PATCH] size_t, u32 and s32 consistency
+
+On MWCC size_t and u32 were both unsigned long and s32 was long. Make
+declarations and definitions agree on u32 where a file or resource size
+is meant (readResource, readRelResource, getExpandedResSize,
+JKRAramHeap allocation), return const char* from ObjectSystem::JSGGetName
+as the base declares, and drop the never-defined getAnimRes(int)
+declarations that now collide with getAnimRes(s32).
+---
+ include/Game/P2JST/ObjectSystem.h       | 2 +-
+ include/JSystem/JKernel/JKRAram.h       | 2 +-
+ include/JSystem/JKernel/JKRArchive.h    | 6 +++---
+ include/JSystem/JKernel/JKRFileCache.h  | 4 ++--
+ include/JSystem/JKernel/JKRFileLoader.h | 4 ++--
+ include/ebi/title/Entities/TChappy.h    | 1 -
+ include/ebi/title/Entities/TPikmin.h    | 1 -
+ src/JSystem/JKernel/JKRAramHeap.cpp     | 4 ++--
+ src/JSystem/JKernel/JKRFileCache.cpp    | 8 ++++----
+ 9 files changed, 15 insertions(+), 17 deletions(-)
+
+diff --git a/include/Game/P2JST/ObjectSystem.h b/include/Game/P2JST/ObjectSystem.h
+index f83c85ee5..ac4aeb8bc 100644
+--- a/include/Game/P2JST/ObjectSystem.h
++++ b/include/Game/P2JST/ObjectSystem.h
+@@ -15,7 +15,7 @@ struct ObjectSystem : public JStage::TSystem, public ObjectBase {
+ 	ObjectSystem(const char*, MoviePlayer*);
+ 
+ 	virtual ~ObjectSystem();                                                           // _08
+-	virtual char* JSGGetName() const;                                                  // _10
++	virtual const char* JSGGetName() const;                                            // _10
+ 	virtual u32 JSGGetFlag() const;                                                    // _18
+ 	virtual void JSGSetFlag(u32);                                                      // _1C
+ 	virtual void JSGSetData(u32, const void*, u32);                                    // _24
+diff --git a/include/JSystem/JKernel/JKRAram.h b/include/JSystem/JKernel/JKRAram.h
+index 6a08d85a6..69ba0a0c0 100644
+--- a/include/JSystem/JKernel/JKRAram.h
++++ b/include/JSystem/JKernel/JKRAram.h
+@@ -157,7 +157,7 @@ struct JKRAramArchive : public JKRArchive {
+ 	JKRAramArchive(s32 entryNum, EMountDirection mountDir);
+ 
+ 	virtual ~JKRAramArchive();                                                                    // _08
+-	virtual size_t getExpandedResSize(const void* resource) const;                                // _3C
++	virtual u32 getExpandedResSize(const void* resource) const;                                // _3C
+ 	virtual void* fetchResource(SDIFileEntry* entry, u32* pSize);                                 // _40
+ 	virtual void* fetchResource(void* data, u32 compressedSize, SDIFileEntry* entry, u32* pSize); // _44
+ 
+diff --git a/include/JSystem/JKernel/JKRArchive.h b/include/JSystem/JKernel/JKRArchive.h
+index d1d1e8923..72ab7e0bd 100644
+--- a/include/JSystem/JKernel/JKRArchive.h
++++ b/include/JSystem/JKernel/JKRArchive.h
+@@ -112,8 +112,8 @@ struct JKRArchive : public JKRFileLoader {
+ 	virtual bool becomeCurrent(const char* path);                                                             // _10
+ 	virtual void* getResource(const char* path);                                                              // _14
+ 	virtual void* getResource(u32 type, const char* name);                                                    // _18
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, const char* path);                      // _1C
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name);            // _20
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, const char* path);                      // _1C
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name);            // _20
+ 	virtual void removeResourceAll();                                                                         // _24
+ 	virtual bool removeResource(void* resource);                                                              // _28
+ 	virtual bool detachResource(void* resource);                                                              // _2C
+@@ -138,7 +138,7 @@ struct JKRArchive : public JKRFileLoader {
+ 
+ 	bool getDirEntry(SDirEntry* dirEntry, u32 index) const;
+ 	void* getIdxResource(u32 index);
+-	size_t readResource(void* resourceBuffer, u32 bufferSize, u16 id);
++	u32 readResource(void* resourceBuffer, u32 bufferSize, u16 id);
+ 
+ 	static JKRArchive* mount(char const* path, EMountMode mode, JKRHeap* heap, EMountDirection direction);
+ 	static JKRArchive* mount(void* mem, JKRHeap* heap, EMountDirection direction);
+diff --git a/include/JSystem/JKernel/JKRFileCache.h b/include/JSystem/JKernel/JKRFileCache.h
+index 856ed52c7..2d6864e99 100644
+--- a/include/JSystem/JKernel/JKRFileCache.h
++++ b/include/JSystem/JKernel/JKRFileCache.h
+@@ -22,8 +22,8 @@ struct JKRFileCache : public JKRFileLoader {
+ 	virtual bool becomeCurrent(const char* path);                                                  // _10
+ 	virtual void* getResource(const char* path);                                                   // _14
+ 	virtual void* getResource(u32 type, const char* fileName);                                     // _18
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, const char* path);           // _1C
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name); // _20
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, const char* path);           // _1C
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name); // _20
+ 	virtual void removeResourceAll();                                                              // _24
+ 	virtual bool removeResource(void* resource);                                                   // _28
+ 	virtual bool detachResource(void* resource);                                                   // _2C
+diff --git a/include/JSystem/JKernel/JKRFileLoader.h b/include/JSystem/JKernel/JKRFileLoader.h
+index 1df7acfc0..5ec70bdc4 100644
+--- a/include/JSystem/JKernel/JKRFileLoader.h
++++ b/include/JSystem/JKernel/JKRFileLoader.h
+@@ -15,8 +15,8 @@ struct JKRFileLoader : public JKRDisposer {
+ 	virtual bool becomeCurrent(const char* path)                                                  = 0; // _10
+ 	virtual void* getResource(const char* path)                                                   = 0; // _14
+ 	virtual void* getResource(u32 type, const char* fileName)                                     = 0; // _18
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, const char* path)           = 0; // _1C
+-	virtual size_t readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name) = 0; // _20
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, const char* path)           = 0; // _1C
++	virtual u32 readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* name) = 0; // _20
+ 	virtual void removeResourceAll()                                                              = 0; // _24
+ 	virtual bool removeResource(void* resource)                                                   = 0; // _28
+ 	virtual bool detachResource(void* resource)                                                   = 0; // _2C
+diff --git a/include/ebi/title/Entities/TChappy.h b/include/ebi/title/Entities/TChappy.h
+index 2c0af9367..ebafd9f6c 100644
+--- a/include/ebi/title/Entities/TChappy.h
++++ b/include/ebi/title/Entities/TChappy.h
+@@ -58,7 +58,6 @@ struct TAnimFolder : public E3DAnimFolderBase {
+ 	virtual E3DAnimRes* getAnimRes(s32 id) { return &mAnims[id]; } // _08 (weak)
+ 
+ 	void load(J3DModelData*, JKRArchive*);
+-	E3DAnimRes* getAnimRes(int);
+ 
+ 	// _00 = VTBL
+ 	E3DAnimRes mAnims[4]; // _04 - move, wait, attack, wait2
+diff --git a/include/ebi/title/Entities/TPikmin.h b/include/ebi/title/Entities/TPikmin.h
+index 86d7915b6..eae48bd52 100644
+--- a/include/ebi/title/Entities/TPikmin.h
++++ b/include/ebi/title/Entities/TPikmin.h
+@@ -71,7 +71,6 @@ struct TAnimFolder : public E3DAnimFolderBase {
+ 	virtual E3DAnimRes* getAnimRes(s32); // _08 (weak)
+ 
+ 	void load(J3DModelData*, JKRArchive*);
+-	E3DAnimRes* getAnimRes(int);
+ 
+ 	// _00 = VTBL
+ 	E3DAnimRes mAnims[4]; // _04 - move, wait, attack, wait2
+diff --git a/src/JSystem/JKernel/JKRAramHeap.cpp b/src/JSystem/JKernel/JKRAramHeap.cpp
+index 983f0a3bf..2b4f622c3 100644
+--- a/src/JSystem/JKernel/JKRAramHeap.cpp
++++ b/src/JSystem/JKernel/JKRAramHeap.cpp
+@@ -58,7 +58,7 @@ JKRAramBlock* JKRAramHeap::alloc(u32 size, JKRAramHeap::EAllocMode mode)
+  * @note Address: 0x800198C8
+  * @note Size: 0x88
+  */
+-JKRAramBlock* JKRAramHeap::allocFromHead(size_t size)
++JKRAramBlock* JKRAramHeap::allocFromHead(u32 size)
+ {
+ 	u32 alignedSize         = ALIGN_NEXT(size, 0x20);
+ 	u32 bestFreeSize        = 0xFFFFFFFF;
+@@ -89,7 +89,7 @@ JKRAramBlock* JKRAramHeap::allocFromHead(size_t size)
+  * @note Address: 0x80019950
+  * @note Size: 0x78
+  */
+-JKRAramBlock* JKRAramHeap::allocFromTail(size_t size)
++JKRAramBlock* JKRAramHeap::allocFromTail(u32 size)
+ {
+ 	u32 alignedSize         = ALIGN_NEXT(size, 0x20);
+ 	JKRAramBlock* tailBlock = nullptr;
+diff --git a/src/JSystem/JKernel/JKRFileCache.cpp b/src/JSystem/JKernel/JKRFileCache.cpp
+index 7e074996d..a4b54def8 100644
+--- a/src/JSystem/JKernel/JKRFileCache.cpp
++++ b/src/JSystem/JKernel/JKRFileCache.cpp
+@@ -186,7 +186,7 @@ void* JKRFileCache::getResource(u32 type, const char* fileName)
+  * @note Address: 0x80021F90
+  * @note Size: 0xD4
+  */
+-size_t JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, const char* path)
++u32 JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, const char* path)
+ {
+ 	char* dvdPathName = getDvdPathName(path);
+ 	JKRDvdFile file(dvdPathName);
+@@ -215,7 +215,7 @@ size_t JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, const ch
+  * @note Address: N/A
+  * @note Size: 0x2C
+  */
+-size_t JKRFileCache::readRelResource(void* p1, u32 p2, const char* p3)
++u32 JKRFileCache::readRelResource(void* p1, u32 p2, const char* p3)
+ {
+ 	// UNUSED FUNCTION
+ }
+@@ -224,7 +224,7 @@ size_t JKRFileCache::readRelResource(void* p1, u32 p2, const char* p3)
+  * @note Address: 0x80022064
+  * @note Size: 0x90
+  */
+-size_t JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* fileName)
++u32 JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, u32 type, const char* fileName)
+ {
+ 	char directoryPath[PATH_MAX];
+ 	size_t len = strlen(mRootPath);
+@@ -233,7 +233,7 @@ size_t JKRFileCache::readResource(void* resourceBuffer, u32 bufferSize, u32 type
+ 	if (findFile(directoryPath, fileName)) {
+ 		return readResource(resourceBuffer, bufferSize, path);
+ 	}
+-	return nullptr;
++	return 0;
+ }
+ 
+ /**

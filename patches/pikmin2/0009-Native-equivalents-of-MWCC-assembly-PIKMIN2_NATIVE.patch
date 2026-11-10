@@ -1,0 +1,2046 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 03:41:08 +0100
+Subject: [PATCH] Native equivalents of MWCC assembly (PIKMIN2_NATIVE)
+
+Paired-single code in the MTX/VEC library, J3D transforms and skinning,
+JMath, Hermite interpolation and the GX matrix and light writers gets
+portable code computing the same operations in the same order through
+native/ppc_paired.h (lane-wise single precision, fused multiply-adds).
+FIFO writes go through GX_WRITE_F32/GX_WRITE_U32 word by word.
+
+frsqrte uses go through __frsqrte from native/ppc_float.h. The OS fast
+casts saturate and truncate as GQR quantized stores do. mtx.c maps its
+fp_contract pragmas to STDC FP_CONTRACT.
+---
+ include/Dolphin/OS/OSFastCast.h     |  29 ++
+ include/JSystem/J2D/J2DAnm.h        |  26 +-
+ include/JSystem/J3D/J3DAnmBase.h    |  24 +-
+ include/JSystem/J3D/J3DDrawBuffer.h |  10 +-
+ include/JSystem/J3D/J3DTransform.h  |  16 +-
+ include/JSystem/JMath.h             |  32 ++-
+ include/JSystem/JMath/Inline.h      |  34 ++-
+ include/sqrt.h                      |  10 +-
+ src/Dolphin/gx/GXInit.c             |   5 +-
+ src/Dolphin/gx/GXLight.c            |  21 +-
+ src/Dolphin/gx/GXTransform.c        |  40 ++-
+ src/Dolphin/mtx/mtx.c               | 431 ++++++++++++++++++++++++++++
+ src/Dolphin/mtx/mtx44.c             |  12 +
+ src/Dolphin/mtx/mtxvec.c            | 107 +++++++
+ src/Dolphin/mtx/vec.c               | 104 +++++++
+ src/JSystem/J3D/J3DMtxBuffer.cpp    |  97 +++++++
+ src/JSystem/J3D/J3DTransform.cpp    | 173 ++++++++++-
+ src/JSystem/JMath/JMath.cpp         |  81 +++++-
+ src/sysCommonU/sysMath.cpp          |  13 +-
+ 19 files changed, 1224 insertions(+), 41 deletions(-)
+
+diff --git a/include/Dolphin/OS/OSFastCast.h b/include/Dolphin/OS/OSFastCast.h
+index a8aaf5b35..cc564faf5 100644
+--- a/include/Dolphin/OS/OSFastCast.h
++++ b/include/Dolphin/OS/OSFastCast.h
+@@ -24,6 +24,34 @@ extern "C" {
+ //////////////////////////////////
+ 
+ /////// FAST CAST INLINES ////////
++#ifdef PIKMIN2_NATIVE
++// The GQRs have no native state: the conversions below apply the formats OSInitFastCast
++// selects (unscaled u8/u16/s8/s16). A quantized store saturates to the integer range and
++// truncates toward zero.
++static inline void OSInitFastCast() { }
++
++static inline f32 __OSQuantizeClamp(f32 value, f32 min, f32 max)
++{
++	if (value != value) {
++		return 0.0f;
++	}
++	if (value < min) {
++		return min;
++	}
++	if (value > max) {
++		return max;
++	}
++	return value;
++}
++
++static inline s16 __OSf32tos16(f32 inF) { return (s16)__OSQuantizeClamp(inF, -32768.0f, 32767.0f); }
++static inline u8 __OSf32tou8(f32 inF) { return (u8)__OSQuantizeClamp(inF, 0.0f, 255.0f); }
++static inline s8 __OSf32tos8(f32 inF) { return (s8)__OSQuantizeClamp(inF, -128.0f, 127.0f); }
++
++static inline void OSf32tos16(f32* f, s16* out) { *out = __OSf32tos16(*f); }
++static inline void OSf32tou8(f32* f, u8* out) { *out = __OSf32tou8(*f); }
++static inline void OSf32tos8(f32* f, s8* out) { *out = __OSf32tos8(*f); }
++#else
+ // Initialise fast casting.
+ static inline void OSInitFastCast()
+ {
+@@ -107,6 +135,7 @@ static inline void OSf32tos8(f32* f, s8* out)
+ {
+ 	*out = __OSf32tos8(*f);
+ }
++#endif // PIKMIN2_NATIVE
+ 
+ // Int to float.
+ // NB: should have these for u8/u16/s8/s16 eventually.
+diff --git a/include/JSystem/J2D/J2DAnm.h b/include/JSystem/J2D/J2DAnm.h
+index 01747defc..77965fce0 100644
+--- a/include/JSystem/J2D/J2DAnm.h
++++ b/include/JSystem/J2D/J2DAnm.h
+@@ -448,7 +448,7 @@ struct J2DAnmTextureSRTKey : public J2DAnmBase {
+ 		_50                = 0;
+ 		_4E                = 0;
+ 		_4C                = 0;
+-		_60                = nullptr;
++		_60                = 0;
+ 		_64                = nullptr;
+ 		_5C                = nullptr;
+ 		_54                = nullptr;
+@@ -682,7 +682,29 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ 	register s16* p5 = pp5;
+ 	register s16* p6 = pp6;
+ 	register s16* p7 = pp7;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
++	ff2  = (f32)*p2;
++	ff0  = (f32)*p5;
++	ff7  = (f32)*p3;
++	ff5  = ff0 - ff2;
++	ff6  = (f32)*p6;
++	ff3  = p1 - ff2;
++	ff0  = (f32)*p7;
++	ff4  = ff6 - ff7;
++	ff3  = ff3 / ff5;
++	fout = (f32)*p4;
++	ff0  = __builtin_fmaf(ff0, ff5, ff7);
++	ff2  = ff3 * ff3;
++	ff4  = -__builtin_fmaf(ff5, fout, -ff4);
++	ff0  = ff0 - ff6;
++	ff0  = ff0 - ff4;
++	ff0  = ff2 * ff0;
++	fout = __builtin_fmaf(ff5, fout, ff0);
++	fout = __builtin_fmaf(fout, ff3, ff7);
++	fout = __builtin_fmaf(ff4, ff2, fout);
++	fout = fout - ff0;
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l ff2, 0(p2), 0x1, 5
+ 		psq_l ff0, 0(p5), 0x1, 5
+diff --git a/include/JSystem/J3D/J3DAnmBase.h b/include/JSystem/J3D/J3DAnmBase.h
+index 836cd3e8e..45fc13989 100644
+--- a/include/JSystem/J3D/J3DAnmBase.h
++++ b/include/JSystem/J3D/J3DAnmBase.h
+@@ -103,7 +103,29 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+ 	register s16* p5 = pp5;
+ 	register s16* p6 = pp6;
+ 	register s16* p7 = pp7;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
++	ff2  = (f32)*p2;
++	ff0  = (f32)*p5;
++	ff7  = (f32)*p3;
++	ff5  = ff0 - ff2;
++	ff6  = (f32)*p6;
++	ff3  = p1 - ff2;
++	ff0  = (f32)*p7;
++	ff4  = ff6 - ff7;
++	ff3  = ff3 / ff5;
++	fout = (f32)*p4;
++	ff0  = __builtin_fmaf(ff0, ff5, ff7);
++	ff2  = ff3 * ff3;
++	ff4  = -__builtin_fmaf(ff5, fout, -ff4);
++	ff0  = ff0 - ff6;
++	ff0  = ff0 - ff4;
++	ff0  = ff2 * ff0;
++	fout = __builtin_fmaf(ff5, fout, ff0);
++	fout = __builtin_fmaf(fout, ff3, ff7);
++	fout = __builtin_fmaf(ff4, ff2, fout);
++	fout = fout - ff0;
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l ff2, 0(p2), 0x1, 5
+ 		psq_l ff0, 0(p5), 0x1, 5
+diff --git a/include/JSystem/J3D/J3DDrawBuffer.h b/include/JSystem/J3D/J3DDrawBuffer.h
+index bfea3fca4..530e181ae 100644
+--- a/include/JSystem/J3D/J3DDrawBuffer.h
++++ b/include/JSystem/J3D/J3DDrawBuffer.h
+@@ -20,7 +20,15 @@ inline f32 J3DCalcZValue(register Mtx* m, register Vec v)
+ 	register f32 temp_f2;
+ 	register f32 temp_f1 = 1.0f;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		f32 xTerm = v.x * (*m)[2][0];
++		f32 yTerm = v.y * (*m)[2][1];
++		f32 lo    = __builtin_fmaf(v.z, (*m)[2][2], xTerm);
++		f32 hi    = __builtin_fmaf(temp_f1, (*m)[2][3], yTerm);
++		out       = lo + hi;
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l temp_f0, 0(v), 0, 0 /* qr0 */
+ 		lfs temp_f2, 8(v)
+diff --git a/include/JSystem/J3D/J3DTransform.h b/include/JSystem/J3D/J3DTransform.h
+index cc42ef527..952644312 100644
+--- a/include/JSystem/J3D/J3DTransform.h
++++ b/include/JSystem/J3D/J3DTransform.h
+@@ -23,7 +23,13 @@ void J3DPSMtxArrayConcat(f32 (*)[4], f32 (*)[4], f32 (*)[4], u32);
+ 
+ inline void J3DPSMtx33Copy(const register Mtx33 src, register Mtx33 dst)
+ {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	for (int i = 0; i < 3; i++) {
++		for (int j = 0; j < 3; j++) {
++			dst[i][j] = src[i][j];
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l       fp4, 0(src),   0, 0
+ 		psq_l       fp3, 8(src),   0, 0
+@@ -47,7 +53,13 @@ inline void J3DPSMtx33CopyFrom34(register MtxP src, register Mtx3P dst)
+ 	register f32 z2;
+ 	register f32 x_y3;
+ 	register f32 z3;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	for (int i = 0; i < 3; i++) {
++		for (int j = 0; j < 3; j++) {
++			dst[i][j] = src[i][j];
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l x_y1, 0(src), 0, 0
+ 		lfs z1, 8(src)
+diff --git a/include/JSystem/JMath.h b/include/JSystem/JMath.h
+index a98bae31f..bb5d57f42 100644
+--- a/include/JSystem/JMath.h
++++ b/include/JSystem/JMath.h
+@@ -253,29 +253,29 @@ struct TSinCosTable {
+ };
+ 
+ // 16 /*ushort bits*/ - log2(length)
+-f32 TSinCosTable<2048, f32>::sinShort(s16 v) const
++template <> inline f32 TSinCosTable<2048, f32>::sinShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 5].first;
+ }
+-f32 TSinCosTable<2048, f32>::cosShort(s16 v) const
++template <> inline f32 TSinCosTable<2048, f32>::cosShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 5].second;
+ }
+ 
+-f32 TSinCosTable<5096, f32>::sinShort(s16 v) const
++template <> inline f32 TSinCosTable<5096, f32>::sinShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 4].first;
+ }
+-f32 TSinCosTable<5096, f32>::cosShort(s16 v) const
++template <> inline f32 TSinCosTable<5096, f32>::cosShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 4].second;
+ }
+ 
+-f32 TSinCosTable<1024, f32>::sinShort(s16 v) const
++template <> inline f32 TSinCosTable<1024, f32>::sinShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 6].first;
+ }
+-f32 TSinCosTable<1024, f32>::cosShort(s16 v) const
++template <> inline f32 TSinCosTable<1024, f32>::cosShort(s16 v) const
+ {
+ 	return mTable[static_cast<u16>(v) >> 6].second;
+ }
+@@ -412,9 +412,13 @@ inline f32 JMAFastSqrt(register f32 x)
+ 	register f32 recip;
+ 
+ 	if (x > 0.0f) {
++#ifdef PIKMIN2_NATIVE
++		recip = (f32)__frsqrte(x);
++#else
+ #ifdef __MWERKS__ // clang-format off
+ 		asm { frsqrte recip, x }
+ #endif // clang-format on
++#endif
+ 		return recip * x;
+ 	}
+ 	return x;
+@@ -430,7 +434,21 @@ inline f32 JMAHermiteInterpolation(register f32 p1, register f32 p2, register f3
+ 	register f32 ff28;
+ 	register f32 ff27;
+ 	register f32 ff26;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	ff31 = p1 - p2;
++	ff30 = p5 - p2;
++	ff29 = ff31 / ff30;
++	ff28 = ff29 * ff29;
++	ff25 = ff29 + ff29;
++	ff27 = ff28 - ff29;
++	ff30 = p3 - p6;
++	ff26 = __builtin_fmaf(ff25, ff27, -ff28);
++	ff25 = __builtin_fmaf(p4, ff27, p4);
++	ff26 = __builtin_fmaf(ff26, ff30, p3);
++	ff25 = __builtin_fmaf(p7, ff27, ff25);
++	ff25 = __builtin_fmaf(ff29, p4, -ff25);
++	ff25 = -__builtin_fmaf(ff31, ff25, -ff26);
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		fsubs   ff31, p1, p2
+ 		fsubs   ff30, p5, p2
+diff --git a/include/JSystem/JMath/Inline.h b/include/JSystem/JMath/Inline.h
+index a97a68357..272dce1c4 100644
+--- a/include/JSystem/JMath/Inline.h
++++ b/include/JSystem/JMath/Inline.h
+@@ -9,7 +9,11 @@ namespace JMathInlineVEC {
+ inline void PSVECAdd(register const Vec* vec1, register const Vec* vec2, register Vec* dst)
+ {
+ 	register f32 v1xy, v2xy, d1xy, v1z, v2z, d1z;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	dst->x = vec1->x + vec2->x;
++	dst->y = vec1->y + vec2->y;
++	dst->z = vec1->z + vec2->z;
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l     v1xy, 0(vec1), 0, 0
+ 		psq_l     v2xy, 0(vec2), 0, 0
+@@ -27,7 +31,11 @@ inline void PSVECAdd(register const Vec* vec1, register const Vec* vec2, registe
+ inline void PSVECSubtract(register const Vec* vec1, register const Vec* vec2, register Vec* dst)
+ {
+ 	register f32 v1xy, v2xy, dxy, v1z, v2z, dz;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	dst->x = vec1->x - vec2->x;
++	dst->y = vec1->y - vec2->y;
++	dst->z = vec1->z - vec2->z;
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l     v1xy, 0(vec1), 0, 0
+ 		psq_l     v2xy, 0(vec2), 0, 0
+@@ -45,7 +53,11 @@ inline void PSVECSubtract(register const Vec* vec1, register const Vec* vec2, re
+ inline void PSVECScale(register const Vec* src, register Vec* dst, register f32 scalar)
+ {
+ 	register f32 vxy, vz, rxy, rz;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	dst->x = src->x * scalar;
++	dst->y = src->y * scalar;
++	dst->z = src->z * scalar;
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l       vxy, 0(src), 0, 0
+ 		psq_l       vz,  8(src), 1, 0
+@@ -60,7 +72,13 @@ inline void PSVECScale(register const Vec* src, register Vec* dst, register f32
+ inline f32 PSVECDotProduct(register const Vec* vec1, register const Vec* vec2)
+ {
+ 	register f32 dp, v1yz, v2yz, v2xy, v1xy;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		f32 yy = vec1->y * vec2->y;
++		f32 zz = vec1->z * vec2->z;
++		dp     = __builtin_fmaf(vec1->x, vec2->x, yy) + zz;
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l    v1yz, 4(vec1), 0, 0
+ 		psq_l    v2yz, 4(vec2), 0, 0
+@@ -77,7 +95,13 @@ inline f32 PSVECDotProduct(register const Vec* vec1, register const Vec* vec2)
+ inline f32 PSVECSquareMag(register const Vec* src)
+ {
+ 	register f32 xy, z, ret;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		f32 xx = src->x * src->x;
++		f32 yy = src->y * src->y;
++		ret    = __builtin_fmaf(src->z, src->z, xx) + yy;
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l xy, 0(src), 0, 0
+ 		ps_mul xy, xy, xy
+diff --git a/include/sqrt.h b/include/sqrt.h
+index 34a888c30..b53657ed5 100644
+--- a/include/sqrt.h
++++ b/include/sqrt.h
+@@ -3,12 +3,20 @@
+ 
+ #include "types.h"
+ 
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_float.h"
++#define FRSQRTE(input, output)                \
++	{                                         \
++		*output = (f32)__frsqrte(input);      \
++	}
++#else
+ #define FRSQRTE(input, output)                \
+ 	{                                         \
+ 		register f32 __frsqrte_v = input;     \
+ 		asm { frsqrte __frsqrte_v, __frsqrte_v } \
+ 		*output = __frsqrte_v;                \
+ 	}
++#endif
+ 
+ // these all seem to be required in various places (unfortunately)
+ 
+@@ -35,7 +43,7 @@ inline f32 sqrtfInPlace(f32& value)
+ {
+ 	if (value > 0.0f) {
+ 		f32 estimate;
+-#ifdef __MWERKS__ // clang-format off
++#if defined(__MWERKS__) || defined(PIKMIN2_NATIVE) // clang-format off
+ 		FRSQRTE(value, &estimate);
+ #endif // clang-format on
+ 		value = estimate * value;
+diff --git a/src/Dolphin/gx/GXInit.c b/src/Dolphin/gx/GXInit.c
+index def5bac43..65eb22eb9 100644
+--- a/src/Dolphin/gx/GXInit.c
++++ b/src/Dolphin/gx/GXInit.c
+@@ -53,7 +53,10 @@ static OSResetFunctionInfo GXResetFuncInfo = { __GXShutdown, OS_RESET_PRIO_GX };
+  */
+ ASM BOOL IsWriteGatherBufferEmpty(void)
+ {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	// WPAR[BNE]: no write-gather buffer holds data on the host.
++	return 0;
++#elif defined(__MWERKS__) // clang-format off
+ 	nofralloc;
+ 	sync;
+ 
+diff --git a/src/Dolphin/gx/GXLight.c b/src/Dolphin/gx/GXLight.c
+index 29b482097..36f1fc602 100644
+--- a/src/Dolphin/gx/GXLight.c
++++ b/src/Dolphin/gx/GXLight.c
+@@ -265,7 +265,26 @@ static inline void PushLight(const register GXLightObjPriv* lt_obj, register voi
+ 	register u32 zero, color;
+ 	register f32 a0_a1, a2_k0, k1_k2;
+ 	register f32 px_py, pz_dx, dy_dz;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	(void)dest;
++	GX_WRITE_U32(0);
++	GX_WRITE_U32(0);
++	GX_WRITE_U32(0);
++	// lwz of the GXColor reads its bytes as one big-endian word.
++	GX_WRITE_U32(((u32)lt_obj->color.r << 24) | ((u32)lt_obj->color.g << 16) | ((u32)lt_obj->color.b << 8) | (u32)lt_obj->color.a);
++	for (int i = 0; i < 3; i++) {
++		GX_WRITE_F32(lt_obj->a[i]);
++	}
++	for (int i = 0; i < 3; i++) {
++		GX_WRITE_F32(lt_obj->k[i]);
++	}
++	for (int i = 0; i < 3; i++) {
++		GX_WRITE_F32(lt_obj->lpos[i]);
++	}
++	for (int i = 0; i < 3; i++) {
++		GX_WRITE_F32(lt_obj->ldir[i]);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		lwz     color, 12(lt_obj)
+ 		xor     zero, zero, zero
+diff --git a/src/Dolphin/gx/GXTransform.c b/src/Dolphin/gx/GXTransform.c
+index 27b36a738..e5c21273e 100644
+--- a/src/Dolphin/gx/GXTransform.c
++++ b/src/Dolphin/gx/GXTransform.c
+@@ -17,7 +17,12 @@ static void WriteProjPS(const register f32 src[6], register volatile void* dst)
+ {
+ 	register f32 ps_0, ps_1, ps_2;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	(void)dst;
++	for (int i = 0; i < 6; i++) {
++		GX_WRITE_F32(src[i]);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l  ps_0,  0(src), 0, 0
+ 		psq_l  ps_1,  8(src), 0, 0
+@@ -37,7 +42,11 @@ static void Copy6Floats(const register f32 src[6], register f32 dst[6])
+ {
+ 	register f32 ps_0, ps_1, ps_2;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	for (int i = 0; i < 6; i++) {
++		dst[i] = src[i];
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l  ps_0,  0(src), 0, 0
+ 		psq_l  ps_1,  8(src), 0, 0
+@@ -116,7 +125,14 @@ void WriteMTXPS4x3(register volatile void* dst, register const Mtx src)
+ {
+ 	register f32 ps_0, ps_1, ps_2, ps_3, ps_4, ps_5;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	(void)dst;
++	for (int row = 0; row < 3; row++) {
++		for (int col = 0; col < 4; col++) {
++			GX_WRITE_F32(src[row][col]);
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l  ps_0,  0(src), 0, 0
+ 		psq_l  ps_1,  8(src), 0, 0
+@@ -152,7 +168,14 @@ void WriteMTXPS3x3(register volatile void* dst, register const Mtx src)
+ {
+ 	register f32 ps_0, ps_1, ps_2, ps_3, ps_4, ps_5;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	(void)dst;
++	for (int row = 0; row < 3; row++) {
++		for (int col = 0; col < 3; col++) {
++			GX_WRITE_F32(src[row][col]);
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l  ps_0,  0(src), 0, 0
+ 		lfs    ps_1,  8(src)
+@@ -179,7 +202,14 @@ void WriteMTXPS4x2(register volatile void* dst, register const Mtx src)
+ {
+ 	register f32 ps_0, ps_1, ps_2, ps_3;
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	(void)dst;
++	for (int row = 0; row < 2; row++) {
++		for (int col = 0; col < 4; col++) {
++			GX_WRITE_F32(src[row][col]);
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l  ps_0,  0(src), 0, 0
+ 		psq_l  ps_1,  8(src), 0, 0
+diff --git a/src/Dolphin/mtx/mtx.c b/src/Dolphin/mtx/mtx.c
+index d3a3db1b2..055811b38 100644
+--- a/src/Dolphin/mtx/mtx.c
++++ b/src/Dolphin/mtx/mtx.c
+@@ -2,6 +2,9 @@
+ #include "fdlibm.h"
+ #include "Dolphin/mtx.h"
+ #include "math.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ static f32 Unit01[] = { 0.0f, 1.0f };
+ 
+ extern f32 sinf(f32);
+@@ -28,6 +31,22 @@ void C_MTXIdentity(Mtx mtx)
+  * @note Address: 0x800EA2A0
+  * @note Size: 0x2C
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXIdentity(Mtx m)
++{
++	ps_reg zero_c = ps_fill(0.0f);
++	ps_reg one_c  = ps_fill(1.0f);
++	ps_reg c_01, c_10;
++	psq_st(zero_c, m, 8);
++	c_01 = ps_merge01(zero_c, one_c);
++	psq_st(zero_c, m, 24);
++	c_10 = ps_merge10(one_c, zero_c);
++	psq_st(zero_c, m, 32);
++	psq_st(c_01, m, 16);
++	psq_st(c_10, m, 0);
++	psq_st(c_10, m, 40);
++}
++#else
+ void PSMTXIdentity(register Mtx m)
+ {
+ 	register f32 zero_c = 0.0f;
+@@ -48,6 +67,7 @@ void PSMTXIdentity(register Mtx m)
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -62,6 +82,14 @@ void C_MTXCopy(void)
+  * @note Address: 0x800EA2CC
+  * @note Size: 0x34
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXCopy(const Mtx src, Mtx dst)
++{
++	for (int offset = 0; offset < 48; offset += 8) {
++		psq_st(psq_l(src, offset), dst, offset);
++	}
++}
++#else
+ ASM void PSMTXCopy(const register Mtx src, register Mtx dst)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -83,6 +111,7 @@ ASM void PSMTXCopy(const register Mtx src, register Mtx dst)
+ 	blr
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -97,6 +126,52 @@ void C_MTXConcat(void)
+  * @note Address: 0x800EA300
+  * @note Size: 0xCC
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXConcat(const Mtx mA, const Mtx mB, Mtx mAB)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f31;
++	f0  = psq_l(mA, 0);
++	f6  = psq_l(mB, 0);
++	f7  = psq_l(mB, 8);
++	f8  = psq_l(mB, 16);
++	f12 = ps_muls0(f6, f0);
++	f2  = psq_l(mA, 16);
++	f13 = ps_muls0(f7, f0);
++	f31 = psq_l(Unit01, 0);
++	f14 = ps_muls0(f6, f2);
++	f9  = psq_l(mB, 24);
++	f15 = ps_muls0(f7, f2);
++	f1  = psq_l(mA, 8);
++	f12 = ps_madds1(f8, f0, f12);
++	f3  = psq_l(mA, 24);
++	f14 = ps_madds1(f8, f2, f14);
++	f10 = psq_l(mB, 32);
++	f13 = ps_madds1(f9, f0, f13);
++	f11 = psq_l(mB, 40);
++	f15 = ps_madds1(f9, f2, f15);
++	f4  = psq_l(mA, 32);
++	f5  = psq_l(mA, 40);
++	f12 = ps_madds0(f10, f1, f12);
++	f13 = ps_madds0(f11, f1, f13);
++	f14 = ps_madds0(f10, f3, f14);
++	f15 = ps_madds0(f11, f3, f15);
++	psq_st(f12, mAB, 0);
++	f2  = ps_muls0(f6, f4);
++	f13 = ps_madds1(f31, f1, f13);
++	f0  = ps_muls0(f7, f4);
++	psq_st(f14, mAB, 16);
++	f15 = ps_madds1(f31, f3, f15);
++	psq_st(f13, mAB, 8);
++	f2 = ps_madds1(f8, f4, f2);
++	f0 = ps_madds1(f9, f4, f0);
++	f2 = ps_madds0(f10, f5, f2);
++	psq_st(f15, mAB, 24);
++	f0 = ps_madds0(f11, f5, f0);
++	psq_st(f2, mAB, 32);
++	f0 = ps_madds1(f31, f5, f0);
++	psq_st(f0, mAB, 40);
++}
++#else
+ ASM void PSMTXConcat(const register Mtx mA, // r3
+                      const register Mtx mB, // r4
+                      register Mtx mAB       // r5
+@@ -198,6 +273,7 @@ ASM void PSMTXConcat(const register Mtx mA, // r3
+ #undef FP31
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -231,6 +307,32 @@ void C_MTXTranspose(void)
+  * @note Size: 0x50
+  */
+ #pragma scheduling off
++#ifdef PIKMIN2_NATIVE
++void PSMTXTranspose(const Mtx src, Mtx xPose)
++{
++	ps_reg c_zero = ps_fill(0.0f);
++	ps_reg row0a, row1a, row0b, row1b;
++	ps_reg trns0, trns1, trns2;
++	row0a = psq_l(src, 0);
++	ps_stfs(c_zero, xPose, 44);
++	row1a = psq_l(src, 16);
++	trns0 = ps_merge00(row0a, row1a);
++	row0b = psq_l1(src, 8);
++	trns1 = ps_merge11(row0a, row1a);
++	row1b = psq_l1(src, 24);
++	psq_st(trns0, xPose, 0);
++	row0a = psq_l(src, 32);
++	trns2 = ps_merge00(row0b, row1b);
++	psq_st(trns1, xPose, 16);
++	trns0 = ps_merge00(row0a, c_zero);
++	psq_st(trns2, xPose, 32);
++	trns1 = ps_merge10(row0a, c_zero);
++	psq_st(trns0, xPose, 8);
++	row0b = ps_lfs(src, 40);
++	psq_st(trns1, xPose, 24);
++	ps_stfs(row0b, xPose, 40);
++}
++#else
+ void PSMTXTranspose(const register Mtx src, register Mtx xPose)
+ {
+ 	register f32 c_zero = 0.0f;
+@@ -260,6 +362,7 @@ void PSMTXTranspose(const register Mtx src, register Mtx xPose)
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -274,6 +377,72 @@ void C_MTXInverse(void)
+  * @note Address: 0x800EA41C
+  * @note Size: 0xF8
+  */
++#ifdef PIKMIN2_NATIVE
++u32 PSMTXInverse(const Mtx src, Mtx inv)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13;
++	f0  = psq_l1(src, 0);
++	f1  = psq_l(src, 4);
++	f2  = psq_l1(src, 16);
++	f6  = ps_merge10(f1, f0);
++	f3  = psq_l(src, 20);
++	f4  = psq_l1(src, 32);
++	f7  = ps_merge10(f3, f2);
++	f5  = psq_l(src, 36);
++	f11 = ps_mul(f3, f6);
++	f13 = ps_mul(f5, f7);
++	f8  = ps_merge10(f5, f4);
++	f11 = ps_msub(f1, f7, f11);
++	f12 = ps_mul(f1, f8);
++	f13 = ps_msub(f3, f8, f13);
++	f10 = ps_mul(f3, f4);
++	f12 = ps_msub(f5, f6, f12);
++	f9  = ps_mul(f0, f5);
++	f8  = ps_mul(f1, f2);
++	f6  = ps_sub(f6, f6);
++	f10 = ps_msub(f2, f5, f10);
++	f7  = ps_mul(f0, f13);
++	f9  = ps_msub(f1, f4, f9);
++	f7  = ps_madd(f2, f12, f7);
++	f8  = ps_msub(f0, f3, f8);
++	f7  = ps_madd(f4, f11, f7);
++	if (f7.ps0 == f6.ps0) {
++		return 0;
++	}
++	f0  = fres(f7);
++	f6  = ps_add(f0, f0);
++	f5  = ps_mul(f0, f0);
++	f0  = ps_nmsub(f7, f5, f6);
++	f1  = ps_lfs(src, 12);
++	f13 = ps_muls0(f13, f0);
++	f2  = ps_lfs(src, 28);
++	f12 = ps_muls0(f12, f0);
++	f3  = ps_lfs(src, 44);
++	f11 = ps_muls0(f11, f0);
++	f5  = ps_merge00(f13, f12);
++	f10 = ps_muls0(f10, f0);
++	f4  = ps_merge11(f13, f12);
++	f9  = ps_muls0(f9, f0);
++	psq_st(f5, inv, 0);
++	f6 = ps_mul(f13, f1);
++	psq_st(f4, inv, 16);
++	f8 = ps_muls0(f8, f0);
++	f6 = ps_madd(f12, f2, f6);
++	psq_st1(f10, inv, 32);
++	f6 = ps_nmadd(f11, f3, f6);
++	psq_st1(f9, inv, 36);
++	f7 = ps_mul(f10, f1);
++	f5 = ps_merge00(f11, f6);
++	psq_st1(f8, inv, 40);
++	f4 = ps_merge11(f11, f6);
++	psq_st(f5, inv, 8);
++	f7 = ps_madd(f9, f2, f7);
++	psq_st(f4, inv, 24);
++	f7 = ps_nmadd(f8, f3, f7);
++	psq_st1(f7, inv, 44);
++	return 1;
++}
++#else
+ ASM u32 PSMTXInverse(const register Mtx src, register Mtx inv)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -343,6 +512,7 @@ ASM u32 PSMTXInverse(const register Mtx src, register Mtx inv)
+ 	blr
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -396,6 +566,54 @@ void C_MTXRotTrig(void)
+  * @note Address: 0x800EA584
+  * @note Size: 0xB0
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXRotTrig(Mtx m, char axis, f32 sinValue, f32 cosValue)
++{
++	ps_reg sinA = ps_fill(sinValue);
++	ps_reg cosA = ps_fill(cosValue);
++	ps_reg fc0  = ps_fill(0.0f);
++	ps_reg fc1  = ps_fill(1.0f);
++	ps_reg nsinA, fw0, fw1, fw2, fw3;
++
++	nsinA = ps_neg(sinA);
++	switch ((u32)(u8)axis | 0x20) {
++	case 'x':
++		psq_st1(fc1, m, 0);
++		psq_st(fc0, m, 4);
++		fw0 = ps_merge00(sinA, cosA);
++		psq_st(fc0, m, 12);
++		fw1 = ps_merge00(cosA, nsinA);
++		psq_st(fc0, m, 28);
++		psq_st1(fc0, m, 44);
++		psq_st(fw0, m, 36);
++		psq_st(fw1, m, 20);
++		break;
++	case 'y':
++		fw0 = ps_merge00(cosA, fc0);
++		fw1 = ps_merge00(fc0, fc1);
++		psq_st(fc0, m, 24);
++		psq_st(fw0, m, 0);
++		fw2 = ps_merge00(nsinA, fc0);
++		fw3 = ps_merge00(sinA, fc0);
++		psq_st(fw0, m, 40);
++		psq_st(fw1, m, 16);
++		psq_st(fw3, m, 8);
++		psq_st(fw2, m, 32);
++		break;
++	case 'z':
++		psq_st(fc0, m, 8);
++		fw0 = ps_merge00(sinA, cosA);
++		fw2 = ps_merge00(cosA, nsinA);
++		psq_st(fc0, m, 24);
++		psq_st(fc0, m, 32);
++		fw1 = ps_merge00(fc1, fc0);
++		psq_st(fw0, m, 16);
++		psq_st(fw2, m, 0);
++		psq_st(fw1, m, 40);
++		break;
++	}
++}
++#else
+ void PSMTXRotTrig(register Mtx m, register char axis, register f32 sinA, register f32 cosA)
+ {
+ 	register f32 fc0, fc1, nsinA;
+@@ -464,6 +682,7 @@ void PSMTXRotTrig(register Mtx m, register char axis, register f32 sinA, registe
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -478,6 +697,62 @@ void C_MTXRotAxisRad(void)
+  * @note Address: 0x800EA634
+  * @note Size: 0xB0
+  */
++#ifdef PIKMIN2_NATIVE
++static void __PSMTXRotAxisRadInternal(Mtx m, const Vec* axis, f32 sinT, f32 cosT)
++{
++	ps_reg sT = ps_fill(sinT);
++	ps_reg cT = ps_fill(cosT);
++	ps_reg tT, fc0;
++	ps_reg tmp0, tmp1, tmp2, tmp3, tmp4;
++	ps_reg tmp5 = ps_fill(0.0f);
++	ps_reg tmp6, tmp7, tmp8, tmp9;
++
++	tmp9 = ps_fill(0.5f);
++	tmp8 = ps_fill(3.0f);
++
++	cT = ps_fill(cT.ps0);
++	tmp0 = psq_l(axis, 0);
++	sT = ps_fill(sT.ps0);
++	tmp1 = ps_lfs(axis, 8);
++	tmp2 = ps_mul(tmp0, tmp0);
++	tmp7 = fadds(tmp9, tmp9);
++	tmp3 = ps_madd(tmp1, tmp1, tmp2);
++	fc0 = fsubs(tmp9, tmp9);
++	tmp4 = ps_sum0(tmp3, tmp1, tmp2);
++	tT = fsubs(tmp7, cT);
++	tmp5 = frsqrte(tmp5, tmp4);
++	tmp2 = fmuls(tmp5, tmp5);
++	tmp3 = fmuls(tmp5, tmp9);
++	tmp2 = fnmsubs(tmp2, tmp4, tmp8);
++	tmp5 = fmuls(tmp2, tmp3);
++	cT = ps_merge00(cT, cT);
++	tmp0 = ps_muls0(tmp0, tmp5);
++	tmp1 = ps_muls0(tmp1, tmp5);
++	tmp4 = ps_muls0(tmp0, tT);
++	tmp9 = ps_muls0(tmp0, sT);
++	tmp5 = ps_muls0(tmp1, tT);
++	tmp3 = ps_muls1(tmp4, tmp0);
++	tmp2 = ps_muls0(tmp4, tmp0);
++	tmp4 = ps_muls0(tmp4, tmp1);
++	tmp6 = fnmsubs(tmp1, sT, tmp3);
++	tmp7 = fmadds(tmp1, sT, tmp3);
++	tmp0 = ps_neg(tmp9);
++	tmp8 = ps_sum0(tmp4, fc0, tmp9);
++	tmp2 = ps_sum0(tmp2, tmp6, cT);
++	tmp3 = ps_sum1(cT, tmp7, tmp3);
++	tmp6 = ps_sum0(tmp0, fc0, tmp4);
++	psq_st(tmp8, m, 8);
++	tmp0 = ps_sum0(tmp4, tmp4, tmp0);
++	psq_st(tmp2, m, 0);
++	tmp5 = ps_muls0(tmp5, tmp1);
++	psq_st(tmp3, m, 16);
++	tmp4 = ps_sum1(tmp9, tmp0, tmp4);
++	psq_st(tmp6, m, 24);
++	tmp5 = ps_sum0(tmp5, fc0, cT);
++	psq_st(tmp4, m, 32);
++	psq_st(tmp5, m, 40);
++}
++#else
+ static void __PSMTXRotAxisRadInternal(register Mtx m, const register Vec* axis, register f32 sT, register f32 cT)
+ {
+ 	register f32 tT, fc0;
+@@ -533,6 +808,7 @@ static void __PSMTXRotAxisRadInternal(register Mtx m, const register Vec* axis,
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x800EA6E4
+@@ -561,6 +837,26 @@ void C_MTXTrans(void)
+  * @note Address: 0x800EA754
+  * @note Size: 0x34
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXTrans(Mtx m, f32 x, f32 y, f32 z)
++{
++	ps_reg xT = ps_fill(x);
++	ps_reg yT = ps_fill(y);
++	ps_reg zT = ps_fill(z);
++	ps_reg c0 = ps_fill(0.0f);
++	ps_reg c1 = ps_fill(1.0f);
++	ps_stfs(xT, m, 12);
++	ps_stfs(yT, m, 28);
++	psq_st(c0, m, 4);
++	psq_st(c0, m, 32);
++	ps_stfs(c0, m, 16);
++	ps_stfs(c1, m, 20);
++	ps_stfs(c0, m, 24);
++	ps_stfs(c1, m, 40);
++	ps_stfs(zT, m, 44);
++	ps_stfs(c1, m, 0);
++}
++#else
+ void PSMTXTrans(register Mtx m, register f32 xT, register f32 yT, register f32 zT)
+ {
+ 	register f32 c0 = 0.0f;
+@@ -581,6 +877,7 @@ void PSMTXTrans(register Mtx m, register f32 xT, register f32 yT, register f32 z
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -595,6 +892,33 @@ void C_MTXTransApply(void)
+  * @note Address: 0x800EA788
+  * @note Size: 0x4C
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXTransApply(const Mtx src, Mtx dst, f32 x, f32 y, f32 z)
++{
++	ps_reg xT = ps_fill(x);
++	ps_reg yT = ps_fill(y);
++	ps_reg zT = ps_fill(z);
++	ps_reg f4, f5, f6, f7, f8, f9;
++	f4 = psq_l(src, 0);
++	xT = ps_fill(xT.ps0);
++	f5 = psq_l(src, 8);
++	yT = ps_fill(yT.ps0);
++	f7 = psq_l(src, 24);
++	zT = ps_fill(zT.ps0);
++	f8 = psq_l(src, 40);
++	psq_st(f4, dst, 0);
++	f5 = ps_sum1(xT, f5, f5);
++	f6 = psq_l(src, 16);
++	psq_st(f5, dst, 8);
++	f7 = ps_sum1(yT, f7, f7);
++	f9 = psq_l(src, 32);
++	psq_st(f6, dst, 16);
++	f8 = ps_sum1(zT, f8, f8);
++	psq_st(f7, dst, 24);
++	psq_st(f9, dst, 32);
++	psq_st(f8, dst, 40);
++}
++#else
+ ASM void PSMTXTransApply(const register Mtx src, register Mtx dst, register f32 xT, register f32 yT, register f32 zT)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -620,6 +944,7 @@ ASM void PSMTXTransApply(const register Mtx src, register Mtx dst, register f32
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -634,6 +959,23 @@ void C_MTXScale(void)
+  * @note Address: 0x800EA7D4
+  * @note Size: 0x28
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXScale(Mtx m, f32 x, f32 y, f32 z)
++{
++	ps_reg xS = ps_fill(x);
++	ps_reg yS = ps_fill(y);
++	ps_reg zS = ps_fill(z);
++	ps_reg c0 = ps_fill(0.0f);
++	ps_stfs(xS, m, 0);
++	psq_st(c0, m, 4);
++	psq_st(c0, m, 12);
++	ps_stfs(yS, m, 20);
++	psq_st(c0, m, 24);
++	psq_st(c0, m, 32);
++	ps_stfs(zS, m, 40);
++	ps_stfs(c0, m, 44);
++}
++#else
+ void PSMTXScale(register Mtx m, register f32 xS, register f32 yS, register f32 zS)
+ {
+ 	register f32 c0 = 0.0f;
+@@ -651,6 +993,7 @@ void PSMTXScale(register Mtx m, register f32 xS, register f32 yS, register f32 z
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -665,6 +1008,36 @@ void C_MTXScaleApply(void)
+  * @note Address: 0x800EA7FC
+  * @note Size: 0x58
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXScaleApply(const Mtx src, Mtx dst, f32 x, f32 y, f32 z)
++{
++	ps_reg xS = ps_fill(x);
++	ps_reg yS = ps_fill(y);
++	ps_reg zS = ps_fill(z);
++	ps_reg f2, f4, f5, f6, f7, f8;
++	xS = ps_fill(xS.ps0);
++	f4 = psq_l(src, 0);
++	yS = ps_fill(yS.ps0);
++	f5 = psq_l(src, 8);
++	zS = ps_fill(zS.ps0);
++	f4 = ps_muls0(f4, xS);
++	f6 = psq_l(src, 16);
++	f5 = ps_muls0(f5, xS);
++	f7 = psq_l(src, 24);
++	f6 = ps_muls0(f6, yS);
++	f8 = psq_l(src, 32);
++	psq_st(f4, dst, 0);
++	f7 = ps_muls0(f7, yS);
++	f2 = psq_l(src, 40);
++	psq_st(f5, dst, 8);
++	f8 = ps_muls0(f8, zS);
++	psq_st(f6, dst, 16);
++	f2 = ps_muls0(f2, zS);
++	psq_st(f7, dst, 24);
++	psq_st(f8, dst, 32);
++	psq_st(f2, dst, 40);
++}
++#else
+ ASM void PSMTXScaleApply(const register Mtx src, register Mtx dst, register f32 xS, register f32 yS, register f32 zS)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -693,6 +1066,7 @@ ASM void PSMTXScaleApply(const register Mtx src, register Mtx dst, register f32
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -707,6 +1081,54 @@ void C_MTXQuat(void)
+  * @note Address: 0x800EA854
+  * @note Size: 0xA4
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXQuat(Mtx m, const PSQuaternion* q)
++{
++	ps_reg c_zero, c_one, c_two, scale;
++	ps_reg tmp0, tmp1, tmp2, tmp3, tmp4;
++	ps_reg tmp5, tmp6, tmp7, tmp8, tmp9;
++	c_one = ps_fill(1.0f);
++	tmp0 = psq_l(q, 0);
++	tmp1 = psq_l(q, 8);
++	c_zero = fsubs(c_one, c_one);
++	c_two = fadds(c_one, c_one);
++	tmp2 = ps_mul(tmp0, tmp0);
++	tmp5 = ps_merge10(tmp0, tmp0);
++	tmp4 = ps_madd(tmp1, tmp1, tmp2);
++	tmp3 = ps_mul(tmp1, tmp1);
++	scale = ps_sum0(tmp4, tmp4, tmp4);
++	tmp7 = ps_muls1(tmp5, tmp1);
++	tmp9 = fres(scale);
++	tmp4 = ps_sum1(tmp3, tmp4, tmp2);
++	scale = ps_nmsub(scale, tmp9, c_two);
++	tmp6 = ps_muls1(tmp1, tmp1);
++	scale = ps_mul(tmp9, scale);
++	tmp2 = ps_sum0(tmp2, tmp2, tmp2);
++	scale = fmuls(scale, c_two);
++	tmp8 = ps_madd(tmp0, tmp5, tmp6);
++	tmp6 = ps_msub(tmp0, tmp5, tmp6);
++	psq_st1(c_zero, m, 12);
++	tmp2 = ps_nmsub(tmp2, scale, c_one);
++	tmp4 = ps_nmsub(tmp4, scale, c_one);
++	psq_st1(c_zero, m, 44);
++	tmp8 = ps_mul(tmp8, scale);
++	tmp6 = ps_mul(tmp6, scale);
++	psq_st1(tmp2, m, 40);
++	tmp5 = ps_madds0(tmp0, tmp1, tmp7);
++	tmp1 = ps_merge00(tmp8, tmp4);
++	tmp7 = ps_nmsub(tmp7, c_two, tmp5);
++	tmp0 = ps_merge10(tmp4, tmp6);
++	psq_st(tmp1, m, 16);
++	tmp5 = ps_mul(tmp5, scale);
++	tmp7 = ps_mul(tmp7, scale);
++	psq_st(tmp0, m, 0);
++	psq_st1(tmp5, m, 8);
++	tmp3 = ps_merge10(tmp7, c_zero);
++	tmp9 = ps_merge01(tmp7, tmp5);
++	psq_st(tmp3, m, 24);
++	psq_st(tmp9, m, 32);
++}
++#else
+ void PSMTXQuat(register Mtx m, const register PSQuaternion* q)
+ {
+ 	register f32 c_zero, c_one, c_two, scale;
+@@ -757,6 +1179,7 @@ void PSMTXQuat(register Mtx m, const register PSQuaternion* q)
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -776,7 +1199,11 @@ void PSMTXReflect(void)
+ 	// UNUSED FUNCTION
+ }
+ 
++#ifdef PIKMIN2_NATIVE
++#pragma STDC FP_CONTRACT OFF
++#else
+ #pragma fp_contract off
++#endif
+ 
+ /**
+  * @note Address: 0x800EA8F8
+@@ -890,4 +1317,8 @@ void C_MTXLightOrtho(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 scaleS, f32 scaleT,
+ 	m[2][2] = 0.0f;
+ 	m[2][3] = 1.0f;
+ }
++#ifdef PIKMIN2_NATIVE
++#pragma STDC FP_CONTRACT DEFAULT
++#else
+ #pragma fp_contract reset
++#endif
+diff --git a/src/Dolphin/mtx/mtx44.c b/src/Dolphin/mtx/mtx44.c
+index 19475fee4..f9f653498 100644
+--- a/src/Dolphin/mtx/mtx44.c
++++ b/src/Dolphin/mtx/mtx44.c
+@@ -1,5 +1,8 @@
+ #include "Dolphin/mtx.h"
+ #include "math.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -116,6 +119,14 @@ void C_MTX44Copy(void)
+  * @note Address: 0x800EAE70
+  * @note Size: 0x44
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTX44Copy(Mtx44 src, Mtx44 dest)
++{
++	for (int offset = 0; offset < 64; offset += 8) {
++		psq_st(psq_l(src, offset), dest, offset);
++	}
++}
++#else
+ ASM void PSMTX44Copy(register Mtx44 src, register Mtx44 dest)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -139,6 +150,7 @@ ASM void PSMTX44Copy(register Mtx44 src, register Mtx44 dest)
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+diff --git a/src/Dolphin/mtx/mtxvec.c b/src/Dolphin/mtx/mtxvec.c
+index a860922cc..31811c55c 100644
+--- a/src/Dolphin/mtx/mtxvec.c
++++ b/src/Dolphin/mtx/mtxvec.c
+@@ -1,4 +1,7 @@
+ #include "Dolphin/mtx.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -13,6 +16,34 @@ void C_MTXMultVec(void)
+  * @note Address: 0x800EABD8
+  * @note Size: 0x54
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXMultVec(const Mtx m, const Vec* in, Vec* out)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f8, f9, f10, f11;
++	ps_reg f6  = ps_fill(0.0f);
++	ps_reg f12 = ps_fill(0.0f);
++	f0  = psq_l(in, 0);
++	f2  = psq_l(m, 0);
++	f1  = psq_l1(in, 8);
++	f4  = ps_mul(f2, f0);
++	f3  = psq_l(m, 8);
++	f5  = ps_madd(f3, f1, f4);
++	f8  = psq_l(m, 16);
++	f6  = ps_sum0(f5, f6, f5);
++	f9  = psq_l(m, 24);
++	f10 = ps_mul(f8, f0);
++	psq_st1(f6, out, 0);
++	f11 = ps_madd(f9, f1, f10);
++	f2  = psq_l(m, 32);
++	f12 = ps_sum0(f11, f12, f11);
++	f3  = psq_l(m, 40);
++	f4  = ps_mul(f2, f0);
++	psq_st1(f12, out, 4);
++	f5 = ps_madd(f3, f1, f4);
++	f6 = ps_sum0(f5, f6, f5);
++	psq_st1(f6, out, 8);
++}
++#else
+ ASM void PSMTXMultVec(const register Mtx m, const register Vec* in, register Vec* out)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -40,6 +71,7 @@ ASM void PSMTXMultVec(const register Mtx m, const register Vec* in, register Vec
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -72,6 +104,32 @@ void C_MTXMultVecSR(void)
+  * @note Address: 0x800EAC2C
+  * @note Size: 0x54
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXMultVecSR(const Mtx mtx, const Vec* in, Vec* out)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13;
++	f0  = psq_l(mtx, 0);
++	f6  = psq_l(in, 0);
++	f2  = psq_l(mtx, 16);
++	f8  = ps_mul(f0, f6);
++	f4  = psq_l(mtx, 32);
++	f10 = ps_mul(f2, f6);
++	f7  = psq_l1(in, 8);
++	f12 = ps_mul(f4, f6);
++	f3  = psq_l(mtx, 24);
++	f8  = ps_sum0(f8, f8, f8);
++	f5  = psq_l(mtx, 40);
++	f10 = ps_sum0(f10, f10, f10);
++	f1  = psq_l(mtx, 8);
++	f12 = ps_sum0(f12, f12, f12);
++	f9  = ps_madd(f1, f7, f8);
++	psq_st1(f9, out, 0);
++	f11 = ps_madd(f3, f7, f10);
++	psq_st1(f11, out, 4);
++	f13 = ps_madd(f5, f7, f12);
++	psq_st1(f13, out, 8);
++}
++#else
+ ASM void PSMTXMultVecSR(const register Mtx mtx, const register Vec* in, register Vec* out)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -99,6 +157,7 @@ ASM void PSMTXMultVecSR(const register Mtx mtx, const register Vec* in, register
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -113,6 +172,53 @@ void C_MTXMultVecArraySR(void)
+  * @note Address: 0x800EAC80
+  * @note Size: 0x88
+  */
++#ifdef PIKMIN2_NATIVE
++void PSMTXMultVecArraySR(const Mtx mtx, f32* in, f32* out, f32* countArg)
++{
++	ps_reg f0, f1, f2, f3, f4, f6, f7, f8, f9, f10, f11, f12, f13;
++	// The count arrives in the pointer-typed argument, as the declaration has it.
++	u32 count = (u32)(uintptr_t)countArg - 1;
++	f13 = psq_l(mtx, 0);
++	f12 = psq_l(mtx, 16);
++	f11 = psq_l1(mtx, 8);
++	f0  = ps_merge00(f13, f12);
++	out = out - 1;
++	f10 = psq_l1(mtx, 24);
++	f1  = ps_merge11(f13, f12);
++	f3  = psq_l(mtx, 32);
++	f2  = ps_merge00(f11, f10);
++	f4  = psq_l1(mtx, 40);
++	f6  = psq_l(in, 0);
++	in += 2;
++	f7  = psq_l1(in, 0);
++	f8  = ps_muls0(f0, f6);
++	f9  = ps_mul(f3, f6);
++	f8  = ps_madds1(f1, f6, f8);
++	f10 = ps_madd(f4, f7, f9);
++	do {
++		in += 1;
++		f6  = psq_l(in, 0);
++		f12 = ps_madds0(f2, f7, f8);
++		in += 2;
++		f7  = psq_l1(in, 0);
++		f13 = ps_sum0(f10, f9, f9);
++		f8  = ps_muls0(f0, f6);
++		f9  = ps_mul(f3, f6);
++		out += 1;
++		psq_st(f12, out, 0);
++		f8 = ps_madds1(f1, f6, f8);
++		out += 2;
++		psq_st1(f13, out, 0);
++		f10 = ps_madd(f4, f7, f9);
++	} while (--count != 0);
++	f12 = ps_madds0(f2, f7, f8);
++	f13 = ps_sum0(f10, f9, f9);
++	out += 1;
++	psq_st(f12, out, 0);
++	out += 2;
++	psq_st1(f13, out, 0);
++}
++#else
+ ASM void PSMTXMultVecArraySR(const register Mtx mtx, register f32* in, register f32* out, register f32* count)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -157,3 +263,4 @@ loop:
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+diff --git a/src/Dolphin/mtx/vec.c b/src/Dolphin/mtx/vec.c
+index 944bf733a..6d3b0f551 100644
+--- a/src/Dolphin/mtx/vec.c
++++ b/src/Dolphin/mtx/vec.c
+@@ -1,5 +1,8 @@
+ #include "types.h"
+ #include "Dolphin/vec.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ 
+ #define R_RET fp1
+ #define FP2   fp2
+@@ -27,6 +30,20 @@ void C_VECAdd(void)
+  * @note Address: 0x800EAEB4
+  * @note Size: 0x24
+  */
++#ifdef PIKMIN2_NATIVE
++void PSVECAdd(const Vec* vec1, const Vec* vec2, Vec* ret)
++{
++	ps_reg f2, f3, f4, f5, f6, f7;
++	f2 = psq_l(vec1, 0);
++	f4 = psq_l(vec2, 0);
++	f6 = ps_add(f2, f4);
++	psq_st(f6, ret, 0);
++	f3 = psq_l1(vec1, 8);
++	f5 = psq_l1(vec2, 8);
++	f7 = ps_add(f3, f5);
++	psq_st1(f7, ret, 8);
++}
++#else
+ ASM void PSVECAdd(const register Vec* vec1, const register Vec* vec2, register Vec* ret)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -42,6 +59,7 @@ ASM void PSVECAdd(const register Vec* vec1, const register Vec* vec2, register V
+ 	blr
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -56,6 +74,20 @@ void C_VECSubtract(void)
+  * @note Address: 0x800EAED8
+  * @note Size: 0x24
+  */
++#ifdef PIKMIN2_NATIVE
++void PSVECSubtract(const Vec* vec1, const Vec* vec2, Vec* ret)
++{
++	ps_reg f2, f3, f4, f5, f6, f7;
++	f2 = psq_l(vec1, 0);
++	f4 = psq_l(vec2, 0);
++	f6 = ps_sub(f2, f4);
++	psq_st(f6, ret, 0);
++	f3 = psq_l1(vec1, 8);
++	f5 = psq_l1(vec2, 8);
++	f7 = ps_sub(f3, f5);
++	psq_st1(f7, ret, 8);
++}
++#else
+ ASM void PSVECSubtract(const register Vec* vec1, const register Vec* vec2, register Vec* ret)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -71,6 +103,7 @@ ASM void PSVECSubtract(const register Vec* vec1, const register Vec* vec2, regis
+ 	blr
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -103,6 +136,29 @@ void C_VECNormalize(void)
+  * @note Address: 0x800EAEFC
+  * @note Size: 0x44
+  */
++#ifdef PIKMIN2_NATIVE
++void PSVECNormalize(const Vec* vec1, Vec* ret)
++{
++	ps_reg half  = ps_fill(0.5f);
++	ps_reg three = ps_fill(3.0f);
++	ps_reg f2, f3, xx_zz, xx_yy, square_sum, n_0, n_1;
++	ps_reg ret_sqrt = ps_fill(0.0f);
++	f2         = psq_l(vec1, 0);
++	xx_yy      = ps_mul(f2, f2);
++	f3         = psq_l1(vec1, 8);
++	xx_zz      = ps_madd(f3, f3, xx_yy);
++	square_sum = ps_sum0(xx_zz, f3, xx_yy);
++	ret_sqrt   = frsqrte(ret_sqrt, square_sum);
++	n_0        = fmuls(ret_sqrt, ret_sqrt);
++	n_1        = fmuls(ret_sqrt, half);
++	n_0        = fnmsubs(n_0, square_sum, three);
++	ret_sqrt   = fmuls(n_0, n_1);
++	f2         = ps_muls0(f2, ret_sqrt);
++	psq_st(f2, ret, 0);
++	f3 = ps_muls0(f3, ret_sqrt);
++	psq_st1(f3, ret, 8);
++}
++#else
+ void PSVECNormalize(const register Vec* vec1, register Vec* ret)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -130,6 +186,7 @@ void PSVECNormalize(const register Vec* vec1, register Vec* ret)
+ 	}
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -162,6 +219,31 @@ void C_VECMag(void)
+  * @note Address: 0x800EAF40
+  * @note Size: 0x44
+  */
++#ifdef PIKMIN2_NATIVE
++f32 PSVECMag(const Vec* v)
++{
++	ps_reg v_xy, v_zz, square_mag, n_0, n_1, three, zero;
++	ps_reg half    = ps_fill(0.5f);
++	ps_reg ret_mag = ps_fill(0.0f);
++	v_xy       = psq_l(v, 0);
++	v_xy       = ps_mul(v_xy, v_xy);
++	v_zz       = ps_lfs(v, 8);
++	zero       = fsubs(half, half);
++	square_mag = ps_madd(v_zz, v_zz, v_xy);
++	square_mag = ps_sum0(square_mag, v_xy, v_xy);
++	if (square_mag.ps0 == zero.ps0) {
++		return square_mag.ps0;
++	}
++	ret_mag    = frsqrte(ret_mag, square_mag);
++	three      = ps_fill(3.0f);
++	n_0        = fmuls(ret_mag, ret_mag);
++	n_1        = fmuls(ret_mag, half);
++	n_0        = fnmsubs(n_0, square_mag, three);
++	ret_mag    = fmuls(n_0, n_1);
++	square_mag = fmuls(square_mag, ret_mag);
++	return square_mag.ps0;
++}
++#else
+ f32 PSVECMag(const register Vec* v)
+ {
+ 	register f32 v_xy, v_zz, square_mag;
+@@ -194,6 +276,7 @@ f32 PSVECMag(const register Vec* v)
+ #endif // clang-format on
+ 	return square_mag;
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+@@ -226,6 +309,26 @@ void C_VECCrossProduct(void)
+  * @note Address: 0x800EAF84
+  * @note Size: 0x3C
+  */
++#ifdef PIKMIN2_NATIVE
++void PSVECCrossProduct(const Vec* vec1, const Vec* vec2, Vec* ret)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10;
++	f1  = psq_l(vec2, 0);
++	f2  = ps_lfs(vec1, 8);
++	f0  = psq_l(vec1, 0);
++	f6  = ps_merge10(f1, f1);
++	f3  = ps_lfs(vec2, 8);
++	f4  = ps_mul(f1, f2);
++	f7  = ps_muls0(f1, f0);
++	f5  = ps_msub(f0, f3, f4);
++	f8  = ps_msub(f0, f6, f7);
++	f9  = ps_merge11(f5, f5);
++	f10 = ps_merge01(f5, f8);
++	psq_st1(f9, ret, 0);
++	f10 = ps_neg(f10);
++	psq_st(f10, ret, 4);
++}
++#else
+ ASM void PSVECCrossProduct(const register Vec* vec1, const register Vec* vec2, register Vec* ret)
+ {
+ #ifdef __MWERKS__ // clang-format off
+@@ -247,6 +350,7 @@ ASM void PSVECCrossProduct(const register Vec* vec1, const register Vec* vec2, r
+ 	blr;
+ #endif // clang-format on
+ }
++#endif
+ 
+ /**
+  * @note Address: N/A
+diff --git a/src/JSystem/J3D/J3DMtxBuffer.cpp b/src/JSystem/J3D/J3DMtxBuffer.cpp
+index 54624322f..cbf69fd21 100644
+--- a/src/JSystem/J3D/J3DMtxBuffer.cpp
++++ b/src/JSystem/J3D/J3DMtxBuffer.cpp
+@@ -2,6 +2,9 @@
+ #include "JSystem/J3D/J3DMaterial.h"
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "JSystem/J3D/J3DMtxBuffer.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ #include "JSystem/J3D/J3DModel.h"
+ #include "JSystem/J3D/J3DModelLoader.h"
+ #include "JSystem/J3D/J3DTexGenBlock.h"
+@@ -206,6 +209,99 @@ int J3DMtxBuffer::createBumpMtxArray(J3DModelData* data, u32 viewNum)
+  * @note Address: 0x80088E0C
+  * @note Size: 0x220
+  */
++#ifdef PIKMIN2_NATIVE
++void J3DMtxBuffer::calcWeightEnvelopeMtx()
++{
++	MtxP weightAnmMtx;
++	Mtx* worldMtx;
++	Mtx* invMtx;
++	int jointIdx;
++	int mixIdx;
++	int mixCount;
++	int envelopeIdx;
++	int envelopeCount;
++	u16* indices;
++	f32* weights;
++	u8* scaleFlags;
++	ps_reg weight, world0XY, scratch0, world1XY, world1ZW, world2XY, world2ZW, scratch1, inverseRow1, inverseRow2;
++	ps_reg sum0XY, sum0ZW, sum1XY, sum1ZW, sum2XY, sum2ZW;
++	ps_reg product0XY, product0ZW, product1XY, product1ZW, product2XY, unit01, inverseRow2ZW;
++	envelopeIdx   = -1;
++	envelopeCount = mJointTree->getWEvlpMtxNum();
++	indices       = mJointTree->getWEvlpMixIndex() - 1;
++	weights       = mJointTree->getWEvlpMixWeight() - 1;
++	unit01        = psq_l(J3DUnit01, 0);
++	sum0ZW        = ps_merge00(unit01, unit01);
++	sum1ZW        = ps_merge00(unit01, unit01);
++	sum2ZW        = ps_merge00(unit01, unit01);
++	while (++envelopeIdx < envelopeCount) {
++		scaleFlags   = &mEnvelopeScaleFlags[envelopeIdx];
++		*scaleFlags  = 1;
++		weightAnmMtx = mWeightEnvelopeMatrices[envelopeIdx];
++		sum0XY       = ps_merge00(unit01, unit01);
++		sum1XY       = ps_merge00(unit01, unit01);
++		sum2XY       = ps_merge00(unit01, unit01);
++		mixIdx       = 0;
++		mixCount     = mJointTree->getWEvlpMixMtxNum(envelopeIdx);
++		do {
++			jointIdx = *++indices;
++			invMtx   = &mJointTree->getInvJointMtx((u16)jointIdx);
++			worldMtx = &mWorldMatrices[jointIdx];
++			weights++;
++			weight        = ps_lfs(weights, 0);
++			scratch0      = psq_l(invMtx, 0);
++			world0XY      = psq_l(worldMtx, 0);
++			world1XY      = psq_l(worldMtx, 16);
++			product0XY    = ps_muls0(scratch0, world0XY);
++			inverseRow1   = psq_l(invMtx, 16);
++			product1XY    = ps_muls0(scratch0, world1XY);
++			world2XY      = psq_l(worldMtx, 32);
++			scratch1      = psq_l(invMtx, 8);
++			product2XY    = ps_muls0(scratch0, world2XY);
++			product0XY    = ps_madds1(inverseRow1, world0XY, product0XY);
++			inverseRow2   = psq_l(invMtx, 32);
++			scratch0      = psq_l(worldMtx, 8);
++			product1XY    = ps_madds1(inverseRow1, world1XY, product1XY);
++			world1ZW      = psq_l(worldMtx, 24);
++			product0XY    = ps_madds0(inverseRow2, scratch0, product0XY);
++			product2XY    = ps_madds1(inverseRow1, world2XY, product2XY);
++			world2ZW      = psq_l(worldMtx, 40);
++			product1XY    = ps_madds0(inverseRow2, world1ZW, product1XY);
++			inverseRow1   = psq_l(invMtx, 24);
++			product0ZW    = ps_muls0(scratch1, world0XY);
++			product1ZW    = ps_muls0(scratch1, world1XY);
++			product2XY    = ps_madds0(inverseRow2, world2ZW, product2XY);
++			inverseRow2ZW = psq_l(invMtx, 40);
++			sum0XY        = ps_madds0(product0XY, weight, sum0XY);
++			scratch1      = ps_muls0(scratch1, world2XY);
++			product0ZW    = ps_madds1(inverseRow1, world0XY, product0ZW);
++			product1ZW    = ps_madds1(inverseRow1, world1XY, product1ZW);
++			psq_st(sum0XY, weightAnmMtx, 0);
++			sum1XY     = ps_madds0(product1XY, weight, sum1XY);
++			scratch1   = ps_madds1(inverseRow1, world2XY, scratch1);
++			product0ZW = ps_madds0(inverseRow2ZW, scratch0, product0ZW);
++			product1ZW = ps_madds0(inverseRow2ZW, world1ZW, product1ZW);
++			psq_st(sum1XY, weightAnmMtx, 16);
++			sum2XY   = ps_madds0(product2XY, weight, sum2XY);
++			scratch1 = ps_madds0(inverseRow2ZW, world2ZW, scratch1);
++			product0ZW = ps_madd(unit01, scratch0, product0ZW);
++			psq_st(sum2XY, weightAnmMtx, 32);
++			product1ZW = ps_madd(unit01, world1ZW, product1ZW);
++			scratch1   = ps_madd(unit01, world2ZW, scratch1);
++			sum0ZW     = ps_madds0(product0ZW, weight, sum0ZW);
++			sum1ZW     = ps_madds0(product1ZW, weight, sum1ZW);
++			sum2ZW     = ps_madds0(scratch1, weight, sum2ZW);
++			*scaleFlags &= mScaleFlags[jointIdx];
++		} while (++mixIdx < mixCount);
++		psq_st(sum0ZW, weightAnmMtx, 8);
++		sum0ZW = ps_merge00(unit01, unit01);
++		psq_st(sum1ZW, weightAnmMtx, 24);
++		sum1ZW = ps_merge00(unit01, unit01);
++		psq_st(sum2ZW, weightAnmMtx, 40);
++		sum2ZW = ps_merge00(unit01, unit01);
++	}
++}
++#else
+ void J3DMtxBuffer::calcWeightEnvelopeMtx()
+ {
+ 	register MtxP weightAnmMtx;
+@@ -335,6 +431,7 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx()
+ #endif // clang-format on
+ 	}
+ }
++#endif
+ 
+ /**
+  * @note Address: 0x8008902C
+diff --git a/src/JSystem/J3D/J3DTransform.cpp b/src/JSystem/J3D/J3DTransform.cpp
+index 35fd9fefa..face2da8b 100644
+--- a/src/JSystem/J3D/J3DTransform.cpp
++++ b/src/JSystem/J3D/J3DTransform.cpp
+@@ -1,6 +1,9 @@
+ #include "JSystem/J3D/J3DTypes.h"
+ #include "JSystem/J3D/J3DTransform.h"
+ #include "Vector3.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ 
+ const J3DTransformInfo j3dDefaultTransformInfo = {
+ 	{ 1.0f, 1.0f, 1.0f },
+@@ -36,7 +39,10 @@ void J3DCalcBBoardMtx(register Mtx mtx)
+ 	register f32 zero = 0.0f;
+ 
+ // zero out gaps of zeroes
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	psq_st(ps_fill(zero), mtx, 0x04);
++	psq_st(ps_fill(zero), mtx, 0x20);
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_st zero, 0x04(mtx), 0, 0
+ 
+@@ -85,7 +91,56 @@ void J3DCalcYBBoardMtx(Mtx mtx)
+  */
+ ASM void J3DPSCalcInverseTranspose(register Mtx src, register Mtx33 dst)
+ {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13;
++	f0  = psq_l1(src, 0);
++	f1  = psq_l(src, 4);
++	f2  = psq_l1(src, 16);
++	f6  = ps_merge10(f1, f0);
++	f3  = psq_l(src, 20);
++	f4  = psq_l1(src, 32);
++	f7  = ps_merge10(f3, f2);
++	f5  = psq_l(src, 36);
++	f11 = ps_mul(f3, f6);
++	f8  = ps_merge10(f5, f4);
++	f13 = ps_mul(f5, f7);
++	f11 = ps_msub(f1, f7, f11);
++	f12 = ps_mul(f1, f8);
++	f13 = ps_msub(f3, f8, f13);
++	f12 = ps_msub(f5, f6, f12);
++	f10 = ps_mul(f3, f4);
++	f9  = ps_mul(f0, f5);
++	f8  = ps_mul(f1, f2);
++	f10 = ps_msub(f2, f5, f10);
++	f9  = ps_msub(f1, f4, f9);
++	f8  = ps_msub(f0, f3, f8);
++	f7  = ps_mul(f0, f13);
++	f1  = ps_sub(f1, f1);
++	f7  = ps_madd(f2, f12, f7);
++	f7  = ps_madd(f4, f11, f7);
++	if (f7.ps0 == f1.ps0) {
++		return;
++	}
++	f0  = fres(f7);
++	f6  = ps_add(f0, f0);
++	f5  = ps_mul(f0, f0);
++	f0  = ps_nmsub(f7, f5, f6);
++	f6  = ps_add(f0, f0);
++	f5  = ps_mul(f0, f0);
++	f0  = ps_nmsub(f7, f5, f6);
++	f13 = ps_muls0(f13, f0);
++	f12 = ps_muls0(f12, f0);
++	psq_st(f13, dst, 0);
++	f11 = ps_muls0(f11, f0);
++	psq_st(f12, dst, 12);
++	f10 = ps_muls0(f10, f0);
++	psq_st(f11, dst, 24);
++	f9 = ps_muls0(f9, f0);
++	psq_st1(f10, dst, 8);
++	f8 = ps_muls0(f8, f0);
++	psq_st1(f9, dst, 20);
++	psq_st1(f8, dst, 32);
++#elif defined(__MWERKS__) // clang-format off
+ 	psq_l    f0, 0(src), 1, 0
+ 	psq_l    f1, 4(src), 0, 0
+ 	psq_l    f2, 16(src), 1, 0
+@@ -319,7 +374,19 @@ void J3DGetTextureMtxMayaOld(const J3DTextureSRTInfo& srt, Mtx dst)
+  */
+ ASM void J3DScaleNrmMtx(register Mtx mtx, const register Vec& scl)
+ {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	ps_reg f0, f1, f2, f3, f4;
++	for (int row = 0; row < 3; row++) {
++		f2 = psq_l(&scl, 0);
++		f0 = psq_l(mtx, row * 16);
++		f3 = ps_lfs(&scl, 8);
++		f1 = ps_lfs(mtx, row * 16 + 8);
++		f4 = ps_mul(f0, f2);
++		psq_st(f4, mtx, row * 16);
++		f4 = fmuls(f1, f3);
++		ps_stfs(f4, mtx, row * 16 + 8);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	nofralloc;
+ 
+ 	psq_l  fp2, 0(scl), 0, 0
+@@ -359,7 +426,29 @@ ASM void J3DScaleNrmMtx(register Mtx mtx, const register Vec& scl)
+  * @note Size: 0x54
+  */
+ ASM void J3DScaleNrmMtx33(register Mtx33 mtx, const register Vec& scale) {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7;
++	f0 = psq_l(mtx, 0);
++	f6 = psq_l(&scale, 0);
++	f1 = ps_lfs(mtx, 8);
++	f7 = ps_lfs(&scale, 8);
++	f0 = ps_mul(f0, f6);
++	f2 = psq_l(mtx, 12);
++	f1 = fmuls(f1, f7);
++	f3 = ps_lfs(mtx, 20);
++	f2 = ps_mul(f2, f6);
++	f4 = psq_l(mtx, 24);
++	f3 = fmuls(f3, f7);
++	f5 = ps_lfs(mtx, 32);
++	f4 = ps_mul(f4, f6);
++	psq_st(f0, mtx, 0);
++	f5 = fmuls(f5, f7);
++	ps_stfs(f1, mtx, 8);
++	psq_st(f2, mtx, 12);
++	ps_stfs(f3, mtx, 20);
++	psq_st(f4, mtx, 24);
++	ps_stfs(f5, mtx, 32);
++#elif defined(__MWERKS__) // clang-format off
+ 	psq_l    f0, 0(mtx), 0, 0
+ 	psq_l    f6, 0(scale), 0, 0
+ 	lfs      f1, 8(mtx)
+@@ -390,7 +479,28 @@ ASM void J3DScaleNrmMtx33(register Mtx33 mtx, const register Vec& scale) {
+  */
+ ASM void J3DMtxProjConcat(register Mtx mtx1, register Mtx mtx2, register Mtx dst)
+ {
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	ps_reg f0, f2, f3, f6, f7, f8, f9, f10, f11, f12, f13;
++	for (int row = 0; row < 3; row++) {
++		f2 = psq_l(mtx1, row * 16);
++		f3 = psq_l(mtx1, row * 16 + 8);
++		f6 = ps_merge00(f2, f2);
++		f7 = ps_merge11(f2, f2);
++		f8 = ps_merge00(f3, f3);
++		f9 = ps_merge11(f3, f3);
++		for (int col = 0; col < 2; col++) {
++			f10 = psq_l(mtx2, col * 8);
++			f11 = psq_l(mtx2, col * 8 + 16);
++			f12 = psq_l(mtx2, col * 8 + 32);
++			f13 = psq_l(mtx2, col * 8 + 48);
++			f0  = ps_mul(f6, f10);
++			f0  = ps_madd(f7, f11, f0);
++			f0  = ps_madd(f8, f12, f0);
++			f0  = ps_madd(f9, f13, f0);
++			psq_st(f0, dst, row * 16 + col * 8);
++		}
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	psq_l    f2, 0(mtx1), 0, 0
+ 	psq_l    f3, 8(mtx1), 0, 0
+ 	ps_merge00 f6, f2, f2
+@@ -472,7 +582,58 @@ ASM void J3DMtxProjConcat(register Mtx mtx1, register Mtx mtx2, register Mtx dst
+  * @note Size: 0xDC
+  */
+ 
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++void J3DPSMtxArrayConcat(Mtx mA, Mtx mB, Mtx mAB, u32 count)
++{
++	ps_reg f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f31;
++	const char* b = (const char*)mB - 0x08;
++	char* ab      = (char*)mAB - 0x08;
++	do {
++		f0  = psq_l(mA, 0);
++		f6  = psq_l(b, 8);
++		f7  = psq_l(b, 16);
++		f8  = psq_l(b, 24);
++		f12 = ps_muls0(f6, f0);
++		f2  = psq_l(mA, 16);
++		f13 = ps_muls0(f7, f0);
++		f31 = psq_l(Unit01, 0);
++		f14 = ps_muls0(f6, f2);
++		f9  = psq_l(b, 32);
++		f15 = ps_muls0(f7, f2);
++		f1  = psq_l(mA, 8);
++		f12 = ps_madds1(f8, f0, f12);
++		f3  = psq_l(mA, 24);
++		f14 = ps_madds1(f8, f2, f14);
++		f10 = psq_l(b, 40);
++		f13 = ps_madds1(f9, f0, f13);
++		b += 48;
++		f11 = psq_l(b, 0);
++		f15 = ps_madds1(f9, f2, f15);
++		f4  = psq_l(mA, 32);
++		f5  = psq_l(mA, 40);
++		f12 = ps_madds0(f10, f1, f12);
++		f13 = ps_madds0(f11, f1, f13);
++		f14 = ps_madds0(f10, f3, f14);
++		f15 = ps_madds0(f11, f3, f15);
++		psq_st(f12, ab, 8);
++		f2  = ps_muls0(f6, f4);
++		f13 = ps_madds1(f31, f1, f13);
++		f0  = ps_muls0(f7, f4);
++		psq_st(f14, ab, 24);
++		f15 = ps_madds1(f31, f3, f15);
++		psq_st(f13, ab, 16);
++		f2 = ps_madds1(f8, f4, f2);
++		f0 = ps_madds1(f9, f4, f0);
++		f2 = ps_madds0(f10, f5, f2);
++		psq_st(f15, ab, 32);
++		f0 = ps_madds0(f11, f5, f0);
++		psq_st(f2, ab, 40);
++		f0 = ps_madds1(f31, f5, f0);
++		ab += 48;
++		psq_st(f0, ab, 0);
++	} while (--count != 0);
++}
++#elif defined(__MWERKS__) // clang-format off
+ asm void J3DPSMtxArrayConcat(register Mtx mA, register Mtx mB, register Mtx mAB, register u32 count) {
+ #define FP0 fp0
+ #define FP1 fp1
+diff --git a/src/JSystem/JMath/JMath.cpp b/src/JSystem/JMath/JMath.cpp
+index e188c0c5b..88e6f35d6 100644
+--- a/src/JSystem/JMath/JMath.cpp
++++ b/src/JSystem/JMath/JMath.cpp
+@@ -1,6 +1,9 @@
+ #include "Dolphin/vec.h"
+ #include "JSystem/JMath.h"
+ #include "types.h"
++#ifdef PIKMIN2_NATIVE
++#include "native/ppc_paired.h"
++#endif
+ 
+ /**
+  * @note Address: 0x80034F08
+@@ -33,7 +36,18 @@ void JMAQuatLerp(register const Quaternion* p, register const Quaternion* q, f32
+ {
+ 	register f32 pxy, pzw, qxy, qzw;
+ 	register f32 dp;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		ps_reg rpxy = psq_l(p, 0);
++		ps_reg rqxy = psq_l(q, 0);
++		ps_reg rdp  = ps_mul(rpxy, rqxy);
++		ps_reg rpzw = psq_l(p, 8);
++		ps_reg rqzw = psq_l(q, 8);
++		rdp         = ps_madd(rpzw, rqzw, rdp);
++		rdp         = ps_sum0(rdp, rdp, rdp);
++		dp          = rdp.ps0;
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm // compute dot product
+ 	{
+ 		psq_l       pxy, 0(p), 0, 0
+@@ -90,7 +104,20 @@ void JMAFastVECNormalize(register const Vec* src, register Vec* dst)
+ {
+ 	// UNUSED FUNCTION
+ 	register f32 vxy, rxy, vz, length;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		ps_reg rvxy    = psq_l(src, 0);
++		ps_reg rrxy    = ps_mul(rvxy, rvxy);
++		ps_reg rvz     = ps_lfs(src, 8);
++		ps_reg rlength = ps_madd(rvz, rvz, rrxy);
++		rlength        = ps_sum0(rlength, rrxy, rrxy);
++		rlength        = frsqrte(rlength, rlength);
++		rvxy           = ps_muls0(rvxy, rlength);
++		psq_st(rvxy, dst, 0);
++		rvz = fmuls(rvz, rlength);
++		ps_stfs(rvz, dst, 8);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		psq_l vxy, 0(src), 0, 0
+ 		ps_mul rxy, vxy, vxy
+@@ -114,7 +141,19 @@ void JMAVECScaleAdd(register const Vec* vec1, register const Vec* vec2, register
+ {
+ 	// UNUSED FUNCTION
+ 	register f32 v1xy, v2xy, rxy, v1z, v2z, rz;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		ps_reg rv1xy  = psq_l(vec1, 0);
++		ps_reg rv2xy  = psq_l(vec2, 0);
++		ps_reg rv1z   = psq_l1(vec1, 8);
++		ps_reg rv2z   = psq_l1(vec2, 8);
++		ps_reg rscale = ps_fill(scale);
++		ps_reg rrxy   = ps_madds0(rv1xy, rscale, rv2xy);
++		ps_reg rrz    = ps_madds0(rv1z, rscale, rv2z);
++		psq_st(rrxy, dst, 0);
++		psq_st1(rrz, dst, 8);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		// load vector XY of vector 1
+ 		psq_l v1xy, 0(vec1), 0, 0
+@@ -144,7 +183,21 @@ void JMAVECLerp(register const Vec* vec1, register const Vec* vec2, register Vec
+ {
+ 	// UNUSED FUNCTION
+ 	register f32 v1xy, v2xy, v1z, v2z;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		ps_reg rt    = ps_fill(t);
++		ps_reg rv1xy = psq_l(vec1, 0);
++		ps_reg rv2xy = psq_l(vec2, 0);
++		rv2xy        = ps_sub(rv2xy, rv1xy);
++		rv2xy        = ps_madds0(rv2xy, rt, rv1xy);
++		psq_st(rv2xy, dst, 0);
++		ps_reg rv1z = ps_lfs(vec1, 8);
++		ps_reg rv2z = ps_lfs(vec2, 8);
++		rv2z        = fsubs(rv2z, rv1z);
++		rv2z        = fmadds(rv2z, rt, rv1z);
++		ps_stfs(rv2z, dst, 8);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		// load XY components of both vectors
+ 		psq_l v1xy, 0(vec1), 0, 0
+@@ -181,7 +234,25 @@ void JMAMTXApplyScale(register const Mtx src, register Mtx dst, register f32 xSc
+ {
+ 	register f32 scale, x, y, z;
+ 	register f32 normal = 1.0f;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++	{
++		ps_reg rscale = ps_pair(xScale, yScale);
++		ps_reg rx, ry, rz;
++		rx = ps_mul(psq_l(src, 0x00), rscale);
++		ry = ps_mul(psq_l(src, 0x10), rscale);
++		rz = ps_mul(psq_l(src, 0x20), rscale);
++		psq_st(rx, dst, 0x00);
++		psq_st(ry, dst, 0x10);
++		psq_st(rz, dst, 0x20);
++		rscale = ps_pair(zScale, normal);
++		rx     = ps_mul(psq_l(src, 0x08), rscale);
++		ry     = ps_mul(psq_l(src, 0x18), rscale);
++		rz     = ps_mul(psq_l(src, 0x28), rscale);
++		psq_st(rx, dst, 0x08);
++		psq_st(ry, dst, 0x18);
++		psq_st(rz, dst, 0x28);
++	}
++#elif defined(__MWERKS__) // clang-format off
+ 	asm {
+ 		// scale first 2 components
+ 		psq_l x, 0(src), 0, 0
+diff --git a/src/sysCommonU/sysMath.cpp b/src/sysCommonU/sysMath.cpp
+index db7952f06..b93591225 100644
+--- a/src/sysCommonU/sysMath.cpp
++++ b/src/sysCommonU/sysMath.cpp
+@@ -9,7 +9,10 @@
+ #include "Quat.h"
+ #include "Sys/Sphere.h"
+ 
+-Vector3f Vector3f::zero(0.0f);
++template <> Vector3f Vector3f::zero(0.0f);
++
++template <> void Vector3f::read(Stream& stream);
++template <> void Vector3f::write(Stream& stream);
+ 
+ /**
+  * @note Address: 0x80411730
+@@ -72,7 +75,9 @@ f32 pikmin2_sqrtf(register f32 x)
+ {
+ 	if (x > 0.0f) {
+ 		register f32 reg_f0;
+-#ifdef __MWERKS__ // clang-format off
++#ifdef PIKMIN2_NATIVE
++		reg_f0 = (f32)__frsqrte(x);
++#elif defined(__MWERKS__) // clang-format off
+ 		asm { frsqrte reg_f0, x }
+ #endif // clang-format on
+ 		return reg_f0 * x;
+@@ -168,7 +173,7 @@ void BoundBox::read(Stream& stream)
+  * @note Address: 0x80411990
+  * @note Size: 0x58
+  */
+-void Vector3f::read(Stream& stream)
++template <> void Vector3f::read(Stream& stream)
+ {
+ 	x = stream.readFloat();
+ 	y = stream.readFloat();
+@@ -179,7 +184,7 @@ void Vector3f::read(Stream& stream)
+  * @note Address: 0x804119E8
+  * @note Size: 0x58
+  */
+-void Vector3f::write(Stream& stream)
++template <> void Vector3f::write(Stream& stream)
+ {
+ 	stream.writeFloat(x);
+ 	stream.writeFloat(y);

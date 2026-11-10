@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Date: Tue, 10 Nov 2026 15:29:51 +0100
+Subject: [PATCH] FileSelect: probe builds can start in a course or cave floor
+ (P2_DEV_TOOLS)
+
+---
+ src/plugProjectKandoU/singleGS_FileSelect.cpp | 41 +++++++++++++++++++
+ 1 file changed, 41 insertions(+)
+
+diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+index 7ea39364e..296a3258a 100644
+--- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
++++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
+@@ -126,8 +126,49 @@ void FileState::exec(SingleGameSection* game)
+  * @note Address: 0x8021CB8C
+  * @note Size: 0x27C
+  */
++#ifdef P2_DEV_TOOLS
++// Probe builds only (P2_DEV=story:...): the port names a course, or a cave floor in it.
++extern "C" bool p2_dev_story(int* course, char* cave, int* floor);
++#endif
++
+ void FileState::startGame(SingleGameSection* game)
+ {
++#ifdef P2_DEV_TOOLS
++	{
++		int course = 0, floor = 0;
++		char cave[8] = {};
++		if (p2_dev_story(&course, cave, &floor)) {
++			// The game's own test setup (as the JP E3 mode uses it): every course and Pikmin
++			// type, cutscenes marked seen; those this run should show stay unseen.
++			playData->setDevelopSetting(true, false);
++			const int replay[] = { DEMO_Discover_Treasure, DEMO_First_Cave_Enter,   DEMO_Purples_In_Ship,      DEMO_Whites_In_Ship,
++			                       DEMO_Find_Titan_Dweevil, DEMO_White_Candypop,    DEMO_Purple_Candypop,      DEMO_Enter_Awakening_Wood,
++			                       DEMO_Enter_Perplexing_Pool, DEMO_Enter_Wistful_Wild };
++			for (int i = 0; i < (int)(sizeof(replay) / sizeof(replay[0])); i++) {
++				playData->mDemoFlags.resetFlag(replay[i]);
++			}
++			for (int color = Blue; color <= Yellow; color++) {
++				playData->mPikiContainer.getCount(color, Leaf) = 60;
++			}
++			CourseInfo* info         = stageList->getCourseInfo(course);
++			game->mCurrentCourseInfo = info;
++			playData->setCurrentCourse(course);
++			if (cave[0]) {
++				ID32 id((u32)cave[0] << 24 | (u32)cave[1] << 16 | (u32)cave[2] << 8 | (u32)cave[3]);
++				playData->setCurrentCave(id, floor);
++				playData->mCaveSaveData.mDayTime = 0.25f;
++				for (int color = Blue; color <= Yellow; color++) {
++					playData->mCaveSaveData.mCavePikis.getCount(color, Leaf) = 30;
++				}
++				playData->mLoadType = STORYSAVE_Cave;
++			} else {
++				LoadArg arg(MapEnter_NewDay, false, true, false);
++				transit(game, SGS_Load, &arg);
++				return;
++			}
++		}
++	}
++#endif
+ 	int saveFlag = playData->mLoadType;
+ 	if (particle2dMgr) {
+ 		particle2dMgr->killAll();
