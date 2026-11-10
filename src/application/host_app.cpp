@@ -537,6 +537,12 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // treasure model would not draw.
     limits.direct.fractional_viewport = starlet::gx::FractionalViewport::round;
     limits.direct.program_cache = shadercache;
+    // Development: how programs missing during play are built (Starlet GlesDirectLimits).
+    if (const char* ms = std::getenv("P2_UNREADY_LINK_MS")) limits.direct.unready_link_ms = unsigned(std::atoi(ms));
+    if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS")) limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
+    if (const char* n = std::getenv("P2_REQUEST_WORKERS")) limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));
+    limits.direct.builder_policy.normal_priority = std::getenv("P2_REQUEST_NORMAL_PRIORITY") != nullptr;
+    limits.direct.builder_policy.newest_first = std::getenv("P2_REQUEST_NEWEST_FIRST") != nullptr;
     // Development: P2_GEOMETRY_MIN keeps smaller indexed draws resident (instanceable).
     if (const char* n = std::getenv("P2_GEOMETRY_MIN")) limits.direct.geometry_min_vertices = unsigned(std::atoi(n));
     // Recorded draws go to the GL thread every 256 KiB, so it submits while the game still

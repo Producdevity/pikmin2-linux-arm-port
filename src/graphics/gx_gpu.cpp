@@ -369,14 +369,19 @@ public:
             const auto s = renderer_.stats();
             std::printf("gpu: %u retraces, presented=%d xfb=%p known=%d, draws %llu, display copies %llu, texture copies %llu, "
                         "presentations %llu, programs %llu, decoded %llu bytes; direct draws %llu zero-area %llu culled %llu unready %llu "
-                        "submissions %llu batched %llu instanced %llu skipped %u\n",
+                        "submissions %llu batched %llu instanced %llu skipped %u; program waits %llu/%llu/%llu/%llu/%llu "
+                        "(33/67/133/267 ms/longer) max %llu ms, GL-thread links %llu max %llu ms\n",
                         retraces_, presented, frame_buffer, found != frame_buffers_.end(), (unsigned long long)s.draws,
                         (unsigned long long)s.display_copies, (unsigned long long)s.texture_copies,
                         (unsigned long long)s.presentations, (unsigned long long)s.shader_compiles,
                         (unsigned long long)decoded_, (unsigned long long)s.direct.draws,
                         (unsigned long long)s.direct.zero_area, (unsigned long long)s.direct.culled_draws,
                         (unsigned long long)s.direct.unready_draws, (unsigned long long)s.direct.submissions,
-                        (unsigned long long)s.direct.batched_draws, (unsigned long long)s.direct.instanced_draws, draw_failures_);
+                        (unsigned long long)s.direct.batched_draws, (unsigned long long)s.direct.instanced_draws, draw_failures_,
+                        (unsigned long long)s.direct.program_waits[0], (unsigned long long)s.direct.program_waits[1],
+                        (unsigned long long)s.direct.program_waits[2], (unsigned long long)s.direct.program_waits[3],
+                        (unsigned long long)s.direct.program_waits[4], (unsigned long long)s.direct.program_wait_max_ms,
+                        (unsigned long long)s.direct.fallback_links, (unsigned long long)s.direct.fallback_link_max_ms);
             const auto& c = decoder_->counts();
             unsigned long long draws = 0, indexed = 0;
             for (unsigned op = 0x80; op <= 0xb8; op += 8) draws += c.general[op];

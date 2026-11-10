@@ -67,7 +67,7 @@ The game reads these environment variables; the shipped launcher sets none of th
 | `P2_PRESS=s:INPUT[:ms],...` | Hold inputs at those times since start (150 ms unless given): `A B X Y Z L R START UP DOWN LEFT RIGHT`, `STICK_UP/DOWN/LEFT/RIGHT`, `C_UP/DOWN/LEFT/RIGHT`. |
 | `P2_CAPTURE_FRAMES=n,...`, `P2_CAPTURE_DIR=dir` | Write the presented frames with those swap numbers. |
 | `P2_EFB_DUMP=r,...` | With `P2_INLINE_GL`, write the EFB at those retraces (works under Mesa, where presented frames are black). |
-| `P2_GPU_STATS` | GPU counters every 300 retraces. |
+| `P2_GPU_STATS` | GPU counters every 300 retraces, including draws skipped while their program builds, program waits by duration and GL-thread links of missing programs. |
 | `P2_AUDIO_STATS` | DMA refill waits, replays and empty device queues every 5 s. |
 | `P2_AUDIO_CAPTURE=file.wav` | Record what the audio output plays. |
 | `P2_PROFILE=Hz` | Sample every thread's program counter by CPU time into `p2-profile.txt` at exit. |
@@ -77,6 +77,8 @@ The game reads these environment variables; the shipped launcher sets none of th
 | `P2_FRAME_STATS` | Every 10 s, a histogram of the intervals between presented frames. |
 | `P2_SEGMENT_KB=n` | Hand recorded draws to the GL thread every n KiB instead of 256 KiB. |
 | `P2_GEOMETRY_MIN=n` | Keep indexed draws of n vertices or more as resident geometry (default 8). |
+| `P2_UNREADY_LINK_MS=n`, `P2_UNREADY_LINK_INTERVAL_MS=n` | A missing program is linked on the GL thread after its draws waited n ms, at most once per interval (Starlet defaults 67 and 500; 0 never links). |
+| `P2_REQUEST_WORKERS=n`, `P2_REQUEST_NORMAL_PRIORITY`, `P2_REQUEST_NEWEST_FIRST` | Program builder during play: workers serving missing programs (default 1), normal instead of low priority, newest request first. |
 | `P2_FRAME_TRACE` | Timestamps of retraces, draw done, XFB swaps, presents and GL swaps into `p2-frames.txt` at exit. |
 | `P2_PAD_TRACE` | Print each change of the buttons and sticks the game reads, and read counts. |
 | `P2_VIRTUAL_PAD` | Attach an SDL virtual joystick laid out like the handhelds' (16 buttons, 4 axes, 1 hat) with no mapping of its own: `SDL_GAMECONTROLLERCONFIG` maps it, as on a device. Its GUID is logged while unmapped. Needs SDL 2.0.14 at run time. |
