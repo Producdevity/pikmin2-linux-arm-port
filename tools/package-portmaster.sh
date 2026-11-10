@@ -31,6 +31,8 @@ done
 
 rm -rf "$port" "$out/pikmin2.zip"
 cp -R "$root/packaging/ports/pikmin2" "$port"
+# PortMaster ships scripts without the executable bit; the launcher sets it at run time.
+chmod 644 "$port/Pikmin 2.sh" "$port/pikmin2/pikmin2-prepare"
 # The symbol table stays: crash reports in log.txt name the functions.
 "$strip" --strip-debug -o "$port/pikmin2/pikmin2.aarch64" "$build/pikmin2"
 "$strip" -o "$port/pikmin2/pikmin2-setup" "$build/pikmin2-setup"
