@@ -16,6 +16,8 @@ From Starlet:
   application's input sampling, 16 MiB of ARAM and its DMA, the audio DMA.
 - `starlet::card_sdk`: the memory card (Starlet's `src/card/card.md`), slot A in
   `saves/USA/Card A`.
+- `starlet::thp_sdk`: `THPInit`, `THPVideoDecode` and `THPAudioDecode` for the
+  game's own THP player.
 
 Here:
 
@@ -23,8 +25,6 @@ Here:
   the GX's 64 MiB), the guest stack pool and the boot state for GPVE01, handed to
   `starlet::os`; and `OSInitAlloc` as JKRHeap uses it.
 - `audio_dsp`, `audio_wave`: the DSP running JAudio's microcode (`audio.md`).
-- `thp`: the SDK's THP movie decoder: baseline JPEG video frames into the GX I8
-  Y/U/V tiles the player draws, and THP ADPCM audio.
 - `links`: the serial and Game Boy Advance link calls (a controller in port 1, no
   Game Boy Advance).
 - `msl_runtime`: C library behaviour the game depends on where the host's differs.

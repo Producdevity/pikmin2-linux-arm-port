@@ -1,6 +1,6 @@
 # The console underneath the game. Starlet's SDK modules (Linux) provide the OS, disc,
-# controllers, ARAM, audio interface, memory card and the GX hardware layer; the port
-# keeps its memory setup, THP, the C library differences and its GX state hooks.
+# controllers, ARAM, audio interface, memory card, THP decoding and the GX hardware layer;
+# the port keeps its memory setup, the C library differences and its GX state hooks.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     return()
 endif()
@@ -9,7 +9,6 @@ add_library(pikmin2_platform STATIC
     src/platform/memory.cpp
     src/platform/links.cpp
     src/platform/msl_runtime.cpp
-    src/platform/thp.cpp
     src/graphics/gx_port.cpp
     src/game/game_heap.cpp)
 if(P2_DEV_TOOLS)
@@ -18,7 +17,7 @@ if(P2_DEV_TOOLS)
 endif()
 target_include_directories(pikmin2_platform PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(pikmin2_platform PUBLIC pikmin2_headers starlet::os starlet::dvd starlet::pad starlet::ar
-    starlet::card_sdk starlet::gx_fifo starlet::disc starlet::gx Threads::Threads ${CMAKE_DL_LIBS})
+    starlet::card_sdk starlet::thp_sdk starlet::gx_fifo starlet::disc starlet::gx Threads::Threads ${CMAKE_DL_LIBS})
 target_compile_options(pikmin2_platform PRIVATE -ffunction-sections -fdata-sections)
 
 if(BUILD_TESTING)

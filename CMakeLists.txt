@@ -37,7 +37,7 @@ else()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${pikmin2_patches})
 endif()
 
-foreach(module Setup Starlet Decomp Platform Card Thp Audio Application)
+foreach(module Setup Starlet Decomp Platform Card Audio Application)
   if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
     include("${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
   endif()
