@@ -1,5 +1,5 @@
-# Audio: the AI DMA, the DSP running JAudio's microcode on the CPU, and, on the
-# handheld, the SDL output. The game links it with pikmin2_platform.
+# Audio: the AI DMA and the DSP running JAudio's microcode on the CPU. The game links
+# it with pikmin2_platform; the application plays it through starlet::host.
 get_filename_component(p2_audio_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 find_package(Threads REQUIRED)
 add_library(pikmin2_audio STATIC
@@ -9,13 +9,6 @@ add_library(pikmin2_audio STATIC
 target_include_directories(pikmin2_audio PUBLIC "${p2_audio_root}/src")
 target_link_libraries(pikmin2_audio PUBLIC pikmin2_headers Threads::Threads)
 target_compile_options(pikmin2_audio PRIVATE -ffunction-sections -fdata-sections)
-if(P2_GLES AND NOT APPLE)
-    find_path(P2_SDL_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
-    find_library(P2_SDL_LIBRARY SDL2 REQUIRED)
-    target_sources(pikmin2_audio PRIVATE "${p2_audio_root}/src/platform/sdl_audio_output.cpp")
-    target_include_directories(pikmin2_audio PRIVATE "${P2_SDL_INCLUDE_DIR}")
-    target_link_libraries(pikmin2_audio PUBLIC "${P2_SDL_LIBRARY}")
-endif()
 
 if(BUILD_TESTING)
     add_executable(pikmin2_audio_tests "${p2_audio_root}/tests/platform/audio_tests.cpp")

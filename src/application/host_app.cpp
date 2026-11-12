@@ -10,13 +10,16 @@
 #include "platform/crash_report.hpp"
 #include "platform/dvd.hpp"
 #include "platform/guest_cpu.hpp"
+#include "platform/host_allocation.hpp"
 #include "platform/os_core.hpp"
 #include "platform/pad.hpp"
-#include "platform/sdl_audio_output.hpp"
 #include "platform/video.hpp"
 #include "platform/thread_name.hpp"
 
 #include "starlet/gx/gles/renderer.hpp"
+#include "starlet/host/audio_output.hpp"
+#include "starlet/host/controllers.hpp"
+#include "starlet/host/quit.hpp"
 
 #include <GLES3/gl31.h>
 #include <SDL.h>
@@ -226,59 +229,19 @@ public:
         attach_virtual_pad();
     }
     void sample() {
-        if (pad_ && !SDL_GameControllerGetAttached(pad_)) {
-            SDL_GameControllerClose(pad_);
-            pad_ = nullptr;
-        }
-        if (!pad_) {
-            for (int i = 0; i < SDL_NumJoysticks() && !pad_; ++i)
-                if (SDL_IsGameController(i)) pad_ = SDL_GameControllerOpen(i);
-            if (pad_) {
-                char* mapping = SDL_GameControllerMapping(pad_);
-                std::printf("Controller: %s\n", mapping ? mapping : SDL_GameControllerName(pad_));
-                SDL_free(mapping);
-                reported_missing_ = false;
-            } else if (!reported_missing_) {
-                // GUID and name of each, for an SDL_GAMECONTROLLERCONFIG line. Mappings carry
-                // GUIDs without their CRC field (bytes 2 and 3).
-                std::string unmapped;
-                for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-                    SDL_JoystickGUID id = SDL_JoystickGetDeviceGUID(i);
-                    id.data[2] = id.data[3] = 0;
-                    char guid[33];
-                    SDL_JoystickGetGUIDString(id, guid, sizeof guid);
-                    const char* name = SDL_JoystickNameForIndex(i);
-                    unmapped += std::string(i ? ", " : ": ") + guid + " " + (name ? name : "unnamed");
-                }
-                std::printf("Controller: none of %d joysticks has an SDL mapping%s\n", SDL_NumJoysticks(), unmapped.c_str());
-                reported_missing_ = true;
-            }
-            std::fflush(stdout);
-        }
+        pads_.update();
         drive_virtual_pad();
         p2::platform::PadState state;
-        if (pad_) {
+        const auto pad = starlet::host::to_gamecube(pads_.state(0), mapping());
+        if (pad.connected) {
             state.connected = true;
-            const struct { SDL_GameControllerButton input; std::uint16_t output; } buttons[] = {
-                {SDL_CONTROLLER_BUTTON_B, 0x0100},            // A
-                {SDL_CONTROLLER_BUTTON_A, 0x0200},            // B
-                {SDL_CONTROLLER_BUTTON_Y, 0x0400},            // X
-                {SDL_CONTROLLER_BUTTON_X, 0x0800},            // Y
-                {SDL_CONTROLLER_BUTTON_START, 0x1000},        // Start
-                {SDL_CONTROLLER_BUTTON_DPAD_LEFT, 0x0001},
-                {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0x0002},
-                {SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0x0004},
-                {SDL_CONTROLLER_BUTTON_DPAD_UP, 0x0008},
-                {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x0040},  // L
-                {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0x0020}, // R
-            };
-            for (const auto& b : buttons)
-                if (SDL_GameControllerGetButton(pad_, b.input)) state.buttons |= b.output;
-            if (trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT) || trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) state.buttons |= 0x0010;  // Z
-            state.trigger_left = (state.buttons & 0x0040) ? 255 : 0;
-            state.trigger_right = (state.buttons & 0x0020) ? 255 : 0;
-            stick(SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, 72, state.stick_x, state.stick_y);
-            stick(SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY, 59, state.substick_x, state.substick_y);
+            state.buttons = pad.buttons;
+            state.stick_x = pad.stick_x;
+            state.stick_y = pad.stick_y;
+            state.substick_x = pad.substick_x;
+            state.substick_y = pad.substick_y;
+            state.trigger_left = pad.trigger_left;
+            state.trigger_right = pad.trigger_right;
         }
         const Uint32 now = SDL_GetTicks() - start_;
         static const bool trace = std::getenv("P2_PAD_TRACE") != nullptr;
@@ -373,21 +336,39 @@ private:
     SDL_Joystick* virtual_ = nullptr;
     SetValue set_button_ = nullptr, set_axis_ = nullptr, set_hat_ = nullptr;
     std::vector<RawPress> raw_;
-    bool trigger(SDL_GameControllerAxis axis) { return SDL_GameControllerGetAxis(pad_, axis) > 16000; }
-    void stick(SDL_GameControllerAxis ax, SDL_GameControllerAxis ay, int range, std::int8_t& x, std::int8_t& y) {
-        constexpr float deadzone = 8000.f;
-        float fx = SDL_GameControllerGetAxis(pad_, ax), fy = -float(SDL_GameControllerGetAxis(pad_, ay));
-        const float length = std::hypot(fx, fy);
-        if (length <= deadzone) {
-            x = y = 0;
-            return;
-        }
-        const float scale = std::min(1.f, (length - deadzone) / (32767.f - deadzone)) / length;
-        x = static_cast<std::int8_t>(std::lround(fx * scale * range));
-        y = static_cast<std::int8_t>(std::lround(fy * scale * range));
+    // Face buttons by their printed Nintendo labels, shoulders as L and R, either trigger as
+    // Z, sticks with a radial dead zone of 8000 to the console's 72 and 59.
+    static const starlet::host::GameCubeMapping& mapping() {
+        static const starlet::host::GameCubeMapping m = [] {
+            using starlet::host::bit;
+            using starlet::host::Input;
+            using Shape = starlet::host::StickResponse::Shape;
+            starlet::host::GameCubeMapping m;
+            m.a = bit(Input::east);
+            m.b = bit(Input::south);
+            m.x = bit(Input::north);
+            m.y = bit(Input::west);
+            m.start = bit(Input::start);
+            m.up = bit(Input::dpad_up);
+            m.down = bit(Input::dpad_down);
+            m.left = bit(Input::dpad_left);
+            m.right = bit(Input::dpad_right);
+            m.l = bit(Input::left_shoulder);
+            m.r = bit(Input::right_shoulder);
+            m.z = bit(Input::left_trigger) | bit(Input::right_trigger);
+            m.trigger_threshold = 16000;
+            m.trigger_left = {false, true};
+            m.trigger_right = {false, true};
+            m.main_stick = {Shape::radial, 8000, true, 32767.f, false, 72};
+            m.c_stick = {Shape::radial, 8000, true, 32767.f, false, 59};
+            return m;
+        }();
+        return m;
     }
-    SDL_GameController* pad_ = nullptr;
-    bool reported_missing_ = false;
+    starlet::host::Controllers pads_{1, [](const char* line) {
+                                         std::printf("%s\n", line);
+                                         std::fflush(stdout);
+                                     }};
     Uint32 heartbeat_ = 0;
     struct Press {
         Uint32 at, hold;
@@ -403,7 +384,7 @@ private:
 // the device queue ran dry.
 class AudioStats {
 public:
-    void sample(const p2::platform::SdlAudioOutput& output) {
+    void sample(const starlet::host::AudioOutput& output) {
         if (!enabled_) return;
         const Uint32 now = SDL_GetTicks();
         if (now - last_ < 5000) return;
@@ -413,17 +394,37 @@ public:
         std::printf("audio: %us blocks +%llu waits +%llu repeats +%llu waited %llu ms device empty +%llu\n", now / 1000,
                     (unsigned long long)(ai.completions - ai_.completions), (unsigned long long)(ai.waits - ai_.waits),
                     (unsigned long long)(ai.repeats - ai_.repeats), (unsigned long long)((ai.wait_us - ai_.wait_us) / 1000),
-                    (unsigned long long)(device.late - late_));
+                    (unsigned long long)(device.underruns - late_));
         std::fflush(stdout);
         ai_ = ai;
-        late_ = device.late;
+        late_ = device.underruns;
     }
 
 private:
-    const bool enabled_ = std::getenv("P2_AUDIO_STATS") != nullptr;
+    bool enabled_ = std::getenv("P2_AUDIO_STATS") != nullptr;
     Uint32 last_ = 0;
     p2::platform::AiStats ai_{};
     std::uint64_t late_ = 0;
+};
+
+// The AI DMA plays through Starlet's SDL output, which pulls on its own steady clock.
+class StarletAudio final : public p2::platform::AudioOutput {
+public:
+    void open(unsigned sample_rate, p2::platform::AudioPull pull, void* context) override {
+        p2::platform::host_allocation_scope host;
+        output.open_pull(sample_rate, pull, context);
+        const auto stats = output.stats();
+        // On a guest thread, where printf is the game's: stderr reaches the log.
+        if (stats.device)
+            std::fprintf(stderr, "Audio: %u Hz, %u-frame device buffer\n", stats.sample_rate, stats.device_frames);
+        else
+            std::fprintf(stderr, "Audio: no device (%s); the game runs silent\n", output.device_error().c_str());
+    }
+    void close() noexcept override {
+        p2::platform::host_allocation_scope host;
+        output.close();
+    }
+    starlet::host::AudioOutput output;
 };
 
 // The program list shipped beside the executable.
@@ -457,12 +458,11 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         for (; s.running && !s.lists_done; s = renderer.program_builder()) {
-            for (SDL_Event event; SDL_PollEvent(&event);)
-                if (event.type == SDL_QUIT) {
-                    std::printf("Exit requested by the frontend\n");
-                    std::fflush(nullptr);
-                    std::_Exit(0);
-                }
+            starlet::host::poll_events();
+            if (starlet::host::quit_requested()) {
+                std::printf("Exit requested by the frontend\n");
+                starlet::host::exit_now(0);
+            }
             const int done = static_cast<int>(std::int64_t(bar_width) * s.finished / s.to_build);
             glDisable(GL_SCISSOR_TEST);
             glClearColor(0, 0, 0, 1);
@@ -518,6 +518,10 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // The arena goes first, before the GPU driver and SDL map anything low.
     p2::platform::initialize_os(0);
     Display display;
+    // The frontend's SIGTERM: card writes in progress finish, then the process exits within 1 s.
+    starlet::host::install_quit_signals();
+    starlet::host::on_quit([] { p2::platform::finish_card_writes(std::chrono::milliseconds(400)); });
+    starlet::host::exit_after_quit(std::chrono::milliseconds(500));
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(display.window, &width, &height);
@@ -603,7 +607,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     p2::platform::initialize_dvd(gamedata);
     p2::platform::initialize_card(saves);
     p2::platform::set_video_presenter(p2::graphics::present);
-    static p2::platform::SdlAudioOutput audio;
+    static StarletAudio audio;
     p2::platform::set_audio_output(&audio);
 
     start_profiler();
@@ -637,18 +641,15 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
             std::fflush(nullptr);
             std::_Exit(0);
         }
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) {
-                std::printf("Exit requested by the frontend\n");
-                summarize();
-                write_profile();
-                std::fflush(nullptr);
-                std::_Exit(0);
-            }
+        starlet::host::poll_events();
+        if (starlet::host::quit_requested()) {
+            std::printf("Exit requested by the frontend\n");
+            summarize();
+            write_profile();
+            starlet::host::exit_now(0);
         }
         controller.sample();
-        audio_stats.sample(audio);
+        audio_stats.sample(audio.output);
         SDL_Delay(4);
     }
     std::printf("The game's main() returned\n");

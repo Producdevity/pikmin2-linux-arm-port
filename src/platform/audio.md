@@ -2,7 +2,7 @@
 
 The console's audio hardware, as JAudio drives it: the AI DMA (`audio_ai.cpp`),
 the DSP running JAudio's microcode (`audio_dsp.cpp`, decoding in `audio_wave.cpp`)
-and the handheld's output device (`sdl_audio_output.cpp`). Behaviour comes from
+and the handheld's output device (Starlet's `starlet::host::AudioOutput`). Behaviour comes from
 the decompilation's callers (JASDSPInterface, JASDSPChannel, JASChannel,
 JASAramStream, JASAiCtrl, JASAudioThread, dsp/*.c) and the user's JAudio2 DSP in
 the Galaxy port; the CPU does what the microcode does.
@@ -105,13 +105,16 @@ Selector 0 plays at 32028 Hz and 1 at 48043 Hz. The application binds an
 when the device fails to open, AIInit reports it and a host clock pulls silent
 blocks at the playback rate.
 
-## SDL output
+## Output
 
-`SdlAudioOutput` opens the default device in S16 stereo at the AI rate and feeds
-SDL's queue from a host thread: one 5 ms slice per tick on a steady clock, the
-queue holding the device buffer plus four slices. DMA completions stay evenly
-spaced when the device takes its whole buffer at once. System volume, mute and
-mixer settings stay as the firmware has them.
+The application binds `StarletAudio` (`src/application/host_app.cpp`), which plays
+the DMA through Starlet's `AudioOutput::open_pull` (Starlet's `src/host/host.md`):
+the default device in S16 stereo at the AI rate, one 5 ms slice pulled per tick
+on a steady clock, the queue holding the device buffer plus four slices, so DMA
+completions stay evenly spaced when the device takes its whole buffer at once.
+Without a device a silent clock pulls at the rate. System volume, mute and mixer
+settings stay as the firmware has them. `log.txt` gets one `Audio:` line with the
+rate and device buffer, or why no device opened.
 
 ## Build
 

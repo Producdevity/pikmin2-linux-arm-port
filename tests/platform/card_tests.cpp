@@ -1,4 +1,5 @@
-// Slot A is a GCI folder that keeps the card across mounts; slot B is empty.
+// Slot A is a GCI folder (Dolphin's <saves>/USA/Card A) that keeps the card across
+// mounts; slot B is empty.
 // Results follow the SDK; file bytes follow Dolphin's GCI folder format.
 #include "platform/card.hpp"
 #include "platform/guest_cpu.hpp"
@@ -150,7 +151,7 @@ void fresh_card() {
     expect_result(CARDCheck(0), CARD_RESULT_READY, "check");
     free_space(0, 251, 127, "empty card");
     expect_result(CARDGetSerialNo(0, &first_serial), CARD_RESULT_READY, "serial");
-    expect(!read_bytes(folder + "/card_state.txt").empty(), "card state file");
+    expect(!read_bytes(folder + "/card.txt").empty(), "card identity file");
 }
 
 // The created file's GCI header, as the SDK's CARDCreate fills the entry.
@@ -424,11 +425,11 @@ void gci_round_trip() {
 void full_directory() {
     const std::string full = root + "/full";
     p2::platform::initialize_card(full);
-    write_bytes(full + "/card_a/card_state.txt", {'j', 'u', 'n', 'k'});
+    write_bytes(full + "/USA/Card A/card.txt", {'j', 'u', 'n', 'k'});
     for (int i = 0; i < 128; ++i) {
         char file[16];
         std::snprintf(file, sizeof file, "f%03d", i);
-        write_bytes(full + "/card_a/01-GXXE-" + file + ".gci", other_game(file, 0x04));
+        write_bytes(full + "/USA/Card A/01-GXXE-" + file + ".gci", other_game(file, 0x04));
     }
     expect_result(CARDMount(0, &work_area, nullptr), CARD_RESULT_READY, "mount a full directory");
     free_space(0, 251 - 127, 0, "full directory");
@@ -442,9 +443,8 @@ void full_directory() {
 
 // A card in another encoding mounts as ENCODING; formatting empties it.
 void encoding_and_format() {
-    write_bytes(folder + "/card_state.txt", std::vector<u8>{'s', 'e', 'r', 'i', 'a', 'l', ' ', '0', '1', '2', '3', '4', '5',
-                                                           '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', '\n', 'e', 'n',
-                                                           'c', 'o', 'd', 'i', 'n', 'g', ' ', '1', '\n'});
+    const std::string japanese = "format_time 0123456789abcdef\nencoding 1\n";
+    write_bytes(folder + "/card.txt", std::vector<u8>(japanese.begin(), japanese.end()));
     const int files = count_suffix(folder, ".gci");
     p2::platform::initialize_card(saves);
     expect_result(CARDMount(0, &work_area, nullptr), CARD_RESULT_ENCODING, "mount a Japanese card");
@@ -494,7 +494,7 @@ int main() {
     }
     root = pattern;
     saves = root + "/SAVES";
-    folder = saves + "/card_a";
+    folder = saves + "/USA/Card A";
     p2::platform::initialize_os(std::size_t{4} << 20);
     const int result = p2::platform::run_main_thread(run_tests);
     chmod(folder.c_str(), 0700);

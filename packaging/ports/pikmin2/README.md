@@ -21,16 +21,17 @@ No game data is included. You need your own copy of Pikmin 2.
 
 ## Saves
 
-The memory card is the folder `pikmin2/saves/card_a`: each save file is one
-`.gci` file, as in Dolphin's GCI folder mode. Back it up by copying the folder.
+The memory card is the folder `pikmin2/saves/USA/Card A`, laid out like Dolphin's
+GCI folder: each save file is one `.gci` file. Back it up by copying the folder.
+Saves from earlier versions in `pikmin2/saves/card_a` move there on the first
+launch.
 
-To bring a save from Dolphin, export it as a `.gci` file (Tools > Memory Card
-Manager > Export) or copy it from Dolphin's `GC/USA/Card A` folder, then put it
-in `pikmin2/saves/card_a` before launching. Pikmin 2 keeps all three save slots
-in one file, so remove the port's own `01-GPVE-Pikmin2_SaveData.gci` first:
-with two copies the card keeps the first by name and `log.txt` names the one it
-skipped. To go back to Dolphin, copy the `.gci` file into its `Card A` folder or
-import it in the Memory Card Manager.
+To bring a save from Dolphin, copy the `.gci` file from Dolphin's
+`GC/USA/Card A` folder (or export it in Tools > Memory Card Manager) into
+`pikmin2/saves/USA/Card A` before launching. Pikmin 2 keeps all three save slots
+in one file, so remove the port's own `01-GPVE-Pikmin2_SaveData.gci` first: with
+two copies the card keeps the first by name and `log.txt` names the one it
+skipped. To go back to Dolphin, copy the `.gci` file into its `Card A` folder.
 
 ## Troubleshooting
 

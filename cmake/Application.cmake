@@ -10,7 +10,7 @@ add_custom_target(pikmin2_version_source
     BYPRODUCTS "${CMAKE_BINARY_DIR}/pikmin2_version.cpp")
 add_library(pikmin2_host_app STATIC src/application/host_app.cpp src/application/profiler.cpp)
 target_include_directories(pikmin2_host_app PRIVATE "${P2_SDL_INCLUDE_DIR}")
-target_link_libraries(pikmin2_host_app PUBLIC pikmin2_platform pikmin2_audio starlet::gx_gles "${P2_SDL_LIBRARY}" ${CMAKE_DL_LIBS})
+target_link_libraries(pikmin2_host_app PUBLIC pikmin2_platform pikmin2_audio starlet::gx_gles starlet::host "${P2_SDL_LIBRARY}" ${CMAKE_DL_LIBS})
 add_executable(pikmin2 src/application/main.cpp "${CMAKE_BINARY_DIR}/pikmin2_version.cpp")
 add_dependencies(pikmin2 pikmin2_version_source)
 target_include_directories(pikmin2 PRIVATE "${P2_SDL_INCLUDE_DIR}")
