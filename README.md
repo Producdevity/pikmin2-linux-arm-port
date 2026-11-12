@@ -4,7 +4,8 @@ A native Linux AArch64 port of Pikmin 2 for handhelds that run
 [PortMaster](https://portmaster.games). The game is
 [projectPiki/pikmin2](https://github.com/projectPiki/pikmin2), the decompilation
 of the GameCube game; this project supplies the console underneath it and draws
-with Starlet, the user's GameCube/Wii graphics layer. This project is not
+with [Starlet](https://github.com/Producdevity/starlet), a GameCube and Wii
+compatibility layer. This project is not
 affiliated with Nintendo.
 
 No game data is distributed. You need your own copy of Pikmin 2 (USA, game ID
@@ -17,9 +18,11 @@ In development; see [docs/status.md](docs/status.md).
 ## Source layout
 
 - `third_party/pikmin2`: the pinned decompilation, never edited.
+- `third_party/starlet`: Starlet, pinned to the revision the release was built with.
 - `patches/pikmin2`: the compatibility patch series, applied to a generated copy at build time.
-- `src/platform`: the console services (OS threads and interrupts, disc, video, controllers, ARAM).
-- `src/graphics`: the GX write-gather pipe and FIFO, and the GPU thread that runs Starlet.
+- `src/platform`: Pikmin 2's own console services; the SDK calls land in Starlet's modules
+  ([src/platform/README.md](src/platform/README.md)).
+- `src/graphics`: the GX calls that write the game's own GX state.
 - `src/compat/include`: native replacements for compiler builtins and the write-gather pipe.
 - `src/game`: port code that needs the game's own classes.
 - `src/setup`: `pikmin2-setup`, which extracts the disc image on the device with
@@ -36,13 +39,13 @@ overlay file data use `BE<T>` fields (`src/compat/include/native/big_endian.h`).
 
 ## Build
 
-Requirements: CMake 3.24+, Ninja, Python 3.9+, Clang and LLD, and Starlet with
-its `third_party/zstd` submodule (`-DP2_STARLET_DIR=/path/to/starlet`, default
-`third_party/starlet`).
+Requirements: CMake 3.24+, Ninja, Python 3.9+, Clang and LLD. Starlet comes in as the
+`third_party/starlet` submodule; `-DP2_STARLET_DIR=DIR` builds against another Starlet
+checkout instead.
 
 ```sh
-git submodule update --init
-cmake -S . -B build/host -G Ninja -DP2_STARLET_DIR=/path/to/starlet
+git submodule update --init --recursive
+cmake -S . -B build/host -G Ninja
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
@@ -51,9 +54,8 @@ Handheld build (aarch64 sysroot with SDL2 and GLES 3.1):
 
 ```sh
 cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake -DP2_SYSROOT=/path/to/sysroot \
-    -DP2_CLANG=clang -DP2_CLANGXX=clang++ -DP2_LLD=/path/to/ld.lld -DP2_GLES=ON \
-    -DP2_STARLET_DIR=/path/to/starlet
+    -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake -DP2_SYSROOT=SYSROOT \
+    -DP2_CLANG=clang -DP2_CLANGXX=clang++ -DP2_LLD=ld.lld -DP2_GLES=ON
 cmake --build build/aarch64 --target pikmin2 pikmin2-setup
 ```
 

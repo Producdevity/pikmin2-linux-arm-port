@@ -1,3 +1,6 @@
 [submodule "third_party/pikmin2"]
 	path = third_party/pikmin2
 	url = https://github.com/projectPiki/pikmin2.git
+[submodule "third_party/starlet"]
+	path = third_party/starlet
+	url = https://github.com/Producdevity/starlet.git
