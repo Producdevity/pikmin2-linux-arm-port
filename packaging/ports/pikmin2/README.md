@@ -1,7 +1,8 @@
 ## Notes
 
 Thanks to [projectPiki](https://github.com/projectPiki/pikmin2) and everyone who
-worked on the Pikmin 2 decompilation this port is built on.
+worked on the Pikmin 2 decompilation this port is built on. The game draws through
+[Starlet](https://github.com/Producdevity/starlet) (GPL-3.0).
 
 No game data is included. You need your own copy of Pikmin 2.
 
