@@ -10,7 +10,11 @@
 namespace p2::platform {
 namespace {
 
-constexpr std::size_t arena_capacity = std::size_t{52} << 20;
+#ifndef P2_ARENA_MIB
+#define P2_ARENA_MIB 52
+#endif
+// Instrumented (PGO training) builds pass a smaller P2_ARENA_MIB so their larger image still fits.
+constexpr std::size_t arena_capacity = std::size_t{P2_ARENA_MIB} << 20;
 constexpr std::size_t stack_pool_size = std::size_t{96} << 20;
 
 }

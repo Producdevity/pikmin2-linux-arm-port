@@ -434,6 +434,13 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
 // A debugger breakpoint for the end of a timed run (thread backtraces of a hang).
 __attribute__((noinline)) void run_time_over() { asm volatile(""); }
 
+// An instrumented build (-fprofile-generate, for PGO) writes its profile at exit; the exits here
+// end with _Exit, so they write it themselves. Other builds lack the symbol.
+extern "C" int __llvm_profile_write_file(void) __attribute__((weak));
+void write_instrumented_profile() {
+    if (__llvm_profile_write_file) __llvm_profile_write_file();
+}
+
 std::string argument(int argc, char** argv, int index, const char* fallback) {
     return index < argc ? argv[index] : fallback;
 }
@@ -465,7 +472,10 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     Display display;
     // The frontend's SIGTERM: card writes in progress finish, then the process exits within 1 s.
     starlet::host::install_quit_signals();
-    starlet::host::on_quit([] { starlet::card::finish_card_writes(std::chrono::milliseconds(400)); });
+    starlet::host::on_quit([] {
+        starlet::card::finish_card_writes(std::chrono::milliseconds(400));
+        write_instrumented_profile();
+    });
     starlet::host::exit_after_quit(std::chrono::milliseconds(500));
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     int width = 0, height = 0;
@@ -592,6 +602,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
             summarize();
             run_time_over();
             write_profile();
+            write_instrumented_profile();
             std::fflush(nullptr);
             std::_Exit(0);
         }

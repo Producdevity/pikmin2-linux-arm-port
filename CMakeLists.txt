@@ -10,6 +10,15 @@ find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 option(P2_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 # Probe builds only: P2_DEV game-state actions (src/dev). The package script refuses such builds.
 option(P2_DEV_TOOLS "Build the development state hooks" OFF)
+set(P2_PROFILE_USE "" CACHE FILEPATH
+  "Clang IR profile (.profdata) from an instrumented run of these sources, for profile-guided optimization")
+if(P2_PROFILE_USE)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR NOT EXISTS "${P2_PROFILE_USE}")
+    message(FATAL_ERROR "P2_PROFILE_USE needs Clang and an existing .profdata file")
+  endif()
+  # Code the profile never reached is optimized as before.
+  add_compile_options("-fprofile-use=${P2_PROFILE_USE}" -Wno-profile-instr-unprofiled)
+endif()
 if(P2_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
