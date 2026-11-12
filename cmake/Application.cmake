@@ -8,7 +8,7 @@ add_custom_target(pikmin2_version_source
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DVERSION=${PROJECT_VERSION}"
         "-DOUTPUT=${CMAKE_BINARY_DIR}/pikmin2_version.cpp" -P "${CMAKE_CURRENT_LIST_DIR}/WriteVersion.cmake"
     BYPRODUCTS "${CMAKE_BINARY_DIR}/pikmin2_version.cpp")
-add_library(pikmin2_host_app STATIC src/application/host_app.cpp src/application/profiler.cpp)
+add_library(pikmin2_host_app STATIC src/application/host_app.cpp)
 target_include_directories(pikmin2_host_app PRIVATE "${P2_SDL_INCLUDE_DIR}")
 target_link_libraries(pikmin2_host_app PUBLIC pikmin2_platform pikmin2_audio starlet::gx_gles starlet::gx_fifo starlet::ai starlet::card_sdk starlet::dvd starlet::pad starlet::host "${P2_SDL_LIBRARY}" ${CMAKE_DL_LIBS})
 if(P2_DEV_TOOLS)

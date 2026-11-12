@@ -2,7 +2,6 @@
 // the GPU thread, controller sampling on this thread, and the game's main() on
 // the guest CPU.
 #include "application/host_app.hpp"
-#include "application/profiler.hpp"
 #include "game/game_heap.hpp"
 #include "graphics/gx_bridge.hpp"
 #include "platform/memory.hpp"
@@ -15,6 +14,7 @@
 #include "starlet/card/sdk.hpp"
 #include "starlet/dvd/dvd.hpp"
 #include "starlet/gx/gles/renderer.hpp"
+#include "starlet/gx_fifo/frame_trace.hpp"
 #include "starlet/gx_fifo/gles_renderer.hpp"
 #include "starlet/gx_fifo/gpu.hpp"
 #include "starlet/gx_fifo/video.hpp"
@@ -22,6 +22,7 @@
 #include "starlet/host/quit.hpp"
 #include "starlet/os/crash_report.hpp"
 #include "starlet/os/os_core.hpp"
+#include "starlet/os/profiler.hpp"
 #include "starlet/os/guest_cpu.hpp"
 #include "starlet/os/thread_name.hpp"
 #include "starlet/pad/pad.hpp"
@@ -441,6 +442,20 @@ void write_instrumented_profile() {
     if (__llvm_profile_write_file) __llvm_profile_write_file();
 }
 
+// Development: P2_PROFILE (Starlet's profiler) and P2_FRAME_TRACE write into P2_CAPTURE_DIR.
+std::string capture_dir() {
+    const char* dir = std::getenv("P2_CAPTURE_DIR");
+    return dir ? dir : "/tmp";
+}
+void start_profiler() {
+    if (std::getenv("P2_FRAME_TRACE")) starlet::gx_fifo::start_frame_trace();
+    starlet::os::start_profiler("P2");
+}
+void write_profile() {
+    if (std::getenv("P2_FRAME_TRACE")) starlet::gx_fifo::write_frame_trace((capture_dir() + "/p2-frames.txt").c_str());
+    starlet::os::write_profile(capture_dir().c_str());
+}
+
 std::string argument(int argc, char** argv, int index, const char* fallback) {
     return index < argc ? argv[index] : fallback;
 }
@@ -524,7 +539,8 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     renderer.set_swap([&display] {
         captures.before_swap();
         SDL_GL_SwapWindow(display.window);
-        profile_frame();
+        starlet::gx_fifo::frame_event('W');
+        starlet::os::profile_frame();
     });
     SDL_GL_MakeCurrent(display.window, nullptr);
 
