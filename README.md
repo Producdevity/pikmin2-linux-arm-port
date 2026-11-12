@@ -97,6 +97,10 @@ the game's state through its own structures. `tools/package-portmaster.sh` refus
 | `story:ending` | Starting a file lands in Awakening Wood with the debt's Pokos, so the repay demo enters the debt-repaid ending: its movie, the staff roll and the results. |
 | `visit` | Every 20 s of play, move the leader next to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure, so their movies play; 15 s later hand that treasure to the pod or ship as carrying it there does. |
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licenses
 
 This project is licensed under the GNU General Public License v3.0; see
