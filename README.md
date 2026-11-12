@@ -96,3 +96,10 @@ the game's state through its own structures. `tools/package-portmaster.sh` refus
 | `story:C[:CAVE:FLOOR]` | Starting a file enters course C (1 Awakening Wood, 2 Perplexing Pool, 3 Wistful Wild) on a new day, or cave CAVE (`f_02`, `y_01`, `l_03`...) at 0-based FLOOR, after the game's own test setup (every course and Pikmin type). Purple and White Pikmin wait in the ship; the discovery and first-arrival movies stay unseen. |
 | `story:ending` | Starting a file lands in Awakening Wood with the debt's Pokos, so the repay demo enters the debt-repaid ending: its movie, the staff roll and the results. |
 | `visit` | Every 20 s of play, move the leader next to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure, so their movies play; 15 s later hand that treasure to the pod or ship as carrying it there does. |
+
+## Licenses
+
+This project is licensed under the GNU General Public License v3.0; see
+[LICENSE](LICENSE). The Pikmin 2 decompilation is CC0-1.0, Starlet is GPL-3.0, and
+the Zstandard decoder Starlet links is BSD-licensed; see
+[third-party notices](THIRD_PARTY_NOTICES.md).

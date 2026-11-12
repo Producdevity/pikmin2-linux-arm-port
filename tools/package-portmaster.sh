@@ -42,7 +42,8 @@ sed -n 's/^extern const char pikmin2_port_version\[\] = "\(.*\)";$/\1/p' "$build
 [ -s "$port/pikmin2/VERSION" ] || { echo "no version in $build/pikmin2_version.cpp" >&2; exit 1; }
 [ -z "${PROGRAM_LIST:-}" ] || cp "$PROGRAM_LIST" "$port/pikmin2/programs.list"
 mkdir "$port/pikmin2/licenses"
-cp "$root/third_party/pikmin2/LICENSE.MD" "$port/pikmin2/licenses/LICENSE.pikmin2.txt"
+cp "$root/LICENSE" "$port/pikmin2/licenses/LICENSE.pikmin2.txt"
+cp "$root/third_party/pikmin2/LICENSE.MD" "$port/pikmin2/licenses/LICENSE.projectpiki.txt"
 starlet=$(sed -n 's/^P2_STARLET_DIR:PATH=//p' "$build/CMakeCache.txt")
 [ -f "$starlet/LICENSE" ] || { echo "no Starlet LICENSE in $starlet" >&2; exit 1; }
 cp "$starlet/LICENSE" "$port/pikmin2/licenses/LICENSE.starlet.txt"

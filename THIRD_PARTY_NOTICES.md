@@ -7,7 +7,7 @@ Pikmin 2: https://github.com/projectPiki/pikmin2. Its CC0-1.0 dedication is
 retained in `third_party/pikmin2/LICENSE.MD`. The exact source revision is
 recorded in the submodule and `third_party/pikmin2.lock.json`; the port's changes
 to it are the patches in `patches/pikmin2`. The PortMaster package ships the
-dedication as `licenses/LICENSE.pikmin2.txt`.
+dedication as `licenses/LICENSE.projectpiki.txt`.
 
 Game data is user supplied and is not covered by the decompilation's dedication.
 
