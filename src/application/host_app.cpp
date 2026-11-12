@@ -511,6 +511,11 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // treasure model would not draw.
     limits.direct.fractional_viewport = starlet::gx::FractionalViewport::round;
     limits.direct.program_cache = shadercache;
+    // EFB copy destinations are section-heap buffers that the heap hands out again after the
+    // section ends; JKRDecompressFromDVDToAram fills such memory with the CPU and then sends it
+    // to ARAM, which would otherwise write a dead copy's texels over it. On the R36S cave
+    // stamps cost no measurable frame time.
+    limits.direct.stamp_resident_copies = true;
     // Programs missing during play (Starlet GlesDirectLimits). On muos_35-h from an empty cache,
     // two normal-priority workers and a GL-thread link after 50 ms, at most every 250 ms, skipped
     // 4.5 times fewer draws than Starlet's defaults with similar long frames.
