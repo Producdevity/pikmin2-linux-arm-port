@@ -6,10 +6,11 @@ endif()
 add_library(pikmin2_headers INTERFACE)
 target_include_directories(pikmin2_headers SYSTEM INTERFACE
     "${CMAKE_SOURCE_DIR}/src/compat/include"
+    "${P2_STARLET_DIR}/include"
     "${PIKMIN2_SOURCE_DIR}/include/stl"
     "${PIKMIN2_SOURCE_DIR}/include")
 target_compile_definitions(pikmin2_headers INTERFACE VERSION_GPVE01 PIKMIN2_NATIVE=1)
-# MWCC's char is signed. Pointers stay below 4 GiB (src/platform/low_memory.hpp),
+# MWCC's char is signed. Pointers stay below 4 GiB (src/platform/memory.hpp),
 # so the game's pointer-to-u32 casts keep their value; -fms-extensions accepts them.
 target_compile_options(pikmin2_headers INTERFACE
     -fsigned-char -fms-extensions -Wno-microsoft-cast

@@ -1,25 +1,34 @@
 # Console services
 
-The game's SDK calls land here. Everything runs under one rule: game code runs
-on guest threads, one at a time, as on the console's single CPU.
+The game's SDK calls land in Starlet's SDK-level modules (Starlet's `src/os/os.md`
+and the module notes beside it); this port provides what is Pikmin 2's own.
 
-- `guest_cpu`: OS threads, messages, mutexes, conditions and interrupts. Guest
-  threads are host threads that take turns by Dolphin OS priority; a switch
-  happens inside an OS call (block, wake of a higher priority, yield) or at a
-  checkpoint that finds an interrupt pending. Hardware interrupts come from host
-  service threads through `raise_interrupt` and run on a dedicated interrupt
-  thread that outranks every OS priority while the running thread has
-  interrupts enabled.
-- `os_core`: arena, time base (40.5 MHz ticks), calendar, alarms (timer thread
-  raising interrupts), reports, cache maintenance (reported to the GX caches),
-  console settings and reset.
-- `low_memory`: the game arena and guest stacks below 512 MiB.
-- `host_allocation`: global operator new/delete; guest threads allocate from the
-  game's current JKRHeap, everything else from malloc.
-- `dvd`: the disc's file system over `gamedata/`, with reads completing as
+From Starlet:
+
+- `starlet::os`: OS threads, messages, mutexes, conditions, interrupts, time,
+  alarms, reports, cache maintenance, reset, game memory, the routing of
+  `operator new` to the game's heap, and crash reports.
+- `starlet::dvd`: the disc's file system over `gamedata/`, reads completing as
   interrupts from a drive thread.
-- `video`: the 59.94 Hz retrace interrupt, frame buffer latching and callbacks.
-- `pad`: controller state published by the application's input sampling.
-- `aram`: 16 MiB ARAM and its DMA engine.
+- `starlet::gx_fifo`: the GX write-gather pipe, FIFO and synchronization on a GPU
+  thread with Starlet's renderer, and the VI retrace.
+- `starlet::pad`, `starlet::ar`, `starlet::ai`: controller state published by the
+  application's input sampling, 16 MiB of ARAM and its DMA, the audio DMA.
+- `starlet::card_sdk`: the memory card (Starlet's `src/card/card.md`), slot A in
+  `saves/USA/Card A`.
+
+Here:
+
+- `memory`: the game arena (52 MiB of the executable's zero-initialized data below
+  the GX's 64 MiB), the guest stack pool and the boot state for GPVE01, handed to
+  `starlet::os`; and `OSInitAlloc` as JKRHeap uses it.
+- `audio_dsp`, `audio_wave`: the DSP running JAudio's microcode (`audio.md`).
 - `thp`: the SDK's THP movie decoder: baseline JPEG video frames into the GX I8
   Y/U/V tiles the player draws, and THP ADPCM audio.
+- `links`: the serial and Game Boy Advance link calls (a controller in port 1, no
+  Game Boy Advance).
+- `msl_runtime`: C library behaviour the game depends on where the host's differs.
+- `../graphics/gx_port.cpp`: the GX calls that write through the decompilation's
+  own `__GXData`, which `starlet::gx_fifo` leaves to the port.
+- `../compat/include/native/`: Starlet's compat headers under the names the
+  patches include.

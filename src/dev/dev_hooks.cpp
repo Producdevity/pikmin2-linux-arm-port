@@ -21,7 +21,7 @@
 //              the collection movie.
 #include "dev/dev_hooks.hpp"
 
-#include "platform/host_allocation.hpp"
+#include "starlet/os/host_allocation.hpp"
 
 #include "System.h"
 #include "Game/Data.h"
@@ -282,7 +282,7 @@ void visit(Visit& v) {
 void on_pad_read() {
     // PADRead runs on a guest thread, whose allocations come from the game's current
     // JKRHeap; these strings outlive that heap.
-    p2::platform::host_allocation_scope host;
+    starlet::os::host_allocation_scope host;
     static const Actions actions = parse();
     static bool challenge_announced = false, sunset_announced = false;
     static std::string last_report;

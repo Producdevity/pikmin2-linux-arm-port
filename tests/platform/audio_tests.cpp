@@ -1,13 +1,13 @@
-// The audio layer against synthetic channel blocks: wave decoding, resampling,
-// gains, filters, effect lines, the DSP frame protocol and AI DMA pacing.
-#include "platform/aram.hpp"
-#include "platform/audio_ai.hpp"
+// JAudio's DSP against synthetic channel blocks: wave decoding, resampling, gains,
+// filters, effect lines and the DSP frame protocol. The AI DMA is starlet::ai's (its tests/ai).
 #include "platform/audio_dsp.hpp"
 #include "platform/audio_wave.hpp"
-#include "platform/guest_cpu.hpp"
-#include "platform/os_core.hpp"
 
-#include "Dolphin/ai.h"
+#include "starlet/ar/ar.hpp"
+#include "starlet/os/game_memory.hpp"
+#include "starlet/os/guest_cpu.hpp"
+#include "starlet/os/os_core.hpp"
+
 #include "Dolphin/dsp.h"
 #include "Dolphin/os.h"
 #include "JSystem/JAudio/DSP.h"
@@ -23,13 +23,8 @@
 
 using namespace p2::platform;
 
-// ARAM as src/platform/aram.cpp provides it to the DSP.
-namespace p2::platform {
-std::uint8_t* aram_memory() {
-    static std::vector<std::uint8_t> memory(16u << 20);
-    return memory.data();
-}
-std::size_t aram_bytes() { return 16u << 20; }
+namespace {
+std::uint8_t* aram_memory() { return starlet::ar::memory(); }
 }
 
 namespace {
@@ -594,72 +589,6 @@ u16 DSP_CreateMap2(u32 group) { return active_map(group); }
 
 namespace {
 
-// AI DMA: blocks latch at the end of the previous one and raise the interrupt.
-class ManualOutput final : public AudioOutput {
-public:
-    void open(unsigned rate, AudioPull p, void* c) override {
-        sample_rate = rate;
-        pull = p;
-        context = c;
-    }
-    void close() noexcept override { pull = nullptr; }
-    unsigned sample_rate = 0;
-    AudioPull pull = nullptr;
-    void* context = nullptr;
-};
-ManualOutput manual;
-
-OSMessageQueue ai_queue;
-OSMessage ai_messages[8];
-std::atomic<int> ai_interrupts{0};
-
-void dma_callback() {
-    ++ai_interrupts;
-    OSSendMessage(&ai_queue, reinterpret_cast<OSMessage>(std::uintptr_t{1}), OS_MESSAGE_NOBLOCK);
-}
-
-std::vector<s16> pull_frames(std::size_t frames) {
-    std::vector<s16> out(frames * 2);
-    std::thread([&] { manual.pull(manual.context, out.data(), frames); }).join();
-    return out;
-}
-
-void ai_dma() {
-    OSInitMessageQueue(&ai_queue, ai_messages, 8);
-    AIInit(nullptr);
-    expect_eq<unsigned>(manual.sample_rate, 32028, "AI opens the device at 32 kHz");
-    expect_eq<u32>(AIGetDSPSampleRate(), 0, "AI starts at the 32 kHz selector");
-    AIRegisterDMACallback(dma_callback);
-    // Blocks of 560 frames, as JASDriver programs them; samples are right channel first.
-    alignas(32) static s16 a[1120], b[1120];
-    for (unsigned i = 0; i < 560; ++i) {
-        a[i * 2] = s16(i);
-        a[i * 2 + 1] = s16(-int(i));
-        b[i * 2] = s16(1000 + i);
-        b[i * 2 + 1] = s16(-1000 - int(i));
-    }
-    ai_init_dma(a, sizeof a);
-    AIStartDMA();
-    ai_init_dma(b, sizeof b);
-    auto out = pull_frames(500);
-    expect(out[0] == 0 && out[2] == -1 && out[3] == 1, "AI plays left then right");
-    expect_eq<int>(ai_interrupts.load(), 0, "no interrupt inside a block");
-    out = pull_frames(100);
-    expect(out[120] == -1000 && out[121] == 1000, "the programmed block follows");
-    OSMessage message;
-    OSReceiveMessage(&ai_queue, &message, OS_MESSAGE_BLOCK);
-    expect_eq<int>(ai_interrupts.load(), 1, "one interrupt per finished block");
-    // Nothing programmed in time: the block repeats after a bounded wait.
-    out = pull_frames(560);
-    OSReceiveMessage(&ai_queue, &message, OS_MESSAGE_BLOCK);
-    expect(out[1040] == -1000 && out[1041] == 1000, "an unprogrammed DMA replays its block");
-    const auto stats = ai_stats();
-    expect(stats.completions == 2 && stats.repeats == 1 && stats.frames == 1160, "AI completions, repeats and frames");
-    AIStopDMA();
-    out = pull_frames(10);
-    expect(std::all_of(out.begin(), out.end(), [](s16 v) { return v == 0; }), "a stopped DMA plays silence");
-}
-
 int run_tests() {
     make_tables();
     wave_decoding();
@@ -675,16 +604,18 @@ int run_tests() {
     filters();
     effect_line();
     frame_protocol();
-    ai_dma();
     return failures;
 }
 
 }
 
 int main() {
-    initialize_os(std::size_t{4} << 20);
-    set_audio_output(&manual);
-    const int result = run_main_thread(run_tests);
+    static std::vector<unsigned char> arena(std::size_t{4} << 20);
+    starlet::os::set_arena(arena.data(), arena.size());
+    const std::uintptr_t hints[] = {0x10000000, 0x20000000, 0x30000000};
+    starlet::os::set_stack_pool(std::size_t{64} << 20, 0x40000000, hints, 3);
+    starlet::os::initialize_os({});
+    const int result = starlet::os::run_main_thread(run_tests);
     std::printf("%s\n", result ? "audio: failures" : "audio: ok");
     std::fflush(stdout);
     std::_Exit(result ? 1 : 0);

@@ -1,6 +1,6 @@
 # Audio
 
-The console's audio hardware, as JAudio drives it: the AI DMA (`audio_ai.cpp`),
+The console's audio hardware, as JAudio drives it: the AI DMA (Starlet's `starlet::ai`),
 the DSP running JAudio's microcode (`audio_dsp.cpp`, decoding in `audio_wave.cpp`)
 and the handheld's output device (Starlet's `starlet::host::AudioOutput`). Behaviour comes from
 the decompilation's callers (JASDSPInterface, JASDSPChannel, JASChannel,
@@ -91,35 +91,20 @@ reverb there as well as to the main buses, and the fold into stereo is unknown),
 other DSP commands and mails the callback leaves unread. Protocol violations
 (commands before DspBoot, groups out of order, a frame inside a frame) abort.
 
-## AI
+## AI and output
 
-`AIInitDMA` copies the block it programs. When the playing block finishes, the
-DMA latches the programmed block and raises the AI interrupt, which calls the DMA
-callback; JASAudioThread then programs the block after it. If nothing new is
-programmed within 12 ms of a block's end, the DMA replays the last programmed
-block, as the hardware does when software is late; `ai_stats` counts these. DMA
-samples are right channel first and are swapped for the device.
-
-Selector 0 plays at 32028 Hz and 1 at 48043 Hz. The application binds an
-`AudioOutput` with `set_audio_output` before the game starts AI. Without one, or
-when the device fails to open, AIInit reports it and a host clock pulls silent
-blocks at the playback rate.
-
-## Output
-
-The application binds `StarletAudio` (`src/application/host_app.cpp`), which plays
-the DMA through Starlet's `AudioOutput::open_pull` (Starlet's `src/host/host.md`):
-the default device in S16 stereo at the AI rate, one 5 ms slice pulled per tick
-on a steady clock, the queue holding the device buffer plus four slices, so DMA
-completions stay evenly spaced when the device takes its whole buffer at once.
-Without a device a silent clock pulls at the rate. System volume, mute and mixer
-settings stay as the firmware has them. `log.txt` gets one `Audio:` line with the
-rate and device buffer, or why no device opened.
+The audio DMA is Starlet's `starlet::ai` (Starlet's `src/ai/ai.md`): a block finishing
+latches the programmed one and raises the AI interrupt, an unprogrammed block replays
+after 12 ms, selector 0 plays at 32028 Hz and 1 at 48043 Hz, and AIInit opens
+Starlet's SDL output in pull mode (5 ms slices on a steady clock). Without a device a
+silent clock paces the DMA and `log.txt` says why. System volume, mute and mixer
+settings stay as the firmware has them. Development: `P2_AUDIO_STATS` prints the
+DMA's blocks, waits and repeats every 5 s; `P2_AUDIO_CAPTURE=path` records what it
+plays.
 
 ## Build
 
 `cmake/Audio.cmake` builds `pikmin2_audio`; the game links it with
 `pikmin2_platform`. The DSP replaces the decompilation's `dspproc.c`, `dsptask.c`,
 `osdsp.c` and `osdsp_task.c`. `pikmin2_audio_tests` checks decoding, resampling,
-gains, filters, effect lines, the frame protocol and DMA pacing with synthetic
-tables.
+gains, filters, effect lines and the frame protocol with synthetic tables.

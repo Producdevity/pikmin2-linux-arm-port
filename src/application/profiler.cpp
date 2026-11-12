@@ -11,8 +11,8 @@
 // P2_FRAME_STATS prints a histogram of presentation intervals every 10 s.
 #include "application/profiler.hpp"
 
-#include "platform/thread_name.hpp"
-#include "platform/frame_trace.hpp"
+#include "starlet/gx_fifo/frame_trace.hpp"
+#include "starlet/os/thread_name.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -100,6 +100,7 @@ void on_sample(int, siginfo_t*, void* context) {
 }
 
 void start_profiler() {
+    if (std::getenv("P2_FRAME_TRACE")) starlet::gx_fifo::start_frame_trace();
 #if defined(__linux__)
     const char* rate = std::getenv("P2_PROFILE");
     if (!rate || samples) return;
@@ -127,7 +128,7 @@ void start_profiler() {
             }
         }
         std::thread([hz, prefixes] {
-            p2::platform::name_thread("p2-profiler");
+            starlet::os::name_thread("p2-profiler");
             const pid_t pid = getpid(), me = pid_t(syscall(SYS_gettid));
             std::unordered_map<pid_t, bool> chosen;
             auto wanted = [&](pid_t tid) {
@@ -169,7 +170,11 @@ void start_profiler() {
 }
 
 void write_profile() {
-    p2::platform::write_frame_trace();
+    // Development: P2_FRAME_TRACE (started in start_profiler) writes P2_CAPTURE_DIR/p2-frames.txt.
+    if (std::getenv("P2_FRAME_TRACE")) {
+        const char* dir = std::getenv("P2_CAPTURE_DIR");
+        starlet::gx_fifo::write_frame_trace((std::string(dir ? dir : "/tmp") + "/p2-frames.txt").c_str());
+    }
 #if defined(__linux__)
     if (!samples) return;
     itimerval off{};
@@ -214,7 +219,7 @@ void write_profile() {
 }
 
 void profile_frame() {
-    p2::platform::frame_event('W');
+    starlet::gx_fifo::frame_event('W');
     static const bool stats = std::getenv("P2_FRAME_STATS") != nullptr;
     if (!samples && !stats) return;
     timespec now{};

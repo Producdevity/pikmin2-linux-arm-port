@@ -30,7 +30,7 @@ ASCII, each of `"*:<>?\|%`, and a final `.` or space written as `%XX`
 map back uniquely. On the USA disc this affects 14 developer files with
 Shift-JIS names: 10 under `user/` and four `gameConfig.ini` variants at the
 root. Starlet's `host_name()` and `FileTable::host_path()` define the mapping;
-the runtime's DVD services (`src/platform/dvd.cpp`) use the same `FileTable`
+the runtime's DVD services (Starlet's `starlet::dvd`) use the same `FileTable`
 to open a file by its FST entry.
 
 GAMEFILES_DIR must hold exactly one `.rvz`, `.wia`, `.iso` or `.gcm` image.

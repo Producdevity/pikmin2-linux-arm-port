@@ -5,26 +5,32 @@
 #include "application/profiler.hpp"
 #include "game/game_heap.hpp"
 #include "graphics/gx_bridge.hpp"
-#include "platform/audio_ai.hpp"
-#include "platform/card.hpp"
-#include "platform/crash_report.hpp"
-#include "platform/dvd.hpp"
-#include "platform/guest_cpu.hpp"
-#include "platform/host_allocation.hpp"
-#include "platform/os_core.hpp"
-#include "platform/pad.hpp"
-#include "platform/video.hpp"
-#include "platform/thread_name.hpp"
+#include "platform/memory.hpp"
+#if P2_DEV_TOOLS
+#include "dev/dev_hooks.hpp"
+#endif
 
+#include "starlet/ai/ai.hpp"
+#include "starlet/card/card.hpp"
+#include "starlet/card/sdk.hpp"
+#include "starlet/dvd/dvd.hpp"
 #include "starlet/gx/gles/renderer.hpp"
-#include "starlet/host/audio_output.hpp"
+#include "starlet/gx_fifo/gles_renderer.hpp"
+#include "starlet/gx_fifo/gpu.hpp"
+#include "starlet/gx_fifo/video.hpp"
 #include "starlet/host/controllers.hpp"
 #include "starlet/host/quit.hpp"
+#include "starlet/os/crash_report.hpp"
+#include "starlet/os/os_core.hpp"
+#include "starlet/os/guest_cpu.hpp"
+#include "starlet/os/thread_name.hpp"
+#include "starlet/pad/pad.hpp"
 
 #include <GLES3/gl31.h>
 #include <SDL.h>
 
 #include <dlfcn.h>
+#include <sys/stat.h>
 #include <execinfo.h>
 #include <link.h>
 #include <ucontext.h>
@@ -47,80 +53,10 @@ extern const char pikmin2_port_version[];
 
 namespace {
 
-// A fatal signal logs where it happened as offsets into each module and the function
-// names the package's symbol table gives, with the executable's build ID, so a player's
-// log.txt names the failure and maps onto the unstripped build.
-char build_id[41];
-
-using p2::platform::report_hex;
-using p2::platform::report_text;
-
-void report_frame(const char* label, std::uintptr_t address) { p2::platform::report_frames(label, &address, 1); }
-
-std::atomic<bool> reporting{false};
-
-void fatal_signal(int signal, siginfo_t* info, void* context) {
-    // One report: a thread that faults while another reports waits for the process to end.
-    if (reporting.exchange(true))
-        for (;;) pause();
-    const char number[] = {char('0' + signal / 10 % 10), char('0' + signal % 10), 0};
-    report_text("pikmin2: fatal signal ");
-    report_text(number[0] == '0' ? number + 1 : number);
-    report_text(" at 0x");
-    report_hex(reinterpret_cast<std::uintptr_t>(info->si_addr));
-    report_text(", build ");
-    report_text(build_id);
-    report_text("\n");
-#if defined(__aarch64__)
-    const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
-    // brk #0x550b is -fsanitize-trap=return: decompiled code with no return statement.
-    if (signal == SIGTRAP && *reinterpret_cast<const std::uint32_t*>(registers.pc) == 0xd42aa160u)
-        report_text("  a decompiled function ended without returning its value\n");
-    report_frame("  pc ", registers.pc);
-    report_frame("  lr ", registers.regs[30]);
-#else
-    (void)context;
-#endif
-    void* frames[48];
-    const int count = backtrace(frames, 48);
-    std::uintptr_t addresses[48];
-    for (int i = 0; i < count; ++i) addresses[i] = reinterpret_cast<std::uintptr_t>(frames[i]);
-    p2::platform::report_frames("  at ", addresses, std::size_t(count));
-    p2::platform::report_game_messages();
-    // The default action, so the launcher still sees the signal.
-    std::signal(signal, SIG_DFL);
-    raise(signal);
-}
-
-__attribute__((constructor(101))) void report_fatal_signals() {
-    dl_iterate_phdr([](dl_phdr_info* module, std::size_t, void*) {
-        for (int i = 0; i < module->dlpi_phnum; ++i) {
-            const auto& header = module->dlpi_phdr[i];
-            if (header.p_type != PT_NOTE) continue;
-            auto* note = reinterpret_cast<const unsigned char*>(module->dlpi_addr + header.p_vaddr);
-            const auto* end = note + header.p_memsz;
-            while (note + sizeof(ElfW(Nhdr)) <= end) {
-                const auto* entry = reinterpret_cast<const ElfW(Nhdr)*>(note);
-                const auto* desc = note + sizeof(*entry) + ((entry->n_namesz + 3) & ~3u);
-                if (entry->n_type == NT_GNU_BUILD_ID && entry->n_namesz == 4 && !std::memcmp(note + sizeof(*entry), "GNU", 4))
-                    for (unsigned j = 0; j < entry->n_descsz && j < 20; ++j) std::snprintf(build_id + 2 * j, 3, "%02x", desc[j]);
-                note = desc + ((entry->n_descsz + 3) & ~3u);
-            }
-        }
-        return 1;  // The executable comes first.
-    }, nullptr);
-    void* warm[1];
-    backtrace(warm, 1);  // Loads the unwinder now rather than inside the handler.
-    static char alternate[65536];
-    stack_t stack{};
-    stack.ss_sp = alternate;
-    stack.ss_size = sizeof(alternate);
-    sigaltstack(&stack, nullptr);
-    struct sigaction action{};
-    action.sa_sigaction = fatal_signal;
-    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
-    for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT}) sigaction(signal, &action, nullptr);
-}
+// A fatal signal logs where it happened (starlet::os crash report), with the executable's build
+// ID, so a player's log.txt names the failure and maps onto the unstripped build. Installed before
+// main, which prints the build ID.
+__attribute__((constructor(101))) void report_fatal_signals() { starlet::os::install_fatal_signal_report("pikmin2"); }
 
 struct Display {
     SDL_Window* window = nullptr;
@@ -231,7 +167,7 @@ public:
     void sample() {
         pads_.update();
         drive_virtual_pad();
-        p2::platform::PadState state;
+        starlet::pad::PadState state;
         const auto pad = starlet::host::to_gamecube(pads_.state(0), mapping());
         if (pad.connected) {
             state.connected = true;
@@ -263,8 +199,8 @@ public:
                     state.substick_y = press.c_y;
                 }
             }
-        p2::platform::publish_pad(0, state);
-        for (unsigned channel = 1; channel < 4; ++channel) p2::platform::publish_pad(channel, {});
+        starlet::pad::publish(0, state);
+        for (unsigned channel = 1; channel < 4; ++channel) starlet::pad::publish(channel, {});
     }
 
 private:
@@ -384,48 +320,57 @@ private:
 // the device queue ran dry.
 class AudioStats {
 public:
-    void sample(const starlet::host::AudioOutput& output) {
+    void sample() {
         if (!enabled_) return;
         const Uint32 now = SDL_GetTicks();
         if (now - last_ < 5000) return;
         last_ = now;
-        const auto ai = p2::platform::ai_stats();
-        const auto device = output.stats();
+        const auto ai = starlet::ai::stats();
         std::printf("audio: %us blocks +%llu waits +%llu repeats +%llu waited %llu ms device empty +%llu\n", now / 1000,
                     (unsigned long long)(ai.completions - ai_.completions), (unsigned long long)(ai.waits - ai_.waits),
                     (unsigned long long)(ai.repeats - ai_.repeats), (unsigned long long)((ai.wait_us - ai_.wait_us) / 1000),
-                    (unsigned long long)(device.underruns - late_));
+                    (unsigned long long)(ai.output.underruns - ai_.output.underruns));
         std::fflush(stdout);
         ai_ = ai;
-        late_ = device.underruns;
     }
 
 private:
     bool enabled_ = std::getenv("P2_AUDIO_STATS") != nullptr;
     Uint32 last_ = 0;
-    p2::platform::AiStats ai_{};
-    std::uint64_t late_ = 0;
+    starlet::ai::Stats ai_{};
 };
 
-// The AI DMA plays through Starlet's SDL output, which pulls on its own steady clock.
-class StarletAudio final : public p2::platform::AudioOutput {
-public:
-    void open(unsigned sample_rate, p2::platform::AudioPull pull, void* context) override {
-        p2::platform::host_allocation_scope host;
-        output.open_pull(sample_rate, pull, context);
-        const auto stats = output.stats();
-        // On a guest thread, where printf is the game's: stderr reaches the log.
-        if (stats.device)
-            std::fprintf(stderr, "Audio: %u Hz, %u-frame device buffer\n", stats.sample_rate, stats.device_frames);
-        else
-            std::fprintf(stderr, "Audio: no device (%s); the game runs silent\n", output.device_error().c_str());
+// Earlier releases kept slot A in <saves>/card_a with a card_state.txt; it becomes Dolphin's
+// folder for the USA disc, where starlet::card keeps it.
+void adopt_old_card(const std::string& saves) {
+    const std::string old = saves + "/card_a", folder = starlet::card::folder_for(saves, starlet::card::Region::usa, 0);
+    struct stat info {};
+    if (stat(old.c_str(), &info) != 0 || stat(folder.c_str(), &info) == 0) return;
+    mkdir((saves + "/USA").c_str(), 0755);
+    if (std::rename(old.c_str(), folder.c_str()) == 0) {
+        std::remove((folder + "/card_state.txt").c_str());
+        std::printf("Memory card: moved %s to %s\n", old.c_str(), folder.c_str());
     }
-    void close() noexcept override {
-        p2::platform::host_allocation_scope host;
-        output.close();
+}
+
+// Development switches of the GPU thread: P2_GPU_STATS (counters every 300 retraces),
+// P2_EFB_DUMP=R1,R2,... (the EFB at those retraces into P2_CAPTURE_DIR; needs P2_INLINE_GL),
+// P2_GX_TRACE=N and P2_GX_TRACE_FROM=R (the state of N draws from retrace R on).
+starlet::gx_fifo::Diagnostics gpu_diagnostics() {
+    starlet::gx_fifo::Diagnostics d;
+    d.stats = std::getenv("P2_GPU_STATS") != nullptr;
+    for (const char* p = std::getenv("P2_EFB_DUMP"); p && *p;) {
+        char* end = nullptr;
+        const unsigned long value = std::strtoul(p, &end, 10);
+        if (end == p) break;
+        d.efb_dumps.push_back(unsigned(value));
+        p = *end == ',' ? end + 1 : end;
     }
-    starlet::host::AudioOutput output;
-};
+    if (const char* dir = std::getenv("P2_CAPTURE_DIR")) d.capture_dir = dir;
+    if (const char* n = std::getenv("P2_GX_TRACE")) d.trace_draws = std::atoi(n);
+    if (const char* r = std::getenv("P2_GX_TRACE_FROM")) d.trace_from = unsigned(std::atoi(r));
+    return d;
+}
 
 // The program list shipped beside the executable.
 std::string shipped_program_list() {
@@ -516,11 +461,11 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     const std::string saves = argument(argc, argv, 2, "saves");
     const std::string shadercache = argument(argc, argv, 3, "shadercache");
     // The arena goes first, before the GPU driver and SDL map anything low.
-    p2::platform::initialize_os(0);
+    p2::platform::initialize_memory();
     Display display;
     // The frontend's SIGTERM: card writes in progress finish, then the process exits within 1 s.
     starlet::host::install_quit_signals();
-    starlet::host::on_quit([] { p2::platform::finish_card_writes(std::chrono::milliseconds(400)); });
+    starlet::host::on_quit([] { starlet::card::finish_card_writes(std::chrono::milliseconds(400)); });
     starlet::host::exit_after_quit(std::chrono::milliseconds(500));
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     int width = 0, height = 0;
@@ -573,9 +518,12 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     });
     SDL_GL_MakeCurrent(display.window, nullptr);
 
-    p2::graphics::GpuSetup gpu;
-    gpu.renderer = &renderer;
-    gpu.efb_height = limits.efb.height;
+    static starlet::gx_fifo::GlesBackend backend(renderer);
+    starlet::gx_fifo::GpuSetup gpu;
+    gpu.renderer = &backend;
+    gpu.efb = limits.efb;
+    gpu.flush_dirty_state = p2::graphics::flush_dirty_state;
+    gpu.diagnostics = gpu_diagnostics();
     // Development: P2_INLINE_GL runs GL on the GPU thread itself instead of a submission thread.
     static const bool inline_gl = std::getenv("P2_INLINE_GL") != nullptr;
     gpu.start = [&] {
@@ -587,7 +535,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
         renderer.adopt_thread();
         renderer.start_submission([] {},
                                   [&display] {
-                                      p2::platform::name_thread("p2-gl");
+                                      starlet::os::name_thread("p2-gl");
                                       SDL_GL_MakeCurrent(display.window, display.gl);
                                   },
                                   [&display] { SDL_GL_MakeCurrent(display.window, nullptr); });
@@ -599,16 +547,22 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
         w = drawable_width;
         h = drawable_height;
     };
-    p2::graphics::start_gpu(gpu);
+    starlet::gx_fifo::start_gpu(gpu);
 
     // MEM1: 24 MiB on the console. Native objects are larger, so the arena takes
     // what lies between the executable and the GX's 64 MiB limit.
     p2::game::install_game_heap();
-    p2::platform::initialize_dvd(gamedata);
-    p2::platform::initialize_card(saves);
-    p2::platform::set_video_presenter(p2::graphics::present);
-    static StarletAudio audio;
-    p2::platform::set_audio_output(&audio);
+    starlet::dvd::initialize({{gamedata + "/sys", {gamedata + "/files"}}});
+    adopt_old_card(saves);
+    starlet::card::initialize_cards(saves);
+    // Development: P2_AUDIO_CAPTURE records what the audio DMA plays to that WAV file,
+    // P2_GAME_LOG prints the game's OSReport text.
+    if (const char* path = std::getenv("P2_AUDIO_CAPTURE")) starlet::ai::set_capture(path);
+    starlet::os::set_game_log(std::getenv("P2_GAME_LOG") != nullptr);
+    starlet::gx_fifo::set_video_presenter(starlet::gx_fifo::present);
+#if P2_DEV_TOOLS
+    starlet::pad::set_read_hook(p2::dev::on_pad_read);
+#endif
 
     start_profiler();
     AudioStats audio_stats;
@@ -616,8 +570,8 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     controller.sample();
     std::atomic<bool> game_returned{false};
     std::thread guest([&] {
-        p2::platform::name_thread("p2-guest-main");
-        p2::platform::run_main_thread(guest_main);
+        starlet::os::name_thread("p2-guest-main");
+        starlet::os::run_main_thread(guest_main);
         game_returned = true;
     });
     guest.detach();
@@ -649,13 +603,13 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
             starlet::host::exit_now(0);
         }
         controller.sample();
-        audio_stats.sample(audio.output);
+        audio_stats.sample();
         SDL_Delay(4);
     }
     std::printf("The game's main() returned\n");
     return 0;
 }
 
-const char* build_id() { return ::build_id; }
+const char* build_id() { return starlet::os::build_id(); }
 
 }

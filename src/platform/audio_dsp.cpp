@@ -2,13 +2,13 @@
 // protocol of JAudio's DSP driver, and voice decoding, resampling, filtering,
 // mixing and effect lines over the channel blocks in main memory.
 #include "platform/audio_dsp.hpp"
-#include "platform/low_memory.hpp"
-
-#include "platform/aram.hpp"
 #include "platform/audio_wave.hpp"
-#include "platform/guest_cpu.hpp"
-#include "platform/host_allocation.hpp"
-#include "platform/thread_name.hpp"
+
+#include "starlet/ar/ar.hpp"
+#include "starlet/os/game_memory.hpp"
+#include "starlet/os/guest_cpu.hpp"
+#include "starlet/os/host_allocation.hpp"
+#include "starlet/os/thread_name.hpp"
 
 #include "Dolphin/dsp.h"
 #include "Dolphin/os.h"
@@ -207,8 +207,8 @@ void store(Block& block, const Voice& v) {
 }
 
 const std::uint8_t* aram_at(u32 address, u32 bytes) {
-    if (std::uint64_t(address) + bytes > aram_bytes()) return nullptr;
-    return aram_memory() + address;
+    if (std::uint64_t(address) + bytes > starlet::ar::bytes()) return nullptr;
+    return starlet::ar::memory() + address;
 }
 
 // A wave voice's source. setWaveInfo folds an AFC start offset into the base
@@ -742,7 +742,7 @@ public:
     void start() {
         std::lock_guard<std::mutex> lock(mutex_);
         if (thread_.joinable()) return;
-        host_allocation_scope host;
+        starlet::os::host_allocation_scope host;
         thread_ = std::thread([this] { run(); });
         thread_.detach();
     }
@@ -791,7 +791,7 @@ private:
     };
 
     void run() {
-        p2::platform::name_thread("p2-dsp");
+        starlet::os::name_thread("p2-dsp");
         for (;;) {
             Command command;
             {
@@ -855,7 +855,7 @@ private:
             mails_.push(mail);
             ++stats_.mails;
         }
-        raise_interrupt(deliver_mail);
+        starlet::os::raise_interrupt(deliver_mail);
     }
 
     std::mutex mutex_;
@@ -880,7 +880,7 @@ private:
 
 Dsp& dsp_unit() {
     static Dsp* unit = [] {
-        host_allocation_scope host;
+        starlet::os::host_allocation_scope host;
         return new Dsp;
     }();
     return *unit;
@@ -907,7 +907,7 @@ bool release_pending = false;
 
 template <class T>
 T* guest_pointer(u32 address) {
-    return static_cast<T*>(p2::platform::hardware_to_native(address, 1));
+    return static_cast<T*>(starlet::os::hardware_to_native(address, 1));
 }
 
 // The DSP interrupt for one mail: the callback reads it.

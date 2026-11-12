@@ -11,8 +11,8 @@
 // level shift before the truncating, saturating store to u8.
 #include "platform/thp.hpp"
 
-#include "platform/guest_cpu.hpp"
-#include "platform/os_core.hpp"
+#include "starlet/os/guest_cpu.hpp"
+#include "starlet/os/os_core.hpp"
 
 #include "Dolphin/os.h"
 #include "native/big_endian.h"
@@ -403,7 +403,7 @@ struct Decoder {
                 }
             }
             // Interrupts preempt the console's decoder thread.
-            checkpoint();
+            starlet::os::checkpoint();
         }
         return nullptr;
     }
@@ -489,9 +489,9 @@ s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work
     }
     // The SDK's locked-cache DMA wrote the planes to memory, behind the data cache.
     const std::size_t luma = std::size_t(decoder.width) * decoder.height;
-    report_cpu_write(tileY, luma);
-    report_cpu_write(tileU, luma / 4);
-    report_cpu_write(tileV, luma / 4);
+    starlet::os::report_cpu_write(tileY, luma);
+    starlet::os::report_cpu_write(tileU, luma / 4);
+    starlet::os::report_cpu_write(tileV, luma / 4);
     return 0;
 }
 
