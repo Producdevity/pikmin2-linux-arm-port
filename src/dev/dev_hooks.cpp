@@ -111,8 +111,10 @@ void day_two(bool& announced) {
     if (!Game::gameSystem || !Game::gameSystem->mTimeMgr || !Game::playData || Game::gameSystem->mTimeMgr->mDayCount != 0) return;
     Game::gameSystem->mTimeMgr->mDayCount = 1;
     // Every real day 2 follows the Red Onion's discovery; the day-end results list one
-    // counter pair per discovered colour and expect at least one.
+    // counter pair per discovered colour and expect at least one. Pellet Posies cycle through
+    // met colours only and spin forever when none is met.
     Game::playData->setContainer(Game::Red);
+    Game::playData->setMeetPikmin(Game::Red);
     if (!announced) {
         std::printf("dev: day 1 counts as day 2 with the Red Onion found (Go to Sunset allowed)\n");
         announced = true;
