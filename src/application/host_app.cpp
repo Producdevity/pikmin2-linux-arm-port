@@ -131,6 +131,13 @@ void save() {
     std::lock_guard<std::mutex> guard(lock);
     if (spo_config_dirty()) spo_config_save();
 }
+// The game's frame rate, from the game thread. The overlay colours its counter against it.
+void target_fps(unsigned fps) {
+    static unsigned reported = 0;
+    if (!active || fps == reported) return;
+    std::lock_guard<std::mutex> guard(lock);
+    if (spo_target_fps_set(fps) == SPO_OK) reported = fps;
+}
 // A safe point: the menu is closed and drained. A failed save is not retried until the next change.
 void save_when_closed() {
     static bool failed = false;
@@ -154,6 +161,7 @@ void init() {}
 void handle(const SDL_Event&) {}
 bool captured() { return false; }
 void frame(int, int) {}
+void target_fps(unsigned) {}
 void save() {}
 void save_when_closed() {}
 void shutdown() {}
@@ -733,4 +741,17 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
 
 const char* build_id() { return starlet::os::build_id(); }
 
+}
+
+// waitForTick's arguments (JFWDisplay.cpp) are the game's own pacing: a tick length, or retraces of
+// the 59.94 Hz VI when the tick length is 0 (System::setFrameRate).
+void p2_report_frame_rate(std::uint32_t tick_rate, std::uint16_t retraces) {
+    constexpr std::uint64_t timer_clock = 162000000 / 4;
+    unsigned fps = 0;
+    if (tick_rate != 0) {
+        fps = static_cast<unsigned>((timer_clock + tick_rate / 2) / tick_rate);
+    } else {
+        fps = 60 / (retraces == 0 ? 1 : retraces);
+    }
+    if (fps != 0) overlay::target_fps(fps);
 }

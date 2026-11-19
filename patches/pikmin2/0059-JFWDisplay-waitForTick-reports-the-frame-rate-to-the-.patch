@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] JFWDisplay: waitForTick reports the frame rate to the port
+
+---
+diff --git a/src/JSystem/JFramework/JFWDisplay.cpp b/src/JSystem/JFramework/JFWDisplay.cpp
+--- a/src/JSystem/JFramework/JFWDisplay.cpp
++++ b/src/JSystem/JFramework/JFWDisplay.cpp
+@@ -192,6 +192,7 @@
+ void JFWThreadAlarmHandler(OSAlarm* alarm, OSContext* context);
+ void JFWGXAbortAlarmHandler(OSAlarm* alarm, OSContext* context);
+ void waitForTick(u32, u16);
++void p2_report_frame_rate(u32 tickRate, u16 retraces);
+ void diagnoseGpHang();
+ 
+ /**
+@@ -457,6 +458,7 @@
+  */
+ void waitForTick(u32 sleepTime, u16 msgTime)
+ {
++	p2_report_frame_rate(sleepTime, msgTime);
+ 	if (sleepTime != 0) {
+ 		static bool init;
+ 		static s64 nextTick = OSGetTime();
