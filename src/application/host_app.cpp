@@ -5,6 +5,7 @@
 #include "game/game_heap.hpp"
 #include "graphics/gx_bridge.hpp"
 #include "platform/memory.hpp"
+#include "platform/second_screen_status.hpp"
 #if P2_DEV_TOOLS
 #include "dev/dev_hooks.hpp"
 #endif
@@ -31,6 +32,7 @@
 #include <SDL.h>
 #ifdef PORT_HAS_OVERLAY
 #include <spo.h>
+#include "second_screen/view.hpp"
 #endif
 
 #include <dlfcn.h>
@@ -48,6 +50,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -94,10 +97,53 @@ namespace overlay {
 std::mutex lock;
 bool active = false;
 
+std::unique_ptr<p2::second_screen::View> screen_view;
+bool touch_tracked = false;
+std::uint32_t touch_finger = 0;
+// A status the game stopped publishing (title, file select, world map, day end) blanks the screen.
+constexpr std::uint64_t status_lifetime_ns = 1000000000;
+
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
 
+void draw_screen(const spo_screen_info* info, void*) {
+    p2::second_screen::Status status;
+    screen_view->draw(info->width, info->height, p2::second_screen::current(status) ? &status : nullptr);
+}
+// Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the map.
+void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, void*) {
+    if (phase == SPO_TOUCH_DOWN && !touch_tracked) {
+        touch_tracked = true;
+        touch_finger = finger;
+    }
+    if (!touch_tracked || finger != touch_finger) return;
+    if (phase == SPO_TOUCH_UP) touch_tracked = false;
+    screen_view->touch(phase != SPO_TOUCH_UP, std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f));
+    spo_screen_invalidate();
+}
+void redraw_screen() { spo_screen_invalidate(); }
+
+// The pause menu's radar page on a second display, when the device has one.
+void open_second_screen(const std::string& gamedata) {
+    screen_view = std::make_unique<p2::second_screen::View>(gamedata);
+    spo_screen_desc desc{};
+    desc.struct_size = sizeof desc;
+    desc.draw = draw_screen;
+    desc.touch = touch_screen;
+    desc.max_hz = 30;
+    const spo_result result = spo_screen_open(&desc);
+    if (result != SPO_OK) {
+        screen_view.reset();
+        if (result != SPO_UNSUPPORTED) std::printf("Second screen: not opened (%d)\n", int(result));
+        return;
+    }
+    p2::second_screen::open(redraw_screen);
+    spo_screen_info info{};
+    info.struct_size = sizeof info;
+    if (spo_screen_info_get(&info) == SPO_OK) std::printf("Second screen: %ux%u\n", info.width, info.height);
+}
+
 // The GL context current on the calling thread.
-void init() {
+void init(const std::string& gamedata) {
     mkdir("conf", 0755);
     spo_config config{};
     config.struct_size = sizeof config;
@@ -109,6 +155,7 @@ void init() {
     const spo_result result = spo_init(&config);
     active = result == SPO_OK;
     if (!active) std::printf("Overlay: unavailable (%d)\n", int(result));
+    if (active) open_second_screen(gamedata);
 }
 void handle(const SDL_Event& event) {
     if (!active) return;
@@ -124,6 +171,7 @@ bool captured() {
 void frame(int width, int height) {
     if (!active) return;
     std::lock_guard<std::mutex> guard(lock);
+    if (screen_view) p2::second_screen::expire(status_lifetime_ns);
     spo_frame(std::uint32_t(width), std::uint32_t(height));
 }
 void save() {
@@ -153,11 +201,14 @@ void save_when_closed() {
 void shutdown() {
     if (!active) return;
     std::lock_guard<std::mutex> guard(lock);
+    p2::second_screen::open(nullptr);
     spo_shutdown();
+    // Its vertex array belongs to the screen's context, which is gone; the process is exiting.
+    screen_view.release();
     active = false;
 }
 #else
-void init() {}
+void init(const std::string&) {}
 void handle(const SDL_Event&) {}
 bool captured() { return false; }
 void frame(int, int) {}
@@ -584,7 +635,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     });
     starlet::host::exit_after_quit(std::chrono::milliseconds(500));
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
-    overlay::init();
+    overlay::init(gamedata);
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(display.window, &width, &height);
     drawable_width = width;

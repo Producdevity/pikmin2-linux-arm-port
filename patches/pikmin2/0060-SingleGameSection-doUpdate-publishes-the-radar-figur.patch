@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] SingleGameSection: doUpdate publishes the radar figures to
+ the second screen
+
+---
+diff --git a/src/plugProjectKandoU/singleGameSection.cpp b/src/plugProjectKandoU/singleGameSection.cpp
+--- a/src/plugProjectKandoU/singleGameSection.cpp
++++ b/src/plugProjectKandoU/singleGameSection.cpp
+@@ -32,6 +32,11 @@
+ #include "PikiAI.h"
+ #include "nans.h"
+ 
++namespace Game {
++struct SingleGameSection;
++}
++void p2_second_screen_publish(Game::SingleGameSection* section);
++
+ namespace Game {
+ 
+ static const u32 padding[]    = { 0, 0, 0 };
+@@ -326,6 +331,7 @@
+ 		mIsMainActive = false;
+ 	}
+ 
++	p2_second_screen_publish(this);
+ 	return mIsMainActive;
+ }
+ 

@@ -10,7 +10,9 @@ add_library(pikmin2_platform STATIC
     src/platform/links.cpp
     src/platform/msl_runtime.cpp
     src/graphics/gx_port.cpp
-    src/game/game_heap.cpp)
+    src/game/game_heap.cpp
+    src/game/second_screen_publish.cpp
+    src/platform/second_screen_status.cpp)
 if(P2_DEV_TOOLS)
     target_sources(pikmin2_platform PRIVATE src/dev/dev_hooks.cpp)
     target_compile_definitions(pikmin2_platform PRIVATE P2_DEV_TOOLS=1)
