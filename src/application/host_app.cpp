@@ -152,6 +152,7 @@ void init(const std::string& gamedata) {
     config.config_path = "conf/overlay.ini";
     config.port_name = "Pikmin 2";
     config.port_version = pikmin2_port_version;
+    config.port_author = "Producdevity";
     const spo_result result = spo_init(&config);
     active = result == SPO_OK;
     if (!active) std::printf("Overlay: unavailable (%d)\n", int(result));
