@@ -13,9 +13,6 @@ REPLACED_LIBS = {
 # GX modules that program hardware registers; src/graphics implements them.
 REPLACED_OBJECTS = {
     "Dolphin/gx/GXFifo.c", "Dolphin/gx/GXMisc.c",
-    # JAudio's DSP driver talks to the DSP's mailbox; src/platform/audio_dsp.cpp replaces it.
-    "JSystem/JAudio/dsp/dspproc.c", "JSystem/JAudio/dsp/dsptask.c",
-    "JSystem/JAudio/dsp/osdsp.c", "JSystem/JAudio/dsp/osdsp_task.c",
 }
 
 

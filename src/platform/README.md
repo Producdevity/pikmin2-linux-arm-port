@@ -24,7 +24,7 @@ Here:
 - `memory`: the game arena (52 MiB of the executable's zero-initialized data below
   the GX's 64 MiB), the guest stack pool and the boot state for GPVE01, handed to
   `starlet::os`; and `OSInitAlloc` as JKRHeap uses it.
-- `audio_dsp`, `audio_wave`: the DSP running JAudio's microcode (`audio.md`).
+- `audio_dsp`: the SDK's DSP calls over Starlet's model of the game's microcode (`audio.md`).
 - `links`: the serial and Game Boy Advance link calls (a controller in port 1, no
   Game Boy Advance).
 - `msl_runtime`: C library behaviour the game depends on where the host's differs.
