@@ -13,7 +13,8 @@ GPVE01) as an RVZ, WIA or ISO image.
 
 ## Status
 
-In development; see [docs/status.md](docs/status.md).
+In development. The [release notes](https://github.com/Producdevity/pikmin2-linux-arm-port/releases)
+list what works, the tested devices and the known issues.
 
 ## Source layout
 
