@@ -3,10 +3,9 @@
 A native Linux AArch64 port of Pikmin 2 for handhelds that run
 [PortMaster](https://portmaster.games). The game is
 [projectPiki/pikmin2](https://github.com/projectPiki/pikmin2), the decompilation
-of the GameCube game; this project supplies the console underneath it and draws
-with [Starlet](https://github.com/Producdevity/starlet), a GameCube and Wii
-compatibility layer. This project is not
-affiliated with Nintendo.
+of the GameCube game. This project adds the system services it needs and draws
+it with [Starlet](https://github.com/Producdevity/starlet), a GameCube and Wii
+compatibility layer. It is not affiliated with Nintendo.
 
 No game data is distributed. You need your own copy of Pikmin 2 (USA, game ID
 GPVE01) as an RVZ, WIA or ISO image.
