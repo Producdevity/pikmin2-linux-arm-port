@@ -12,13 +12,16 @@
 //              FLOOR (0-based) with 30 Pikmin of each onion colour, after the game's own test
 //              setup (all courses and Pikmin types), with Purple and White Pikmin in the ship;
 //              story:ending lands in Awakening Wood with the debt's Pokos, so the repay demo
-//              enters the ending (movie, staff roll, results); see the patch to singleGS_FileSelect.cpp.
+//              enters the ending (movie, staff roll, results); story:map opens the world map with
+//              every area open; see the patch to singleGS_FileSelect.cpp.
 //   visit      every 20 s of play (game time outside cutscenes) moves the leader next to the
 //              next of: the Titan Dweevil, each White or Purple Candypop Bud, the nearest
 //              treasure (none beside the Titan, which carries its own), so their discovery
 //              movies trigger; 15 s after the treasure it is
 //              handed to the pod or ship as a carried treasure is (InteractSuck), which plays
 //              the collection movie.
+//   squad      three seconds into play, gather every Pikmin on the field around the leader,
+//              filled up to 100, 20 of each colour in flower, and call them.
 #include "dev/dev_hooks.hpp"
 
 #include "starlet/os/host_allocation.hpp"
@@ -27,6 +30,7 @@
 #include "Game/Data.h"
 #include "Game/GameSystem.h"
 #include "Game/PikiContainer.h"
+#include "Game/PikiMgr.h"
 #include "Game/TimeMgr.h"
 #include "Game/Piki.h"
 #include "Game/gamePlayData.h"
@@ -41,6 +45,7 @@
 #include "Game/Entities/ItemOnyon.h"
 #include "Game/Entities/Pom.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -62,6 +67,14 @@ extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
         std::fflush(stdout);
         return true;
     }
+    if (!std::strncmp(at, "map", 3)) {
+        *course = -2;
+        *floor = 0;
+        cave[0] = 0;
+        std::printf("dev: story start on the world map\n");
+        std::fflush(stdout);
+        return true;
+    }
     char cave_name[8] = {};
     int c = 0, f = 0;
     const int fields = std::sscanf(at, "%d:%4[a-z0-9_]:%d", &c, cave_name, &f);
@@ -78,7 +91,7 @@ namespace p2::dev {
 namespace {
 
 struct Actions {
-    bool challenge = false, sunset = false, report = false, visit = false;
+    bool challenge = false, sunset = false, report = false, visit = false, squad = false;
 };
 
 Actions parse() {
@@ -90,6 +103,7 @@ Actions parse() {
     a.sunset = s.find(",sunset,") != std::string::npos;
     a.report = s.find(",report,") != std::string::npos;
     a.visit = s.find(",visit,") != std::string::npos;
+    a.squad = s.find(",squad,") != std::string::npos;
     return a;
 }
 
@@ -279,6 +293,37 @@ void visit(Visit& v) {
         }
     }
 }
+
+void squad(float& seconds) {
+    if (seconds < 0.0f || !in_play() || !Game::pikiMgr) return;
+    seconds += sys->mDeltaTime;
+    if (seconds < 3.0f) return;
+    seconds = -1.0f;
+    Game::Navi* navi = leader();
+    const Vector3f from = navi->getPosition();
+    std::vector<Game::Piki*> pikis;
+    Iterator<Game::Piki> all(Game::pikiMgr);
+    CI_LOOP(all) if ((*all)->isAlive()) pikis.push_back(*all);
+    const std::size_t found = pikis.size();
+    while (pikis.size() < 100) {
+        Game::Piki* piki = Game::pikiMgr->birth();
+        if (!piki) break;
+        piki->init(nullptr);
+        pikis.push_back(piki);
+    }
+    for (std::size_t i = 0; i < pikis.size(); ++i) {
+        const float angle = 0.5f * float(i), distance = 20.0f + 0.8f * float(i);
+        Vector3f at(from.x + distance * std::sin(angle), from.y, from.z + distance * std::cos(angle));
+        if (Game::mapMgr) at.y = Game::mapMgr->getMinY(at);
+        pikis[i]->setPosition(at, false);
+        pikis[i]->changeShape(int(i % 5));
+        pikis[i]->changeHappa(Game::Flower);
+        Game::InteractFue call(navi, false, true);
+        pikis[i]->stimulate(call);
+    }
+    std::printf("dev: squad of %zu at %.0f %.0f %.0f, %zu of them already on the field\n", pikis.size(), from.x, from.y, from.z, found);
+    std::fflush(stdout);
+}
 }
 
 void on_pad_read() {
@@ -298,6 +343,8 @@ void on_pad_read() {
         report_movie_state();
     }
     if (actions.visit) visit(visits);
+    static float squad_seconds = 0.0f;
+    if (actions.squad) squad(squad_seconds);
 }
 
 }

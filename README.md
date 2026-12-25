@@ -72,7 +72,7 @@ The game reads these environment variables; the shipped launcher sets none of th
 | `P2_GPU_STATS` | GPU counters every 300 retraces, including draws skipped while their program builds, program waits by duration and GL-thread links of missing programs. |
 | `P2_AUDIO_STATS` | DMA refill waits, replays and empty device queues every 5 s. |
 | `P2_AUDIO_CAPTURE=file.wav` | Record what the audio output plays. |
-| `P2_PROFILE=Hz` | Sample every thread's program counter by CPU time into `p2-profile.txt` at exit. |
+| `P2_PROFILE=Hz` | Sample every thread's program counter by CPU time into `profile.txt` at exit. |
 | `P2_PROFILE_WALL` | With `P2_PROFILE`, sample by wall-clock time instead, so waiting threads show too. |
 | `P2_PROFILE_FROM=s` | With `P2_PROFILE`, keep samples from s seconds after start (the buffer holds 262144). |
 | `P2_PROFILE_THREADS=prefix,...` | With `P2_PROFILE_WALL`, sample only threads whose names start so; the dump also marks each presentation. |
@@ -97,7 +97,9 @@ the game's state through its own structures. `tools/package-portmaster.sh` refus
 | `report` | Print the day, Pokos, Onion Pikmin, story flags and play time whenever they change. |
 | `story:C[:CAVE:FLOOR]` | Starting a file enters course C (1 Awakening Wood, 2 Perplexing Pool, 3 Wistful Wild) on a new day, or cave CAVE (`f_02`, `y_01`, `l_03`...) at 0-based FLOOR, after the game's own test setup (every course and Pikmin type). Purple and White Pikmin wait in the ship; the discovery and first-arrival movies stay unseen. |
 | `story:ending` | Starting a file lands in Awakening Wood with the debt's Pokos, so the repay demo enters the debt-repaid ending: its movie, the staff roll and the results. |
+| `story:map` | Starting a file opens the world map with every area open. |
 | `visit` | Every 20 s of play, move the leader next to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure, so their movies play; 15 s later hand that treasure to the pod or ship as carrying it there does. |
+| `squad` | Three seconds into play, gather the Pikmin on the field around the leader, filled up to 100, 20 of each colour in flower, and call them. |
 
 ## Contributing
 
