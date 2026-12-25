@@ -59,4 +59,5 @@
 0058-FileSelect-probe-story-starts-keep-10-Purple-and-Whi.patch
 0059-JFWDisplay-waitForTick-reports-the-frame-rate-to-the-.patch
 0060-SingleGameSection-doUpdate-publishes-the-radar-figur.patch
+0061-System-a-slow-frame-no-longer-counts-as-a-CPU-lock.patch
 0063-Kabuto-creature-parameters-load-from-their-own-list.patch

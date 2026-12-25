@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] System: a slow frame no longer counts as a CPU lock
+
+The game stops itself ("CPU LOCKED!") when no frame ends for 480 retraces, 8 seconds.
+The port logs one line instead.
+
+---
+diff --git a/src/sysGCU/system.cpp b/src/sysGCU/system.cpp
+--- a/src/sysGCU/system.cpp
++++ b/src/sysGCU/system.cpp
+@@ -292,6 +292,14 @@ void retraceCallback(u32)
+ 		sys->mCpuRetraceCount = 0;
+ 	}
+ 
++#ifdef PIKMIN2_NATIVE
++	// Once per stall: a frame can take 8 seconds on a slow card or a busy host.
++	if ((int)sys->mCpuLockCount > 0 && sys->mCpuRetraceCount == sys->mCpuLockCount + 1) {
++		printf("No frame ended for %u retraces (limit %u)\n", sys->mCpuRetraceCount, sys->mCpuLockCount);
++		fflush(stdout);
++	}
++	return;
++#endif
+ 	if ((int)sys->mCpuLockCount > 0 && (int)sys->mCpuRetraceCount > (int)sys->mCpuLockCount) {
+ 		sUseABXCommand = false;
+ 		OSReport("cpuLockCount %d retraceCount %d\n", sys->mCpuLockCount, sys->mCpuRetraceCount);
