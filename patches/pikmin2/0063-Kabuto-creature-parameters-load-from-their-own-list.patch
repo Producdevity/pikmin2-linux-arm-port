@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] Kabuto: creature parameters load from their own list
+
+The original casts the whole object to its first member. Native objects start with the vtable
+pointer, so the cast read unrelated memory as the list and the parameters kept their defaults.
+
+---
+diff --git a/include/Game/Entities/Kabuto.h b/include/Game/Entities/Kabuto.h
+--- a/include/Game/Entities/Kabuto.h
++++ b/include/Game/Entities/Kabuto.h
+@@ -133,7 +133,7 @@
+ 
+ 	virtual void read(Stream& stream) // _08 (weak)
+ 	{
+-		((Parameters*)this)->read(stream);
++		mCreatureProps.mProps.read(stream);
+ 		mGeneral.read(stream);
+ 		mKabutoParms.read(stream);
+ 	}
