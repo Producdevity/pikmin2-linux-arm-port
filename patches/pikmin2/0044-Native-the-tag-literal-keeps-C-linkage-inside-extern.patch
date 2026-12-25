@@ -12,10 +12,9 @@ diff --git a/include/types.h b/include/types.h
 index 6b74ba474..3d895b7c6 100644
 --- a/include/types.h
 +++ b/include/types.h
-@@ -136,7 +136,7 @@ typedef u16 wchar_t;
- // MWCC packs character constants of up to eight characters into 64 bits
- // ('Nchallen' == 0x4E6368616C6C656E); clang keeps only four. Longer ones are
- // written "Nchallen"_tag natively, with the same value.
+@@ -136,6 +136,6 @@ typedef u16 wchar_t;
+ // MWCC packs up to eight characters into 64 bits; clang keeps four, so longer constants are written
+ // "Nchallen"_tag.
 -constexpr unsigned long long operator""_tag(const char* text, size_t length)
 +extern "C++" constexpr unsigned long long operator""_tag(const char* text, size_t length)
  {

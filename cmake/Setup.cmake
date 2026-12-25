@@ -1,7 +1,6 @@
-# pikmin2-setup prepares gamedata/ from the user's disc image on the device.
 get_filename_component(p2_setup_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-# The supported main.dol is the one the pinned decomp builds byte-identically.
+# The main.dol that the pinned decompilation builds byte-identically.
 set(p2_setup_dol_sha1_file "${p2_setup_root}/third_party/pikmin2/config/GPVE01/build.sha1")
 if(NOT EXISTS "${p2_setup_dol_sha1_file}")
     message(FATAL_ERROR "third_party/pikmin2 is missing; run git submodule update --init third_party/pikmin2")

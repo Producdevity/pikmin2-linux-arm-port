@@ -395,7 +395,7 @@ index fbe93a543..16e72661c 100644
  	}
 +
 +#ifdef PIKMIN2_NATIVE
-+	// The entries are big-endian in the AAF; this copy is the game's own, and SoundInfo is also built by game code, so convert once.
++	// SoundInfo is also built by game code, so convert once, here.
 +	for (u32 offset = 0x50; offset + sizeof(SoundInfo) <= dataSize; offset += sizeof(SoundInfo)) {
 +		SoundInfo* info = (SoundInfo*)&mAddress[offset];
 +		info->mFlag     = p2_native::from_big_endian(info->mFlag);
@@ -432,12 +432,11 @@ index 6da43d894..1ca11522e 100644
  	P2ASSERTLINE(56, aafPtr);
  	P2ASSERTLINE(57, !mBankData);
  
-@@ -67,10 +67,17 @@ void BankMgr::setBankData(u32* data)
+@@ -67,10 +67,16 @@ void BankMgr::setBankData(u32* data)
  	count      = (count / 3) * 12 + 4;
  	u8* wsdata = new (JASDram, 0x20) u8[count];
  	if (wsdata) {
 +#ifdef PIKMIN2_NATIVE
-+		// The AAF words are big-endian; the game's copy holds native (offset, size, index) entries.
 +		for (u32 i = 0; i < count; i += 4) {
 +			*(u32*)(wsdata + i) = read_be<u32>(aafData + i);
 +		}
@@ -450,7 +449,7 @@ index 6da43d894..1ca11522e 100644
  	}
  	mBankData = (PSInstData*)wsdata;
  
-@@ -90,7 +97,7 @@ void BankMgr::setBankData(u32* data)
+@@ -90,7 +96,7 @@ void BankMgr::setBankData(u32* data)
   */
  void BankMgr::setWsData(u32* data)
  {
@@ -459,12 +458,11 @@ index 6da43d894..1ca11522e 100644
  	P2ASSERTLINE(89, aafPtr);
  	P2ASSERTLINE(90, !mWsData);
  
-@@ -103,10 +110,17 @@ void BankMgr::setWsData(u32* data)
+@@ -103,10 +109,16 @@ void BankMgr::setWsData(u32* data)
  	count      = (count / 3) * 12 + 4;
  	u8* wsdata = new (JASDram, 0x20) u8[count];
  	if (wsdata) {
 +#ifdef PIKMIN2_NATIVE
-+		// The AAF words are big-endian; the game's copy holds native (offset, size, index) entries.
 +		for (u32 i = 0; i < count; i += 4) {
 +			*(u32*)(wsdata + i) = read_be<u32>(aafData + i);
 +		}
@@ -477,7 +475,7 @@ index 6da43d894..1ca11522e 100644
  	}
  	mWsData = (PSInstData*)wsdata;
  
-@@ -157,11 +171,18 @@ void BankMgr::init()
+@@ -157,11 +169,18 @@ void BankMgr::init()
  
  	if (mWsData) {
  		for (u8 i = 0; i < mWaveBankNum; i++) {
@@ -496,7 +494,7 @@ index 6da43d894..1ca11522e 100644
  		}
  	}
  
-@@ -169,10 +190,17 @@ void BankMgr::init()
+@@ -169,10 +188,17 @@ void BankMgr::init()
  
  	if (mBankData) {
  		for (u8 i = 0; i < mInstBankNum; i++) {

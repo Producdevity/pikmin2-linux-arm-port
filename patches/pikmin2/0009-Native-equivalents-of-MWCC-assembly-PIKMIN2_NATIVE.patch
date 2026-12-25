@@ -38,14 +38,13 @@ diff --git a/include/Dolphin/OS/OSFastCast.h b/include/Dolphin/OS/OSFastCast.h
 index a8aaf5b35..cc564faf5 100644
 --- a/include/Dolphin/OS/OSFastCast.h
 +++ b/include/Dolphin/OS/OSFastCast.h
-@@ -24,6 +24,34 @@ extern "C" {
+@@ -24,6 +24,33 @@ extern "C" {
  //////////////////////////////////
  
  /////// FAST CAST INLINES ////////
 +#ifdef PIKMIN2_NATIVE
-+// The GQRs have no native state: the conversions below apply the formats OSInitFastCast
-+// selects (unscaled u8/u16/s8/s16). A quantized store saturates to the integer range and
-+// truncates toward zero.
++// As OSInitFastCast's formats (unscaled u8/u16/s8/s16): a quantized store saturates and truncates toward
++// zero.
 +static inline void OSInitFastCast() { }
 +
 +static inline f32 __OSQuantizeClamp(f32 value, f32 min, f32 max)
@@ -73,7 +72,7 @@ index a8aaf5b35..cc564faf5 100644
  // Initialise fast casting.
  static inline void OSInitFastCast()
  {
-@@ -107,6 +135,7 @@ static inline void OSf32tos8(f32* f, s8* out)
+@@ -107,6 +134,7 @@ static inline void OSf32tos8(f32* f, s8* out)
  {
  	*out = __OSf32tos8(*f);
  }
@@ -409,7 +408,7 @@ index def5bac43..65eb22eb9 100644
  {
 -#ifdef __MWERKS__ // clang-format off
 +#ifdef PIKMIN2_NATIVE
-+	// WPAR[BNE]: no write-gather buffer holds data on the host.
++	// The host has no write-gather buffer.
 +	return 0;
 +#elif defined(__MWERKS__) // clang-format off
  	nofralloc;
@@ -429,7 +428,7 @@ index 29b482097..36f1fc602 100644
 +	GX_WRITE_U32(0);
 +	GX_WRITE_U32(0);
 +	GX_WRITE_U32(0);
-+	// lwz of the GXColor reads its bytes as one big-endian word.
++	// The console reads the GXColor as one big-endian word.
 +	GX_WRITE_U32(((u32)lt_obj->color.r << 24) | ((u32)lt_obj->color.g << 16) | ((u32)lt_obj->color.b << 8) | (u32)lt_obj->color.a);
 +	for (int i = 0; i < 3; i++) {
 +		GX_WRITE_F32(lt_obj->a[i]);

@@ -1,5 +1,4 @@
-// The serial and Game Boy Advance link calls, which Starlet does not model: a GameCube
-// controller in port 1 and no Game Boy Advance (the e-Reader card screen asks for one).
+// A controller in port 1 and no Game Boy Advance, which the e-Reader card screen asks for.
 #include "Dolphin/gba.h"
 #include "Dolphin/OS/OSSerial.h"
 #include "Dolphin/os.h"

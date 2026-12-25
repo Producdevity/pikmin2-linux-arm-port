@@ -4,13 +4,12 @@ import argparse
 import re
 from pathlib import Path
 
-# SDK and runtime libraries the port supplies itself (src/platform, src/graphics)
-# or does not need (debugger, C library, compiler runtime).
+# The port supplies these itself (src/platform, src/graphics) or does not need them.
 REPLACED_LIBS = {
     "TRK_MINNOW_DOLPHIN", "Runtime", "MSL_C", "OdemuExi2", "amcstubs", "odenotstub", "base", "db",
     "os", "dvd", "vi", "pad", "si", "exi", "ai", "ar", "dsp", "card", "gba", "thp", "moddingU",
 }
-# GX modules that program hardware registers; src/graphics implements them.
+# They program hardware registers; src/graphics replaces them.
 REPLACED_OBJECTS = {
     "Dolphin/gx/GXFifo.c", "Dolphin/gx/GXMisc.c",
 }

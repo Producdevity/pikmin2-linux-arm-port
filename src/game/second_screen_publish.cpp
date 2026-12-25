@@ -1,6 +1,5 @@
-// The second screen's figures, read on the game thread from the same structures the pause menu's
-// radar reads (SingleGameSection::setDispMemberSMenu, og::newScreen::ObjSMenuMap). Called by the
-// patched SingleGameSection::doUpdate once per frame; nothing here allocates.
+// Reads what the pause menu's radar reads (SingleGameSection::setDispMemberSMenu,
+// og::newScreen::ObjSMenuMap). Must not allocate: it runs in SingleGameSection::doUpdate.
 #include "platform/second_screen_status.hpp"
 
 #include "Game/SingleGame.h"
@@ -30,7 +29,7 @@ std::uint64_t tag(const char* name) {
     for (; *name; ++name) value = value << 8 | std::uint8_t(*name);
     return value;
 }
-// og::Screen::maskTag(tag, 1, 3): variant 3 of a name is the one the map shows.
+// og::Screen::maskTag(tag, 1, 3): the map shows variant 3 of a name.
 std::uint64_t map_variant(std::uint64_t message) { return message ? (message & ~std::uint64_t(0xff)) | '3' : 0; }
 
 void captains() {
@@ -52,8 +51,7 @@ void icons() {
     if (!Radar::mgr) return;
     FOREACH_NODE(Radar::Point, Radar::mgr->mActiveRadarNodes.mChild, point) {
         const int type = point->mObjType;
-        // Captains are drawn from their own state; treasures, upgrades and unentered caves stay
-        // hidden as on the pause menu's map.
+        // Treasures, upgrades and unentered caves stay hidden, as on the pause menu's map.
         if (type < 0 || type >= Radar::MAP_HOLE + 1 || type == Radar::MAP_OLIMAR || type == Radar::MAP_LOUIE_PRESIDENT ||
             (type >= Radar::MAP_TREASURE && type <= Radar::MAP_UNENTERED_CAVE) || !point->mObject)
             continue;

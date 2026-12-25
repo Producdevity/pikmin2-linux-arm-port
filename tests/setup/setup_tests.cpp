@@ -46,9 +46,8 @@ template <class F> std::string failure(F&& f) {
     return {};
 }
 
-// A small GameCube disc: header, bi2, apploader, main.dol, FST, then files
-// that cross 32 KiB groups, a file followed by generated padding, zero areas
-// and a file that ends at the end of the disc.
+// A small GameCube disc whose files cross 32 KiB groups, precede generated padding, hold zeros or end the
+// disc.
 struct Disc {
     static constexpr std::uint32_t size = 0x5c000, dol_at = 0x4000, dol_size = 0x380, fst_at = 0x5000,
                                    junk_at = 0x30100, junk_end = 0x38000;
@@ -71,7 +70,7 @@ struct Disc {
         std::memcpy(bytes.data() + 0x2440, "2004/02/02", 10);
         put32(bytes, 0x2450, 0x81200000); put32(bytes, 0x2454, 0x1000); put32(bytes, 0x2458, 0x200);
         fill(bytes, 0x2460, 0x1200, 11);
-        // main.dol: one text and one data section after the 0x100-byte header.
+        // One text and one data section after the 0x100-byte header.
         put32(bytes, dol_at, 0x100); put32(bytes, dol_at + 0x48, 0x80003100); put32(bytes, dol_at + 0x90, 0x200);
         put32(bytes, dol_at + 0x1c, 0x300); put32(bytes, dol_at + 0x64, 0x80400000); put32(bytes, dol_at + 0xac, 0x80);
         put32(bytes, dol_at + 0xe0, 0x80003100);
@@ -114,7 +113,6 @@ struct Disc {
         for (const auto& file : files) m[file.path] = hex(span(file.offset, file.length));
         return m;
     }
-    // Pikmin 2 (USA) as the port defines it, with this disc's main.dol digest.
     disc::Game game(const disc::Manifest* manifest = nullptr) const {
         auto game = supported_game(manifest);
         game.discs.front().dol_sha1 = dol_digest;
@@ -130,8 +128,7 @@ struct Disc {
         std::uint32_t chunk = 0x8000;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> raws{{0x80, 0x40000}, {0x40000, size}};
     };
-    // Stored groups. RVZ groups holding the padding are packed and all-zero
-    // groups are empty.
+    // RVZ packs the groups that hold padding and stores all-zero groups as empty.
     std::string wia(const std::string& path, const Wia& o) const {
         Bytes file(0x200), groups, raws;
         std::uint32_t group_count = 0;
@@ -369,7 +366,7 @@ void checks(const std::string& dir) {
                 "names that differ only in case are rejected");
     }
     {
-        // c.bin renamed to Shift-JIS "ソ" (0x83 0x5C) followed by "bin".
+        // A Shift-JIS character ending in a backslash (0x83 0x5C) followed by "bin".
         Disc japanese;
         std::memcpy(japanese.bytes.data() + Disc::fst_at + 9 * 12 + 36, "\x83\x5c" "bin", 5);
         disc::IsoImage image(japanese.iso(dir + "/japanese.iso"));

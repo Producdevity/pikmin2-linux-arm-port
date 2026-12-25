@@ -22,7 +22,7 @@ void main() {
 }
 )";
 
-// GX TEV: each stage computes d +- lerp(a, b, c), with bias and scale, into one of four registers.
+// GX TEV: each stage writes d +- lerp(a, b, c), with bias and scale, into one of four registers.
 const char* const fragment_source = R"(#version 300 es
 precision highp float;
 precision highp int;
@@ -129,7 +129,7 @@ std::string lower(std::string text) {
     return text;
 }
 
-// The vertex colour a material's colour channel passes to the TEV (J2DPictureEx::drawTexCoord).
+// As J2DPictureEx::drawTexCoord passes it to the TEV.
 void raster(const Material& m, const std::uint8_t vertex[4], std::uint8_t alpha, float out[4]) {
     for (int i = 0; i < 3; ++i) out[i] = (m.color_from_vertex ? vertex[i] : m.mat_color[i]) / 255.f;
     const float a = m.alpha_from_vertex ? vertex[3] * (m.alpha_calc == 1 ? alpha / 255.f : 1.f) : m.mat_color[3] * alpha / 255.f;
@@ -535,7 +535,7 @@ void Layout::draw_picture(Renderer& renderer, const Pane& p, const Affine& m, st
     if (!material) return;
     const float x[4] = {p.bounds[0], p.bounds[2], p.bounds[2], p.bounds[0]};
     const float y[4] = {p.bounds[1], p.bounds[1], p.bounds[3], p.bounds[3]};
-    // Quad order TL, TR, BR, BL; the pane stores TL, TR, BL, BR.
+    // The quad goes TL, TR, BR, BL; the pane stores TL, TR, BL, BR.
     const int corner[4] = {0, 1, 3, 2};
     Vertex v[4];
     for (int i = 0; i < 4; ++i) {
@@ -558,7 +558,7 @@ void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std
             u0 = -(w - 1) / 2; v0 = -(h - 1) / 2; u1 = u0 + w; v1 = v0 + h;
         }
         const float px[4] = {x0, x1, x1, x0}, py[4] = {y0, y0, y1, y1}, pu[4] = {u0, u1, u1, u0}, pv[4] = {v0, v0, v1, v1};
-        // Contents colours A (TL), B (TR), C (BL), D (BR).
+        // A (TL), B (TR), C (BL), D (BR).
         const int corner[4] = {0, 1, 3, 2};
         Vertex v[4];
         for (int i = 0; i < 4; ++i) {

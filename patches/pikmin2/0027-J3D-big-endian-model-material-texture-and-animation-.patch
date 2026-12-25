@@ -2659,7 +2659,7 @@ index 4ec813eda..1b580f8e9 100644
  	GDInitGDLObj(&gdl_obj, mVcdVatCmd, kVcdVatDLSize);
  	__GDSetCurrent(&gdl_obj);
 +#ifdef PIKMIN2_NATIVE
-+	// GD and J3DGD read the lists as native GX structs; SHP1 and VTX1 hold them big-endian.
++	// SHP1 and VTX1 are big-endian, but GD and J3DGD read native structs.
 +	GXVtxDescList vtxDesc[GX_VA_MAX_ATTR + 1];
 +	for (int i = 0;; i++) {
 +		vtxDesc[i].mAttr = mVtxDesc[i].getAttr();

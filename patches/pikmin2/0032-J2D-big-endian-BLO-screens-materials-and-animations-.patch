@@ -351,7 +351,7 @@ index 59458db22..e2ad2463b 100644
  	}
  
 +#ifdef PIKMIN2_NATIVE
-+	// MWCC treats the cast of *this as an lvalue and copies the colour; in standard C++ it is a temporary.
++	// MWCC treats the cast of *this as an lvalue; in standard C++ it is a temporary.
 +	inline void operator=(const J2DGXColorS10& other) { static_cast<GXColorS10&>(*this) = other; }
 +#else
  	inline void operator=(const J2DGXColorS10& other) { (GXColorS10)* this = (GXColorS10)other; }
@@ -387,15 +387,14 @@ diff --git a/include/JSystem/J2D/J2DMaterialFactory.h b/include/JSystem/J2D/J2DM
 index cb96ac73b..879ccafe7 100644
 --- a/include/JSystem/J2D/J2DMaterialFactory.h
 +++ b/include/JSystem/J2D/J2DMaterialFactory.h
-@@ -4,14 +4,86 @@
+@@ -4,14 +4,85 @@
  #include "JSystem/J2D/J2DMaterial.h"
  #include "JSystem/J2D/J2DManage.h"
  #include "JSystem/JKernel/JKRArchive.h"
 +#include "native/big_endian.h"
  #include "types.h"
  
-+// The MAT1 block of a BLO file is big-endian. Its tables of runtime info
-+// structs with fields wider than a byte are read through these file layouts.
++// File layout of the big-endian MAT1 tables.
 +#ifdef PIKMIN2_NATIVE
 +struct J2DResIndTexMtxInfo {
 +	operator J2DIndTexMtxInfo() const
@@ -475,7 +474,7 @@ index cb96ac73b..879ccafe7 100644
  	J2DIndTexCoordScaleInfo mIndTexCoordScaleInfo[4]; // _60
  	J2DIndTevStageInfo mIndTevStageInfo[4];           // _68
  	u8 _AC[0x90];                                     // _AC
-@@ -21,31 +93,31 @@ struct J2DIndInitData {
+@@ -21,31 +92,31 @@ struct J2DIndInitData {
   * @size{0x68}
   */
  struct J2DMaterialBlock {
@@ -532,7 +531,7 @@ index cb96ac73b..879ccafe7 100644
  };
  
  /**
-@@ -59,23 +131,23 @@ struct J2DMaterialInitData {
+@@ -59,23 +130,23 @@ struct J2DMaterialInitData {
  	u8 mTevStageIdx;                 // _04
  	u8 mDitherIdx;                   // _05
  	u8 mAlphaCalc;                   // _06
@@ -573,7 +572,7 @@ index cb96ac73b..879ccafe7 100644
  };
  
  /**
-@@ -116,19 +188,19 @@ struct J2DMaterialFactory {
+@@ -116,19 +187,19 @@ struct J2DMaterialFactory {
  
  	u16 _00;                                    // _00
  	J2DMaterialInitData* mMaterialInitData;     // _04

@@ -159,12 +159,11 @@ index 19d376a9c..55cc81a7f 100644
  
  struct JASOscillator {
  	enum State {
-@@ -31,13 +32,15 @@ struct JASOscillator {
+@@ -31,13 +32,14 @@ struct JASOscillator {
  		TARGET_Dolby  = 4,
  	};
  
-+	// Envelopes are (mode, time, value) triples of big-endian s16 wherever they come from: bank files, sequence data and the
-+	// default tables in code.
++	// Bank files, sequence data and the default tables all hold big-endian s16 triples (mode, time, value).
  	struct Data {
 -		u32 mTarget;         // _00
 -		f32 mRate;           // _04
@@ -181,7 +180,7 @@ index 19d376a9c..55cc81a7f 100644
  	};
  
  	JASOscillator() { init(); }
-@@ -47,7 +50,7 @@ struct JASOscillator {
+@@ -47,7 +49,7 @@ struct JASOscillator {
  	void incCounter();
  	f32 getValue() const;
  	bool release();
@@ -190,7 +189,7 @@ index 19d376a9c..55cc81a7f 100644
  
  	bool isValid() const { return mData != nullptr; }
  	bool isStop() const { return mState == STATE_Stop; }
-@@ -59,7 +62,7 @@ struct JASOscillator {
+@@ -59,7 +61,7 @@ struct JASOscillator {
  	static const f32 relTableSampleCell[17];
  	static const f32 relTableSqRoot[17];
  	static const f32 relTableSquare[17];

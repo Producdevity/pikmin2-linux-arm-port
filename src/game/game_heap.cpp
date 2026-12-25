@@ -1,5 +1,4 @@
-// Routes the game's operator new and delete to JKRHeap, as the console build
-// does (JKRHeap.cpp defines them there; the port's global operators dispatch).
+// As in JKRHeap.cpp; the port's global operators dispatch here.
 #include "game/game_heap.hpp"
 
 #include "starlet/os/host_allocation.hpp"

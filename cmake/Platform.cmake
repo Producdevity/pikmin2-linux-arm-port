@@ -1,6 +1,3 @@
-# The console underneath the game. Starlet's SDK modules (Linux) provide the OS, disc,
-# controllers, ARAM, audio interface, memory card, THP decoding and the GX hardware layer;
-# the port keeps its memory setup, the C library differences and its GX state hooks.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     return()
 endif()

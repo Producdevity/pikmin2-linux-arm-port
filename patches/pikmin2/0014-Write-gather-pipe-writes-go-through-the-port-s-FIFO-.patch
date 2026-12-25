@@ -15,18 +15,17 @@ diff --git a/include/Dolphin/GX/GXFifo.h b/include/Dolphin/GX/GXFifo.h
 index 49dc6c15c..7abeb3d8c 100644
 --- a/include/Dolphin/GX/GXFifo.h
 +++ b/include/Dolphin/GX/GXFifo.h
-@@ -36,6 +36,10 @@ typedef struct _GXFifoObjPriv {
+@@ -36,6 +36,9 @@ typedef struct _GXFifoObjPriv {
  
  typedef void (*GXBreakPtCallback)(void);
  
 +#ifdef PIKMIN2_NATIVE
-+// The write-gather pipe appends big-endian bytes to the port's GX FIFO.
 +#include "native/gx_fifo.h"
 +#else
  // PPC Write Gather Pipe
  typedef union {
  	u8 u8;
-@@ -63,88 +67,92 @@ volatile PPCWGPipe GXWGFifo : GXFIFO_ADDR;
+@@ -63,88 +66,92 @@ volatile PPCWGPipe GXWGFifo : GXFIFO_ADDR;
  #define GX_WRITE_U16(val) (GXWGFifo.u16 = val)
  #define GX_WRITE_U32(val) (GXWGFifo.u32 = (u32)val)
  #define GX_WRITE_F32(val) (GXWGFifo.f32 = (f32)val)

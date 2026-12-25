@@ -1,4 +1,4 @@
-# Writes OUTPUT with the release VERSION and the source commit; unchanged text keeps the file's timestamp.
+# Writes OUTPUT with VERSION and the source commit. Unchanged text keeps the file's timestamp.
 execute_process(COMMAND git -C "${SOURCE_DIR}" describe --always --dirty --exclude "*"
     OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT commit)

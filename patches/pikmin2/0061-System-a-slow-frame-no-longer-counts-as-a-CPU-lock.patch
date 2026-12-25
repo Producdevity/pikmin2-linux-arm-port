@@ -9,12 +9,11 @@ The port logs one line instead.
 diff --git a/src/sysGCU/system.cpp b/src/sysGCU/system.cpp
 --- a/src/sysGCU/system.cpp
 +++ b/src/sysGCU/system.cpp
-@@ -292,6 +292,14 @@ void retraceCallback(u32)
+@@ -292,6 +292,13 @@ void retraceCallback(u32)
  		sys->mCpuRetraceCount = 0;
  	}
  
 +#ifdef PIKMIN2_NATIVE
-+	// Once per stall: a frame can take 8 seconds on a slow card or a busy host.
 +	if ((int)sys->mCpuLockCount > 0 && sys->mCpuRetraceCount == sys->mCpuLockCount + 1) {
 +		printf("No frame ended for %u retraces (limit %u)\n", sys->mCpuRetraceCount, sys->mCpuLockCount);
 +		fflush(stdout);

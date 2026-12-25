@@ -12,16 +12,14 @@ diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKand
 index 8ab4208bb..6bb8685e2 100644
 --- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
 +++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
-@@ -154,10 +154,10 @@ void FileState::startGame(SingleGameSection* game)
+@@ -154,9 +154,9 @@ void FileState::startGame(SingleGameSection* game)
  			playData->mPikiContainer.getCount(Purple, Leaf) = 20;
  			playData->mPikiContainer.getCount(White, Leaf)  = 20;
  			if (course < 0) {
--				// The debt-repaid ending as the repay demo starts it: its movie, the staff roll, results.
 -				EndingArg arg(0);
 -				transit(game, SGS_Ending, &arg);
 -				return;
-+				// The debt-repaid ending through the game's own route: a day in Awakening Wood with
-+				// the debt's Pokos starts the repay demo, which enters the ending (movie, staff roll, results).
++				// The debt's Pokos start the repay demo, which enters the ending.
 +				course               = 1;
 +				playData->mPokoCount = (int)_aiConstants->mDebt.mData;
  			}

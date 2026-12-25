@@ -1,4 +1,4 @@
-// Starlet's write-gather pipe under the names the patches use.
+// The names the patches use.
 #include "starlet/compat/gx_fifo.h"
 
 #define P2GxStage StarletGxStage

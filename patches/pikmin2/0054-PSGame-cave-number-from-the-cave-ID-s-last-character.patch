@@ -12,13 +12,12 @@ diff --git a/src/plugProjectHikinoU/PSGame.cpp b/src/plugProjectHikinoU/PSGame.c
 index 6a93b9889..39952fe16 100644
 --- a/src/plugProjectHikinoU/PSGame.cpp
 +++ b/src/plugProjectHikinoU/PSGame.cpp
-@@ -31,7 +31,13 @@ u8 CaveFloorInfo::getCaveNoFromID()
+@@ -31,7 +31,12 @@ u8 CaveFloorInfo::getCaveNoFromID()
  	if (mCaveID.fullView == 'test') {
  		return 0;
  	}
 +#ifdef PIKMIN2_NATIVE
-+	// The cave number is the ID's last character ("f_02"): byteView[3] on the console, the
-+	// low byte of the value on little-endian hosts.
++	// The ID's last character ("f_02"): byteView[3] on the console.
 +	return (u8)((mCaveID.fullView & 0xff) - '1');
 +#else
  	return (u8)(mCaveID.byteView[3] - '1');

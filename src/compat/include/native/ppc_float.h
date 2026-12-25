@@ -1,2 +1,2 @@
-// Starlet's compat header under the name the patches include.
+// The name the patches include.
 #include "starlet/compat/ppc_float.h"

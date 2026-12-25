@@ -10,8 +10,7 @@ set(CMAKE_C_COMPILER "${P2_CLANG}")
 set(CMAKE_CXX_COMPILER "${P2_CLANGXX}")
 set(CMAKE_C_COMPILER_TARGET aarch64-linux-gnu)
 set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-gnu)
-# Handheld targets are Cortex-A53: tune for the in-order core and apply its
-# multiply-accumulate (835769) and ADRP (843419) erratum workarounds.
+# The Cortex-A53 needs the 835769 and 843419 erratum workarounds.
 set(p2_cpu_flags "-mcpu=cortex-a53 -mfix-cortex-a53-835769")
 set(CMAKE_C_FLAGS_INIT "--no-default-config --gcc-toolchain=${P2_SYSROOT}/usr ${p2_cpu_flags}")
 set(CMAKE_CXX_FLAGS_INIT "--no-default-config --gcc-toolchain=${P2_SYSROOT}/usr ${p2_cpu_flags}")

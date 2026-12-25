@@ -7,9 +7,8 @@
 #include <string>
 #include <vector>
 
-// The game's 2D layouts (J2D "SCRNblo2" screens) drawn with OpenGL ES 3: pictures, windows and
-// text boxes with their materials' TEV stages, as J2DPictureEx, J2DWindowEx and J2DTextBoxEx draw
-// them. Use it on one thread with a GLES 3 context current.
+// The game's J2D layouts ("SCRNblo2"), drawn as J2DPictureEx, J2DWindowEx and J2DTextBoxEx do. Use on one
+// thread with a GLES 3 context current.
 namespace p2::second_screen {
 // x' = a x + c y + tx, y' = b x + d y + ty (y down).
 struct Affine {
@@ -18,7 +17,7 @@ struct Affine {
     void apply(float x, float y, float& ox, float& oy) const;
     static Affine translate(float x, float y);
     static Affine scale(float x, float y);
-    // J2D's angle: positive turns counter-clockwise on screen.
+    // Positive turns counter-clockwise on screen.
     static Affine rotate(float degrees);
 };
 
@@ -59,7 +58,7 @@ public:
     bool ready() const { return program_ != 0; }
     // Pixels from the top left of the bound framebuffer.
     void begin(unsigned width, unsigned height);
-    // Corners in order top left, top right, bottom right, bottom left.
+    // Top left, top right, bottom right, bottom left.
     void quad(const Material& material, const Vertex corners[4]);
     void scissor(bool enable, float x0 = 0, float y0 = 0, float x1 = 0, float y1 = 0);
 
@@ -74,7 +73,7 @@ private:
 class TextureCache {
 public:
     ~TextureCache();
-    // A texture decoded from a BTI file, kept under its name; null when it cannot be decoded.
+    // Null when the BTI file cannot be decoded.
     const Texture* get(const std::string& name, const Bytes& bti);
     const Texture* find(const std::string& name) const;
     const Texture* image(const std::string& name, const Image& image);
@@ -99,16 +98,16 @@ public:
         float width = 0, height = 0, scale_x = 1, scale_y = 1, angle = 0, x = 0, y = 0;
         int parent = -1;
         std::vector<int> children;
-        // Picture: material, texture coordinates and colours TL, TR, BL, BR.
+        // Picture: texture coordinates and colours TL, TR, BL, BR.
         int material = -1;
         float uv[4][2]{{0, 0}, {1, 0}, {0, 1}, {1, 1}};
         std::uint8_t corner[4][4]{};
-        // Window: frame materials TL, TR, BL, BR; contents area and colours TL, TR, BL, BR.
+        // Window: frame materials and colours TL, TR, BL, BR.
         int frame[4]{-1, -1, -1, -1};
         std::uint8_t wrap = 0;
         float area[4]{};
         std::uint8_t content_color[4][4]{};
-        // Text box.
+        // Text box
         float char_spacing = 0, line_spacing = 0, font_width = 0, font_height = 0;
         std::uint8_t hbind = 0, vbind = 0;
         std::uint8_t char_color[4]{}, gradient_color[4]{};
@@ -117,20 +116,19 @@ public:
         float bounds[4]{};
     };
 
-    // files: the archive the layout came from, by lower-case name (textures are timg/name).
+    // files: the layout's archive, by lower-case name (textures are timg/name).
     bool load(const Bytes& blo, const std::map<std::string, Bytes>& files, TextureCache& textures);
     int find(const char* tag) const;
     Pane& pane(int index) { return panes_[std::size_t(index)]; }
     const Pane& pane(int index) const { return panes_[std::size_t(index)]; }
     std::size_t size() const { return panes_.size(); }
-    // The pane's own transform and the one from layout space.
     Affine local(int index) const;
     Affine global(int index) const;
-    // Recomputes the anchor bounds after a size or base change.
+    // Call after a size or base change.
     void reshape(int index);
-    // The pane and its visible children; transform maps layout space to pixels.
+    // transform maps layout space to pixels.
     void draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages, int index = 0) const;
-    // Only the pane itself, with transform mapping its parent's space to pixels.
+    // Without its children; transform maps the parent's space to pixels.
     void draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text, const Messages& messages,
                    std::uint8_t alpha = 255) const;
     const Material* material(int index) const;
@@ -147,7 +145,7 @@ private:
     std::vector<Material> materials_;
 };
 
-// Draws text with a font into a box, as J2DTextBox lays it out.
+// As J2DTextBox lays it out.
 struct TextBox {
     float x0, y0, x1, y1;
     float font_width, font_height, char_spacing, line_spacing;

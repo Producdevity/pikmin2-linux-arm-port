@@ -11,12 +11,11 @@ diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKand
 index 296a3258a..8e56e985a 100644
 --- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
 +++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
-@@ -150,6 +150,12 @@ void FileState::startGame(SingleGameSection* game)
+@@ -150,6 +150,11 @@ void FileState::startGame(SingleGameSection* game)
  			for (int color = Blue; color <= Yellow; color++) {
  				playData->mPikiContainer.getCount(color, Leaf) = 60;
  			}
 +			if (course < 0) {
-+				// The debt-repaid ending as the repay demo starts it: its movie, the staff roll, results.
 +				EndingArg arg(0);
 +				transit(game, SGS_Ending, &arg);
 +				return;

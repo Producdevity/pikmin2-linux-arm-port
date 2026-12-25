@@ -57,13 +57,12 @@ diff --git a/src/Dolphin/gx/GXInit.c b/src/Dolphin/gx/GXInit.c
 index 65eb22eb9..05e169100 100644
 --- a/src/Dolphin/gx/GXInit.c
 +++ b/src/Dolphin/gx/GXInit.c
-@@ -220,10 +220,22 @@ GXFifoObj* GXInit(void* base, u32 size)
+@@ -220,10 +220,21 @@ GXFifoObj* GXInit(void* base, u32 size)
  
  	GXSetMisc(GX_MT_XF_FLUSH, 0);
  
 +#ifdef PIKMIN2_NATIVE
-+	// No memory-mapped GPU: register writes land in plain memory, the command
-+	// stream carries the state.
++	// The command stream carries the state; register writes land in plain memory.
 +	{
 +		static u32 piRegs[0x40], cpRegs[0x40], peRegs[0x40], memRegs[0x40];
 +		__piReg  = piRegs;

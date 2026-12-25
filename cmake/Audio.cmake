@@ -1,6 +1,3 @@
-# Audio: Starlet's model of the game's DSP microcode (starlet::dsp) behind the SDK's DSP calls,
-# beside Starlet's audio interface (starlet::ai) and ARAM (starlet::ar). The game links it with
-# pikmin2_platform.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     return()
 endif()

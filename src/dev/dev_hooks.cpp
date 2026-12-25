@@ -1,27 +1,4 @@
-// Probe builds only (CMake P2_DEV_TOOLS; the package script refuses such builds).
-// P2_DEV=action,... changes the game's state through its own structures, on the game
-// thread, from PADRead:
-//   challenge  Challenge Mode playable and every course open. Options > Save Settings
-//              then writes it to the card with the game's own save.
-//   sunset     Day 1 counts as day 2 with the Red Onion found, so the pause menu offers
-//              Go to Sunset.
-//   report     prints the play data a save carries whenever it changes, and each movie's name
-//              when it starts.
-//   story:C[:CAVE:FLOOR]  the file select enters course C (1 Awakening Wood, 2 Perplexing Pool,
-//              3 Wistful Wild) on a new day, or resumes cave CAVE (f_02, y_01, l_03...) at
-//              FLOOR (0-based) with 30 Pikmin of each onion colour, after the game's own test
-//              setup (all courses and Pikmin types), with Purple and White Pikmin in the ship;
-//              story:ending lands in Awakening Wood with the debt's Pokos, so the repay demo
-//              enters the ending (movie, staff roll, results); story:map opens the world map with
-//              every area open; see the patch to singleGS_FileSelect.cpp.
-//   visit      every 20 s of play (game time outside cutscenes) moves the leader next to the
-//              next of: the Titan Dweevil, each White or Purple Candypop Bud, the nearest
-//              treasure (none beside the Titan, which carries its own), so their discovery
-//              movies trigger; 15 s after the treasure it is
-//              handed to the pod or ship as a carried treasure is (InteractSuck), which plays
-//              the collection movie.
-//   squad      three seconds into play, gather every Pikmin on the field around the leader,
-//              filled up to 100, 20 of each colour in flower, and call them.
+// P2_DEV=action,...: docs/Development-switches.md lists the actions.
 #include "dev/dev_hooks.hpp"
 
 #include "starlet/os/host_allocation.hpp"
@@ -52,7 +29,7 @@
 #include <string>
 #include <vector>
 
-// Called by the patched file select (probe builds) once a file starts.
+// Called by the patched file select once a file starts.
 extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
     const char* list = std::getenv("P2_DEV");
     if (!list) return false;
@@ -124,9 +101,8 @@ void open_challenge(bool& announced) {
 void day_two(bool& announced) {
     if (!Game::gameSystem || !Game::gameSystem->mTimeMgr || !Game::playData || Game::gameSystem->mTimeMgr->mDayCount != 0) return;
     Game::gameSystem->mTimeMgr->mDayCount = 1;
-    // Every real day 2 follows the Red Onion's discovery; the day-end results list one
-    // counter pair per discovered colour and expect at least one. Pellet Posies cycle through
-    // met colours only and spin forever when none is met.
+    // The day-end results expect at least one discovered colour, and Pellet Posies spin forever when none is
+    // met.
     Game::playData->setContainer(Game::Red);
     Game::playData->setMeetPikmin(Game::Red);
     if (!announced) {
@@ -152,8 +128,6 @@ void report(std::string& last) {
     }
 }
 
-// The movie player's state, its DVD command's mode and the DVD thread's queued commands,
-// whenever one changes.
 void report_movie_state() {
     static int last_state = -1, last_mode = -1, last_queue = -1;
     Game::MoviePlayer* player = Game::gameSystem ? Game::moviePlayer : nullptr;
@@ -166,7 +140,7 @@ void report_movie_state() {
     std::fflush(stdout);
 }
 
-// Names each in-engine movie (cutscene) when it starts; one can follow another without an idle frame.
+// One movie can follow another without an idle frame.
 void report_movie(const Game::MovieConfig*& playing) {
     Game::MoviePlayer* player = Game::gameSystem ? Game::moviePlayer : nullptr;
     const Game::MovieConfig* now =
@@ -183,7 +157,7 @@ struct Target {
     const char* what;
 };
 
-// Times are game seconds of play (sys->mDeltaTime summed outside cutscenes).
+// Game seconds outside cutscenes.
 struct Visit {
     float seconds = 0.0f, next_at = 10.0f, suck_at = -1.0f;
     bool found = false, boss = false;
@@ -192,7 +166,7 @@ struct Visit {
     Game::Pellet* treasure = nullptr;
 };
 
-// The title's NaviMgr has no array yet, so getAt and getActiveNavi return bad pointers there.
+// The title's NaviMgr has no array yet.
 Game::Navi* leader() {
     if (!Game::naviMgr || !Game::naviMgr->mArray || Game::naviMgr->mMax <= NAVIID_Louie) return nullptr;
     for (int id : {NAVIID_Olimar, NAVIID_Louie})
@@ -200,9 +174,7 @@ Game::Navi* leader() {
     return nullptr;
 }
 
-// Menus (the ship's and Onions' Pikmin menus, the pause menu, cave prompts) freeze the game
-// and pause movies until they close; moving the leader then would start a movie the menu
-// never lets play.
+// Menus freeze the game and pause movies, so a movie started there would never play.
 bool in_play() {
     return Game::gameSystem && Game::gameSystem->isStoryMode() && !Game::gameSystem->mIsMoviePause &&
            !Game::gameSystem->mIsFrozen && Game::moviePlayer && Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive &&
@@ -225,8 +197,7 @@ void find_targets(Visit& v) {
         if (Game::EnemyMgrBase* boss = Game::generalEnemyMgr->getEnemyMgr(Game::EnemyTypeID::EnemyID_BigTreasure)) {
             Game::EnemyIterator<Game::EnemyBase> it(boss);
             CI_LOOP(it) v.targets.push_back({(*it)->getPosition(), "Titan Dweevil"});
-            // The Titan carries its treasures: arriving next to it would play the first-treasure
-            // movie, and a movie already playing drops the Titan's wake-up movie.
+            // The Titan carries treasures. Their discovery movie would drop the Titan's wake-up movie.
             if (!v.targets.empty()) {
                 Game::playData->setDemoFlag(Game::DEMO_Discover_Treasure);
                 v.boss = true;
@@ -327,8 +298,7 @@ void squad(float& seconds) {
 }
 
 void on_pad_read() {
-    // PADRead runs on a guest thread, whose allocations come from the game's current
-    // JKRHeap; these strings outlive that heap.
+    // PADRead runs on a guest thread, and these strings outlive its current JKRHeap.
     starlet::os::host_allocation_scope host;
     static const Actions actions = parse();
     static bool challenge_announced = false, sunset_announced = false;

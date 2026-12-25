@@ -1,9 +1,7 @@
-// C library behaviour the game depends on where the host's differs.
 #include <cstdint>
 
 namespace {
-// MSL's rand(): the C standard's example generator, 15-bit results. The game
-// scales by its own RAND_MAX (32768) and seeds with OSGetTick().
+// MSL's rand(): 15-bit results, which the game scales by its own RAND_MAX (32768).
 std::uint32_t next = 1;
 }
 

@@ -12,13 +12,12 @@ diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKand
 index 8e56e985a..8ab4208bb 100644
 --- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
 +++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
-@@ -150,6 +150,9 @@ void FileState::startGame(SingleGameSection* game)
+@@ -150,5 +150,8 @@ void FileState::startGame(SingleGameSection* game)
  			for (int color = Blue; color <= Yellow; color++) {
  				playData->mPikiContainer.getCount(color, Leaf) = 60;
  			}
-+			// Purple and White Pikmin waiting in the ship play their first-arrival movies on the surface.
++			// So that they play their first-arrival movies.
 +			playData->mPikiContainer.getCount(Purple, Leaf) = 20;
 +			playData->mPikiContainer.getCount(White, Leaf)  = 20;
  			if (course < 0) {
- 				// The debt-repaid ending as the repay demo starts it: its movie, the staff roll, results.
  				EndingArg arg(0);

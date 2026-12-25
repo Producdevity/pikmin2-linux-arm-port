@@ -218,7 +218,7 @@ index a9d25736e..4d78afb39 100644
 +++ b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
 @@ -5,7 +5,7 @@
  #ifdef PIKMIN2_NATIVE
- // The font file's words, kept in the file's (big-endian) byte order.
+ // Kept in the file's big-endian order.
  #include "native/big_endian.h"
 -const BE<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
 +const BETable<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)

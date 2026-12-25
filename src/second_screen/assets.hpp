@@ -4,8 +4,7 @@
 #include <string>
 #include <vector>
 
-// Readers for the disc's own formats: Yaz0, RARC archives, BTI textures, BMG messages and BFN
-// fonts. Everything is big-endian on disc.
+// The disc's formats are big-endian.
 namespace p2::second_screen {
 using Bytes = std::vector<std::uint8_t>;
 
@@ -13,9 +12,9 @@ std::uint16_t be16(const std::uint8_t* p);
 std::uint32_t be32(const std::uint8_t* p);
 float befloat(const std::uint8_t* p);
 
-// The whole file, Yaz0 decompressed when it is compressed; empty when it cannot be read.
+// Decompresses Yaz0. Empty when the file cannot be read.
 Bytes read_file(const std::string& path);
-// The files of a RARC archive by lower-case name, directories flattened.
+// By lower-case name, directories flattened.
 std::map<std::string, Bytes> read_archive(const Bytes& data);
 
 struct Image {
@@ -24,11 +23,11 @@ struct Image {
     std::uint8_t wrap_s = 0, wrap_t = 0;
     std::vector<std::uint8_t> rgba;
 };
-// Decodes a GX texture of the given format (I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8, CMPR).
+// I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8 or CMPR.
 bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height, Image& out);
 bool decode_bti(const Bytes& data, Image& out);
 
-// A BMG message table; text has its control codes removed.
+// Text has its control codes removed.
 class Messages {
 public:
     bool load(const Bytes& data);
@@ -39,7 +38,7 @@ private:
     std::map<std::uint32_t, std::string> text_;
 };
 
-// A BFN font with one glyph sheet format, decoded into one RGBA atlas.
+// One glyph sheet format, decoded into one RGBA atlas.
 struct Font {
     struct Glyph {
         float u0, v0, u1, v1;

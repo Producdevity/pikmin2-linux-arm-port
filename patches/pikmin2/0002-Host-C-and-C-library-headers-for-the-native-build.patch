@@ -249,7 +249,7 @@ index d368423d8..25759761d 100644
  #include "types.h"
  #include_next <ctype.h>
 +
-+/* MSL's C-locale table marks graphic characters and space as printable, as isprint does. */
++/* As isprint: the C locale also counts the space. */
 +#ifdef __cplusplus
 +inline int isprintable(int c)
 +{

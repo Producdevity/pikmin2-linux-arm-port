@@ -18,14 +18,12 @@ diff --git a/include/BitFlag.h b/include/BitFlag.h
 index d41bd5a21..db28d70c8 100644
 --- a/include/BitFlag.h
 +++ b/include/BitFlag.h
-@@ -4,6 +4,23 @@
+@@ -4,6 +4,21 @@
  #include "types.h"
  #include "stream.h"
  
 +#ifdef PIKMIN2_NATIVE
-+/* byteView index of the console's k-th byte of an array of T words: the
-+ * console stored each word big-endian, the host stores it in its own order.
-+ * Saves and bit numbers use the console's byte order. */
++/* byteView index of the console's k-th byte of an array of T. Saves and bit numbers use this order. */
 +template <typename T> inline int BitFlagConsoleByte(int k)
 +{
 +#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
@@ -42,7 +40,7 @@ index d41bd5a21..db28d70c8 100644
  /**
   * @brief A template struct representing a bit flag.
   *
-@@ -49,7 +66,7 @@ struct BitFlag {
+@@ -49,7 +64,7 @@ struct BitFlag {
  	inline void readBytes(Stream& stream)
  	{
  		for (int i = 0; i < sizeof(T); i++) {
@@ -51,7 +49,7 @@ index d41bd5a21..db28d70c8 100644
  		}
  	}
  
-@@ -63,7 +80,7 @@ struct BitFlag {
+@@ -63,7 +78,7 @@ struct BitFlag {
  	inline void writeBytes(Stream& stream)
  	{
  		for (int i = 0; i < sizeof(T); i++) {
@@ -60,7 +58,7 @@ index d41bd5a21..db28d70c8 100644
  		}
  	}
  
-@@ -98,7 +115,7 @@ struct BitFlag {
+@@ -98,7 +113,7 @@ struct BitFlag {
  	{
  		if (id < (int)(sizeof(T) * 8)) {
  			int byte = id >> 3;
@@ -69,7 +67,7 @@ index d41bd5a21..db28d70c8 100644
  		}
  	}
  
-@@ -110,7 +127,7 @@ struct BitFlag {
+@@ -110,7 +125,7 @@ struct BitFlag {
  	inline bool isBitSet(int id) const
  	{
  		int byte = id >> 3;
@@ -78,7 +76,7 @@ index d41bd5a21..db28d70c8 100644
  	}
  
  	union {
-@@ -148,14 +165,14 @@ struct BitFlag2 {
+@@ -148,14 +163,14 @@ struct BitFlag2 {
  	inline void readBytes(Stream& stream)
  	{
  		for (int i = 0; i < sizeof(T) * I; i++) {
@@ -95,7 +93,7 @@ index d41bd5a21..db28d70c8 100644
  		}
  	}
  
-@@ -163,7 +180,7 @@ struct BitFlag2 {
+@@ -163,7 +178,7 @@ struct BitFlag2 {
  	inline void set(int i, T value) { typeView[i] |= value; }
  	inline void unset(int i, T value) { typeView[i] &= ~value; }
  

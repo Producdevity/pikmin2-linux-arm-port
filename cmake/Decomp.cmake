@@ -1,4 +1,3 @@
-# The game: the decompilation's own sources, compiled natively.
 if(NOT EXISTS "${PIKMIN2_SOURCE_DIR}/include/types.h")
     message(FATAL_ERROR "No decompilation at ${PIKMIN2_SOURCE_DIR}")
 endif()
@@ -10,8 +9,8 @@ target_include_directories(pikmin2_headers SYSTEM INTERFACE
     "${PIKMIN2_SOURCE_DIR}/include/stl"
     "${PIKMIN2_SOURCE_DIR}/include")
 target_compile_definitions(pikmin2_headers INTERFACE VERSION_GPVE01 PIKMIN2_NATIVE=1)
-# MWCC's char is signed. Pointers stay below 4 GiB (src/platform/memory.hpp),
-# so the game's pointer-to-u32 casts keep their value; -fms-extensions accepts them.
+# MWCC's char is signed. Pointers stay below 4 GiB (src/platform/memory.hpp), so pointer-to-u32 casts keep
+# their value.
 target_compile_options(pikmin2_headers INTERFACE
     -fsigned-char -fms-extensions -Wno-microsoft-cast
     "$<$<COMPILE_LANGUAGE:CXX>:-Wno-register>")
@@ -31,24 +30,20 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 add_library(pikmin2_game STATIC ${pikmin2_objects})
 target_link_libraries(pikmin2_game PUBLIC pikmin2_headers)
 set_target_properties(pikmin2_game PROPERTIES C_STANDARD 11 C_EXTENSIONS ON CXX_EXTENSIONS ON)
-# Decompiled code is written for MWCC: its warnings are not actionable here.
-# The decompiled code reinterprets memory through casts throughout (type punning MWCC allowed).
-# MWCC returned whatever the return register held when a function ended without a
-# return statement; clang treats that as unreachable. Trap there instead.
+# Decompiled code puns types. Some functions end without a return, which clang treats as unreachable, so trap
+# there.
 target_compile_options(pikmin2_game PRIVATE -w -fno-rtti -fno-exceptions -fno-strict-aliasing -ffunction-sections -fdata-sections
     "$<$<COMPILE_LANGUAGE:CXX>:-fcheck-new;-fsanitize=return;-fsanitize-trap=return>")
 
-# Probe builds: the file select's story entry (patch to singleGS_FileSelect.cpp, src/dev/dev_hooks.cpp).
 if(P2_DEV_TOOLS)
     set_source_files_properties("${PIKMIN2_SOURCE_DIR}/src/plugProjectKandoU/singleGS_FileSelect.cpp"
         PROPERTIES COMPILE_DEFINITIONS P2_DEV_TOOLS=1)
 endif()
 
-# MWCC built these C files as C++ (-lang=c++): they include C++ headers.
+# These C files include C++ headers.
 set(pikmin2_cxx_c_sources ${pikmin2_objects})
 list(FILTER pikmin2_cxx_c_sources INCLUDE REGEX "/src/(sysGCU|JSystem/JAudio/dsp)/[^/]*\\.c$")
 set_source_files_properties(${pikmin2_cxx_c_sources} PROPERTIES LANGUAGE CXX)
-# The SDK's GX was built with -fp_contract off.
 set(pikmin2_gx_sources ${pikmin2_objects})
 list(FILTER pikmin2_gx_sources INCLUDE REGEX "/src/Dolphin/gx/")
 set_source_files_properties(${pikmin2_gx_sources} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")

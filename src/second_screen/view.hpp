@@ -4,17 +4,16 @@
 #include <string>
 
 namespace p2::second_screen {
-// Draws the pause menu's radar page from the disc's own layout, icons, fonts and map art
-// (docs/Second-screen.md). draw runs on one thread with a GLES 3 context current; touch may come from
-// any thread.
+// The pause menu's radar page. draw runs on one thread with a GLES 3 context current; touch may come from any
+// thread.
 class View {
 public:
     // gamedata holds files/new_screen and files/message; nothing is read before the first draw.
     explicit View(std::string gamedata);
     ~View();
-    // Draws into the bound framebuffer of width x height; with no status the screen stays black.
+    // Draws into the bound framebuffer. Without a status the screen stays black.
     void draw(unsigned width, unsigned height, const Status* status);
-    // One finger in screen fractions: drag pans the map, a tap zooms or recentres it.
+    // In screen fractions. Drag pans the map, a tap zooms or recentres it.
     void touch(bool down, float x, float y);
 
 private:

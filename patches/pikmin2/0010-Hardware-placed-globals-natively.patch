@@ -15,13 +15,12 @@ diff --git a/include/Dolphin/OS/OSUtil.h b/include/Dolphin/OS/OSUtil.h
 index 0bbf2302d..5c1179ef3 100644
 --- a/include/Dolphin/OS/OSUtil.h
 +++ b/include/Dolphin/OS/OSUtil.h
-@@ -12,6 +12,10 @@ extern "C" {
+@@ -12,6 +12,9 @@ extern "C" {
  // if-def for future proofing and so VSCode doesn't yell.
  #ifdef __MWERKS__
  #define AT_ADDRESS(addr) : (addr)
 +#elif defined(PIKMIN2_NATIVE)
-+// Hardware-placed globals become ordinary ones, defined once across all files;
-+// the platform sets those the game reads (bus and core clocks).
++// The linker keeps one definition; the platform sets those the game reads.
 +#define AT_ADDRESS(addr) __attribute__((weak))
  #else
  #define AT_ADDRESS(addr)

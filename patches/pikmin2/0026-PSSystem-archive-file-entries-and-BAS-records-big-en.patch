@@ -97,8 +97,8 @@ index 9c311b1c6..413e508b1 100644
  	scene1st((TaskChecker*)&task);
  
 +#ifdef PIKMIN2_NATIVE
-+	// The console preempts this loop when an interrupt readies a higher-priority thread (the loaders that rewind the task);
-+	// the port's guest scheduler switches only inside OS calls, so offer it the same switch point each pass.
++	// The console preempts this loop when a loader thread becomes ready; guest threads switch only inside OS
++	// calls.
 +	while (task.mTaskIndex) {
 +		OSRestoreInterrupts(OSDisableInterrupts());
 +	}

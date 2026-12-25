@@ -18,7 +18,7 @@ index c4357feb6..26746eee9 100644
  struct PlayerFileInfo;
  struct PlayerInfoHeader;
  
-+// PlayerInfo and OptionInfo are saved to the memory card as raw bytes: multi-byte fields are big-endian.
++// Saved to the memory card as raw big-endian bytes.
  struct PlayerInfo : PlayerInfoHeader {
  	// _0000-_0040 = PlayerInfoHeader
  	u8 mFileBuffer[0xBFBC]; // _0040
@@ -70,7 +70,7 @@ index e56f64bd4..14951eb45 100644
  
  namespace Game {
  namespace MemoryCard {
-+// Saved to the memory card as raw bytes: multi-byte fields are big-endian, as the console wrote them.
++// Saved to the memory card as raw big-endian bytes.
  struct Player {
  	Player();
  
@@ -126,14 +126,12 @@ diff --git a/include/MemoryCardMgr.h b/include/MemoryCardMgr.h
 index 4c37984cf..c15b846d6 100644
 --- a/include/MemoryCardMgr.h
 +++ b/include/MemoryCardMgr.h
-@@ -14,6 +14,12 @@ struct MemoryCardMgrCommandBase {
+@@ -14,6 +14,10 @@ struct MemoryCardMgrCommandBase {
  
  	int mFlag; // _00
  	// _04 = VTBL
 +#ifdef PIKMIN2_NATIVE
-+	// setCommand copies a command into a MemoryCardMgrCommand, whose mData union
-+	// starts at 16 natively; this keeps derived members there instead of in the
-+	// base's tail padding.
++	// mData starts at 16 in MemoryCardMgrCommand; keeps derived members out of the base's tail padding.
 +	u32 mNativePad;
 +#endif
  

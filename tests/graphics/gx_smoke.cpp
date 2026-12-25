@@ -1,7 +1,5 @@
-// Draws a colour-cleared frame with one triangle per retrace through the game's
-// SDK GX code, copies it to an XFB and shows it, for P2_RUN_SECONDS. A capture
-// (P2_CAPTURE_FRAMES) shows whether the whole path works: dark blue background,
-// a red-green-blue triangle in the middle.
+// Draws for P2_RUN_SECONDS through the game's SDK GX code. A P2_CAPTURE_FRAMES image must show a
+// red-green-blue triangle on dark blue.
 #include "application/host_app.hpp"
 
 #include "Dolphin/gx.h"
@@ -12,7 +10,7 @@
 #include <cstdio>
 
 extern const char pikmin2_port_version[];
-int pikmin2_main();  // Linked in from the game; unused.
+int pikmin2_main();  // linked in from the game, unused
 
 namespace {
 

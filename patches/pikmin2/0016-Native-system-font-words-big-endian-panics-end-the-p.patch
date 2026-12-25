@@ -13,13 +13,12 @@ diff --git a/src/JSystem/JUtility/JUTException.cpp b/src/JSystem/JUtility/JUTExc
 index 2fd930d09..bddf8d032 100644
 --- a/src/JSystem/JUtility/JUTException.cpp
 +++ b/src/JSystem/JUtility/JUTException.cpp
-@@ -167,6 +167,11 @@ void JUTException::panic_f_va(const char* fileName, int lineNumber, const char*
+@@ -167,6 +167,10 @@ void JUTException::panic_f_va(const char* fileName, int lineNumber, const char*
  	if (sConsole != nullptr) {
  		sConsole->print_f("%s in \"%s\" on line %d\n", buffer, fileName, lineNumber);
  	}
 +#ifdef PIKMIN2_NATIVE
-+	// The console shows the exception screen and waits; the port ends with the
-+	// message and a stack trace in its log.
++	// The console shows the exception screen and waits.
 +	OSPanic(fileName, lineNumber, "%s", buffer);
 +#endif
  	OSSendMessage(&sMessageQueue, &exCallbackObject, OS_MESSAGE_BLOCK);
@@ -34,7 +33,7 @@ index 35a83c2a4..a9d25736e 100644
  #include "JSystem/JUtility/JUTResFONT_Ascfont_fix12.h"
  
 +#ifdef PIKMIN2_NATIVE
-+// The font file's words, kept in the file's (big-endian) byte order.
++// Kept in the file's big-endian order.
 +#include "native/big_endian.h"
 +const BE<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
 +#else

@@ -1,9 +1,6 @@
 #!/bin/bash
-# Builds the PortMaster port folder (the layout a ports/pikmin2 pull request uses)
-# and an installable pikmin2.zip from an aarch64 build directory. PROGRAM_LIST, a
-# program list recorded on devices, ships as pikmin2/programs.list so the game builds
-# those shaders in the background before they are first drawn.
 # Usage: [PROGRAM_LIST=FILE] tools/package-portmaster.sh BUILD_DIR OUTPUT_DIR
+# Writes the port folder and pikmin2.zip. PROGRAM_LIST ships as pikmin2/programs.list.
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
@@ -31,13 +28,12 @@ done
 
 rm -rf "$port" "$out/pikmin2.zip"
 cp -R "$root/packaging/ports/pikmin2" "$port"
-# PortMaster ships scripts without the executable bit; the launcher sets it at run time.
+# PortMaster ships scripts without the executable bit.
 chmod 644 "$port/Pikmin 2.sh" "$port/pikmin2/pikmin2-prepare"
-# The symbol table stays: crash reports in log.txt name the functions.
+# Crash reports in log.txt need the symbol table.
 "$strip" --strip-debug -o "$port/pikmin2/pikmin2.aarch64" "$build/pikmin2"
 "$strip" -o "$port/pikmin2/pikmin2-setup" "$build/pikmin2-setup"
 cp "$root/tools/assets/GPVE01-gamedata.sha1" "$port/pikmin2/pikmin2-gamedata.sha1"
-# The version and commit the game prints, so a log names the package even when the game never ran.
 sed -n 's/^extern const char pikmin2_port_version\[\] = "\(.*\)";$/\1/p' "$build/pikmin2_version.cpp" > "$port/pikmin2/VERSION"
 [ -s "$port/pikmin2/VERSION" ] || { echo "no version in $build/pikmin2_version.cpp" >&2; exit 1; }
 [ -z "${PROGRAM_LIST:-}" ] || cp "$PROGRAM_LIST" "$port/pikmin2/programs.list"
@@ -51,8 +47,7 @@ cp "$starlet/third_party/zstd/LICENSE" "$port/pikmin2/licenses/LICENSE.zstd.txt"
 cp "$root/third_party/sbc-port-overlay/LICENSE" "$port/pikmin2/licenses/LICENSE.sbc-port-overlay.txt"
 cp "$root/third_party/sbc-port-overlay/vendor/spleen/LICENSE" "$port/pikmin2/licenses/LICENSE.spleen.txt"
 
-# PortMaster's release zips keep the launcher at the root and move the catalogue
-# files into the port folder, with the README renamed after the port.
+# PortMaster's zips keep the launcher at the root and the catalogue files in the port folder.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$port/Pikmin 2.sh" "$stage/"

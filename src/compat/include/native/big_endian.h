@@ -1,4 +1,4 @@
-// Starlet's compat header under the name the patches include.
+// The name the patches include.
 #include "starlet/compat/big_endian.h"
 
 #ifdef __cplusplus

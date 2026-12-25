@@ -1,6 +1,3 @@
-// Pikmin 2 executable: SDL window and OpenGL ES context, Starlet's renderer on
-// the GPU thread, controller sampling on this thread, and the game's main() on
-// the guest CPU.
 #include "application/host_app.hpp"
 #include "game/game_heap.hpp"
 #include "graphics/gx_bridge.hpp"
@@ -61,9 +58,7 @@ extern const char pikmin2_port_version[];
 
 namespace {
 
-// A fatal signal logs where it happened (starlet::os crash report), with the executable's build
-// ID, so a player's log.txt names the failure and maps onto the unstripped build. Installed before
-// main, which prints the build ID.
+// Installed before main, so failures in static initialisers are logged too.
 __attribute__((constructor(101))) void report_fatal_signals() { starlet::os::install_fatal_signal_report("pikmin2"); }
 
 struct Display {
@@ -74,24 +69,21 @@ struct Display {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        // Created at the desktop's size: without a window manager (an X11 session with none)
-        // a fullscreen-desktop window keeps its creation size, and 0x0 becomes 1x1.
+        // Without a window manager a fullscreen-desktop window keeps its creation size.
         SDL_DisplayMode desktop{};
         if (SDL_GetDesktopDisplayMode(0, &desktop) != 0) desktop.w = desktop.h = 0;
         window = SDL_CreateWindow("Pikmin 2", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, desktop.w, desktop.h,
                                   SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP);
         if (window) gl = SDL_GL_CreateContext(window);
         if (!gl) throw std::runtime_error(SDL_GetError());
-        // SDL's default of 0 flips mid-scanout on KMS, so a frame shows torn across a line.
+        // With SDL's default of 0, KMS flips mid-scanout and tears.
         if (SDL_GL_SetSwapInterval(1) != 0) std::printf("Display: no vsync (%s)\n", SDL_GetError());
     }
 };
 
 std::atomic<int> drawable_width{0}, drawable_height{0};
 
-// The settings menu and performance overlay (sbc-port-overlay). Its calls are serialized on one
-// mutex: events and the controller sample run on the main thread, frames on the GL thread. Every
-// function compiles to nothing without PORT_HAS_OVERLAY.
+// No-ops without PORT_HAS_OVERLAY. The mutex serialises the main thread's calls and the GL thread's frames.
 namespace overlay {
 #ifdef PORT_HAS_OVERLAY
 std::mutex lock;
@@ -100,7 +92,7 @@ bool active = false;
 std::unique_ptr<p2::second_screen::View> screen_view;
 bool touch_tracked = false;
 std::uint32_t touch_finger = 0;
-// A status the game stopped publishing (title, file select, world map, day end) blanks the screen.
+// A status the game no longer publishes blanks the screen.
 constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
@@ -109,7 +101,7 @@ void draw_screen(const spo_screen_info* info, void*) {
     p2::second_screen::Status status;
     screen_view->draw(info->width, info->height, p2::second_screen::current(status) ? &status : nullptr);
 }
-// Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the map.
+// Called under the lock. The first finger down drives the map.
 void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, void*) {
     if (phase == SPO_TOUCH_DOWN && !touch_tracked) {
         touch_tracked = true;
@@ -122,7 +114,6 @@ void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, v
 }
 void redraw_screen() { spo_screen_invalidate(); }
 
-// The pause menu's radar page on a second display, when the device has one.
 void open_second_screen(const std::string& gamedata) {
     screen_view = std::make_unique<p2::second_screen::View>(gamedata);
     spo_screen_desc desc{};
@@ -142,7 +133,6 @@ void open_second_screen(const std::string& gamedata) {
     if (spo_screen_info_get(&info) == SPO_OK) std::printf("Second screen: %ux%u\n", info.width, info.height);
 }
 
-// The GL context current on the calling thread.
 void init(const std::string& gamedata) {
     mkdir("conf", 0755);
     spo_config config{};
@@ -180,14 +170,13 @@ void save() {
     std::lock_guard<std::mutex> guard(lock);
     if (spo_config_dirty()) spo_config_save();
 }
-// The game's frame rate, from the game thread. The overlay colours its counter against it.
 void target_fps(unsigned fps) {
     static unsigned reported = 0;
     if (!active || fps == reported) return;
     std::lock_guard<std::mutex> guard(lock);
     if (spo_target_fps_set(fps) == SPO_OK) reported = fps;
 }
-// A safe point: the menu is closed and drained. A failed save is not retried until the next change.
+// Only while the menu is closed. A failed save is not retried until the next change.
 void save_when_closed() {
     static bool failed = false;
     if (!active || failed) return;
@@ -204,7 +193,7 @@ void shutdown() {
     std::lock_guard<std::mutex> guard(lock);
     p2::second_screen::open(nullptr);
     spo_shutdown();
-    // Its vertex array belongs to the screen's context, which is gone; the process is exiting.
+    // Its vertex array went with the screen's context.
     screen_view.release();
     active = false;
 }
@@ -220,8 +209,7 @@ void shutdown() {}
 #endif
 }
 
-// Development captures: P2_CAPTURE_FRAMES lists swap numbers whose presented
-// image is written as P2_CAPTURE_DIR/pikmin2-frame-N.ppm.
+// P2_CAPTURE_FRAMES=N,... writes those presented frames to P2_CAPTURE_DIR/pikmin2-frame-N.ppm.
 class Captures {
 public:
     Captures() {
@@ -236,7 +224,7 @@ public:
             p = *end ? end + 1 : end;
         }
     }
-    // Submission thread, context current, before the swap.
+    // On the thread that swaps, before the swap.
     void before_swap() {
         ++swaps_;
         for (unsigned i = 0; i < count_; ++i)
@@ -264,15 +252,11 @@ private:
     unsigned long swaps_ = 0;
 };
 
-// GameCube controller from the handheld's pad. Face buttons follow the printed
-// Nintendo layout (A right, B below, X above, Y left); SDL names them by the
-// Xbox positions, so label A reads SDL B, label B SDL A, label X SDL Y, label Y SDL X.
+// Buttons follow the printed Nintendo layout; SDL names them by the Xbox positions.
 class Controller {
 public:
-    // Development: P2_PRESS="seconds:INPUT[:milliseconds],..." holds each input at
-    // that time since start, for 150 ms unless given. Inputs: A B X Y Z L R START
-    // UP DOWN LEFT RIGHT (D-pad), STICK_UP/DOWN/LEFT/RIGHT and C_UP/DOWN/LEFT/RIGHT
-    // (full deflection).
+    // P2_PRESS="seconds:INPUT[:milliseconds],..." holds an input, 150 ms by default.
+    // INPUT: A B X Y Z L R START UP DOWN LEFT RIGHT STICK_UP.. C_UP..
     Controller() {
         start_ = SDL_GetTicks();
         const char* script = std::getenv("P2_PRESS");
@@ -307,7 +291,6 @@ public:
         pads_.update();
         drive_virtual_pad();
         starlet::pad::PadState state;
-        // While the menu has the controller the game reads a pad at rest, still connected.
         auto raw = pads_.state(0);
         if (raw.connected && overlay::captured()) raw = starlet::host::Gamepad{true};
         const auto pad = starlet::host::to_gamecube(raw, mapping());
@@ -346,15 +329,13 @@ public:
     }
 
 private:
-    // Development: P2_VIRTUAL_PAD attaches an SDL virtual joystick laid out like the
-    // handhelds' (16 buttons, 4 axes, 1 hat) of generic type, so SDL gives it no mapping of
-    // its own: only an SDL_GAMECONTROLLERCONFIG line for its GUID (logged when missing)
-    // makes it a controller, as on a device. P2_VIRTUAL_PRESS="seconds:INPUT[:milliseconds],..."
-    // holds its raw inputs, 150 ms unless given: bN (button N), hN.M (hat N at value M),
-    // aN+ and aN- (axis N at full deflection).
+    // P2_VIRTUAL_PAD attaches an SDL joystick laid out like the handhelds'. It becomes a controller only
+    // through SDL_GAMECONTROLLERCONFIG.
+    // P2_VIRTUAL_PRESS="seconds:INPUT[:milliseconds],...": bN (button N), hN.M (hat N at value M), aN+ and
+    // aN- (axis N).
     void attach_virtual_pad() {
         if (!std::getenv("P2_VIRTUAL_PAD")) return;
-        // SDL 2.0.14 API; the build's SDL headers are older, the devices' libraries newer.
+        // SDL 2.0.14 API; the build's SDL headers are older.
         using Attach = int (*)(SDL_JoystickType, int, int, int);
         const auto attach = reinterpret_cast<Attach>(dlsym(RTLD_DEFAULT, "SDL_JoystickAttachVirtual"));
         set_button_ = reinterpret_cast<SetValue>(dlsym(RTLD_DEFAULT, "SDL_JoystickSetVirtualButton"));
@@ -414,8 +395,7 @@ private:
     SDL_Joystick* virtual_ = nullptr;
     SetValue set_button_ = nullptr, set_axis_ = nullptr, set_hat_ = nullptr;
     std::vector<RawPress> raw_;
-    // Face buttons by their printed Nintendo labels, shoulders as L and R, either trigger as
-    // Z, sticks with a radial dead zone of 8000 to the console's 72 and 59.
+    // Sticks: a radial dead zone of 8000, then the console's range of 72 and 59.
     static const starlet::host::GameCubeMapping& mapping() {
         static const starlet::host::GameCubeMapping m = [] {
             using starlet::host::bit;
@@ -457,9 +437,7 @@ private:
     Uint32 start_ = 0;
 };
 
-// Development: P2_AUDIO_STATS prints, every 5 s, the DMA blocks finished, those
-// the game had not refilled in time (waits) and replayed (repeats), and how often
-// the device queue ran dry.
+// P2_AUDIO_STATS prints the audio DMA's finished, late and replayed blocks every 5 s.
 class AudioStats {
 public:
     void sample() {
@@ -482,8 +460,7 @@ private:
     starlet::ai::Stats ai_{};
 };
 
-// Earlier releases kept slot A in <saves>/card_a with a card_state.txt; it becomes Dolphin's
-// folder for the USA disc, where starlet::card keeps it.
+// Moves slot A of earlier releases (<saves>/card_a) to Dolphin's folder layout.
 void adopt_old_card(const std::string& saves) {
     const std::string old = saves + "/card_a", folder = starlet::card::folder_for(saves, starlet::card::Region::usa, 0);
     struct stat info {};
@@ -495,9 +472,9 @@ void adopt_old_card(const std::string& saves) {
     }
 }
 
-// Development switches of the GPU thread: P2_GPU_STATS (counters every 300 retraces),
-// P2_EFB_DUMP=R1,R2,... (the EFB at those retraces into P2_CAPTURE_DIR; needs P2_INLINE_GL),
-// P2_GX_TRACE=N and P2_GX_TRACE_FROM=R (the state of N draws from retrace R on).
+// P2_GPU_STATS: counters every 300 retraces.
+// P2_EFB_DUMP=R1,R2,...: the EFB at those retraces, into P2_CAPTURE_DIR; needs P2_INLINE_GL.
+// P2_GX_TRACE=N, P2_GX_TRACE_FROM=R: the state of N draws from retrace R on.
 starlet::gx_fifo::Diagnostics gpu_diagnostics() {
     starlet::gx_fifo::Diagnostics d;
     d.stats = std::getenv("P2_GPU_STATS") != nullptr;
@@ -514,7 +491,6 @@ starlet::gx_fifo::Diagnostics gpu_diagnostics() {
     return d;
 }
 
-// The program list shipped beside the executable.
 std::string shipped_program_list() {
     char path[4096];
     const auto size = readlink("/proc/self/exe", path, sizeof path - 1);
@@ -523,11 +499,7 @@ std::string shipped_program_list() {
     return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
 }
 
-// Builds the listed programs the cache lacks before the game starts, behind a
-// progress bar (first launch, new lists, driver updates). A Mali link takes up to
-// about a second; beside the running game it stalls the GL thread, the GPU thread
-// waiting on it and the game's draw-done waits. Programs missing from every list
-// then build in the background while their draws are skipped.
+// A Mali link takes up to about a second and would stall the running game.
 void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     auto s = renderer.program_builder();
     while (s.running && !s.planned) {
@@ -574,17 +546,16 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     renderer.build_programs_in_background();
 }
 
-// A debugger breakpoint for the end of a timed run (thread backtraces of a hang).
+// A breakpoint for the end of a timed run.
 __attribute__((noinline)) void run_time_over() { asm volatile(""); }
 
-// An instrumented build (-fprofile-generate, for PGO) writes its profile at exit; the exits here
-// end with _Exit, so they write it themselves. Other builds lack the symbol.
+// _Exit skips the profile runtime's exit handler. Other builds lack the symbol.
 extern "C" int __llvm_profile_write_file(void) __attribute__((weak));
 void write_instrumented_profile() {
     if (__llvm_profile_write_file) __llvm_profile_write_file();
 }
 
-// Development: P2_PROFILE (Starlet's profiler) and P2_FRAME_TRACE write into P2_CAPTURE_DIR.
+// P2_PROFILE and P2_FRAME_TRACE write into P2_CAPTURE_DIR.
 std::string capture_dir() {
     const char* dir = std::getenv("P2_CAPTURE_DIR");
     return dir ? dir : "/tmp";
@@ -612,8 +583,7 @@ int run(int argc, char** argv, int (*guest_main)()) {
     try {
         return run_checked(argc, argv, guest_main);
     } catch (const std::exception& error) {
-        // Threads still hold the renderer and the display: report and leave without
-        // running their destructors.
+        // Threads still hold the renderer and the display, so no destructors run.
         std::fprintf(stderr, "pikmin2: %s\n", error.what());
         std::fflush(nullptr);
         std::_Exit(1);
@@ -624,10 +594,10 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     const std::string gamedata = argument(argc, argv, 1, "gamedata");
     const std::string saves = argument(argc, argv, 2, "saves");
     const std::string shadercache = argument(argc, argv, 3, "shadercache");
-    // The arena goes first, before the GPU driver and SDL map anything low.
+    // Before the GPU driver and SDL map anything low.
     p2::platform::initialize_memory();
     Display display;
-    // The frontend's SIGTERM: card writes in progress finish, then the process exits within 1 s.
+    // A frontend sends SIGTERM and kills the process soon after.
     starlet::host::install_quit_signals();
     starlet::host::on_quit([] {
         starlet::card::finish_card_writes(std::chrono::milliseconds(400));
@@ -648,39 +618,30 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     limits.aspect_width = 4;
     limits.aspect_height = 3;
     limits.direct.shading = starlet::gx::DirectShading::fast;
-    // 2D screens (2-Player Battle's menus) scissor past their viewport: draw them clipped to
-    // the viewport instead of refusing them.
+    // 2D screens such as 2-Player Battle's menus scissor past their viewport.
     limits.direct.guard_band = starlet::gx::GuardBand::clip_to_viewport;
-    // The pod's treasure collection movie moves its viewport by 47.2 rows; refused, the
-    // treasure model would not draw.
+    // The treasure collection movie moves its viewport by 47.2 rows.
     limits.direct.fractional_viewport = starlet::gx::FractionalViewport::round;
     limits.direct.program_cache = shadercache;
-    // EFB copy destinations are section-heap buffers that the heap hands out again after the
-    // section ends; JKRDecompressFromDVDToAram fills such memory with the CPU and then sends it
-    // to ARAM, which would otherwise write a dead copy's texels over it. On the R36S cave
-    // stamps cost no measurable frame time.
+    // The heap reuses EFB copy buffers for files that the CPU decompresses and sends to ARAM; without stamps
+    // a dead copy would overwrite them.
     limits.direct.stamp_resident_copies = true;
-    // Programs missing during play (Starlet GlesDirectLimits). On muos_35-h from an empty cache,
-    // two normal-priority workers and a GL-thread link after 50 ms, at most every 250 ms, skipped
-    // 4.5 times fewer draws than Starlet's defaults with similar long frames.
+    // Measured on muos_35-h from an empty cache: 4.5 times fewer skipped draws than Starlet's defaults, with
+    // similar long frames.
     limits.direct.unready_link_ms = 50;
     limits.direct.unready_link_interval_ms = 250;
     limits.direct.builder_policy.request_workers = 2;
     limits.direct.builder_policy.normal_priority = true;
-    // Development: the P2_ switches below override that policy.
+    // docs/Development-switches.md describes these overrides.
     if (const char* ms = std::getenv("P2_UNREADY_LINK_MS")) limits.direct.unready_link_ms = unsigned(std::atoi(ms));
     if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS")) limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
     if (const char* n = std::getenv("P2_REQUEST_WORKERS")) limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));
     if (const char* on = std::getenv("P2_REQUEST_NORMAL_PRIORITY")) limits.direct.builder_policy.normal_priority = on[0] != '0';
     limits.direct.builder_policy.newest_first = std::getenv("P2_REQUEST_NEWEST_FIRST") != nullptr;
-    // Development: P2_GEOMETRY_MIN keeps smaller indexed draws resident (instanceable).
     if (const char* n = std::getenv("P2_GEOMETRY_MIN")) limits.direct.geometry_min_vertices = unsigned(std::atoi(n));
-    // Recorded draws go to the GL thread every 256 KiB, so it submits while the game still
-    // builds the frame; the game's draw-done wait then covers less GL work (Dweevil Nest:
-    // late frames halved). Development: P2_SEGMENT_KB sets another size.
+    // The GL thread starts while the game still builds the frame. Halves the late frames in Dweevil Nest.
     limits.direct.segment_bytes = 256 * 1024;
     if (const char* kb = std::getenv("P2_SEGMENT_KB")) limits.direct.segment_bytes = std::size_t(std::atoi(kb)) * 1024;
-    // This device's own list first: what its player has already reached.
     limits.direct.program_lists = {shadercache + "/programs.list", shipped_program_list()};
     starlet::gx::GlesRenderer renderer(limits);
     prepare_programs(renderer, display.window);
@@ -702,7 +663,7 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     gpu.diagnostics = gpu_diagnostics();
     // H700 (Mali-G31): waiting for the previous frame kept the 60 fps menus at 35 to 55 fps.
     gpu.frame_ahead = true;
-    // Development: P2_INLINE_GL runs GL on the GPU thread itself instead of a submission thread.
+    // P2_INLINE_GL runs GL on the GPU thread.
     static const bool inline_gl = std::getenv("P2_INLINE_GL") != nullptr;
     gpu.start = [&] {
         if (inline_gl) {
@@ -730,14 +691,13 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     };
     starlet::gx_fifo::start_gpu(gpu);
 
-    // MEM1: 24 MiB on the console. Native objects are larger, so the arena takes
-    // what lies between the executable and the GX's 64 MiB limit.
+    // The console has 24 MiB. Native objects are larger, so the arena takes what the GX's 64 MiB limit
+    // leaves.
     p2::game::install_game_heap();
     starlet::dvd::initialize({{gamedata + "/sys", {gamedata + "/files"}}});
     adopt_old_card(saves);
     starlet::card::initialize_cards(saves);
-    // Development: P2_AUDIO_CAPTURE records what the audio DMA plays to that WAV file,
-    // P2_GAME_LOG prints the game's OSReport text.
+    // P2_AUDIO_CAPTURE=FILE records the audio DMA as WAV. P2_GAME_LOG prints the game's OSReport text.
     if (const char* path = std::getenv("P2_AUDIO_CAPTURE")) starlet::ai::set_capture(path);
     starlet::os::set_game_log(std::getenv("P2_GAME_LOG") != nullptr);
     starlet::gx_fifo::set_video_presenter(starlet::gx_fifo::present);
@@ -756,11 +716,9 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
         game_returned = true;
     });
     guest.detach();
-    // Development: P2_RUN_SECONDS ends a timed run as the frontend would.
+    // P2_RUN_SECONDS ends the run as the frontend would.
     const char* run_seconds = std::getenv("P2_RUN_SECONDS");
     const Uint32 deadline = run_seconds ? SDL_GetTicks() + Uint32(std::atoi(run_seconds)) * 1000 : 0;
-    // The session's shader misses, for tester logs: draws skipped while their program built,
-    // and programs the GL thread linked itself (each a hitch of that link's length).
     auto summarize = [&renderer] {
         const auto s = renderer.stats().direct;
         std::printf("Shaders during play: %llu draws skipped while building, %llu linked on the GL thread (longest %llu ms)\n",
@@ -797,8 +755,7 @@ const char* build_id() { return starlet::os::build_id(); }
 
 }
 
-// waitForTick's arguments (JFWDisplay.cpp) are the game's own pacing: a tick length, or retraces of
-// the 59.94 Hz VI when the tick length is 0 (System::setFrameRate).
+// A tick length, or retraces of the 59.94 Hz VI when it is 0 (System::setFrameRate).
 void p2_report_frame_rate(std::uint32_t tick_rate, std::uint16_t retraces) {
     constexpr std::uint64_t timer_clock = 162000000 / 4;
     unsigned fps = 0;

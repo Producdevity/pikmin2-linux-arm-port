@@ -39,7 +39,7 @@ index c662008f6..3ec6f6973 100644
  				// but nothing works. this is so stupid but it fixes the registers here and where
  				// it's inlined. please fix this if you find a better solution -HP
 +#ifdef PIKMIN2_NATIVE
-+				// The console code addressed mCommands as this + 4 (behind MWCC's vtable pointer).
++				// The console code addressed mCommands as this + 4, behind MWCC's vtable pointer.
 +				memcpy(&cmd[j], (void*)command, sizeof(MemoryCardMgrCommand));
 +#else
  				u8* base = (u8*)this + j * sizeof(MemoryCardMgrCommand);

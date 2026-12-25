@@ -11,14 +11,13 @@ diff --git a/src/sysGCU/moviePlayer.cpp b/src/sysGCU/moviePlayer.cpp
 index 10eca704f..c1c01b40f 100644
 --- a/src/sysGCU/moviePlayer.cpp
 +++ b/src/sysGCU/moviePlayer.cpp
-@@ -918,12 +918,28 @@ void MoviePlayer::skip()
+@@ -918,12 +918,27 @@ void MoviePlayer::skip()
  
  	// gets rid of all objects with IDs starting with #
  	JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>& objects = mStudioControl->referObjectContainer();
 +#ifdef PIKMIN2_NATIVE
-+	// The console deletes these objects but leaves them linked, and the fast-forward that
-+	// follows reaches them through stb::TObject's empty handlers. Clang's destructors
-+	// leave the abstract JStudio::TObject vtable instead, so unlink each one first.
++	// The console leaves these objects linked and later calls their empty handlers; Clang's destructors leave an
++	// abstract vtable there.
 +	for (JGadget::TLinkList<JStudio::stb::TObject, JSTUDIO_STB_OBJECT_LINK>::iterator it = objects.begin(); it != objects.end();) {
 +		JStudio::stb::TObject* object = it.operator->();
 +		char* id                      = (char*)object->mIDString;

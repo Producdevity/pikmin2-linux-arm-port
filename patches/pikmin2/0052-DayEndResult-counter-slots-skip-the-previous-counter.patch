@@ -17,7 +17,7 @@ index e9a708fe6..00598db56 100644
  		}
  
 +#ifdef PIKMIN2_NATIVE
-+		// The console reads entry -1, the heap block header before the list, for i == 0.
++		// For i == 0 the console reads the heap block header before the list.
 +		if (i > 0 && mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
 +#else
  		if (mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
@@ -30,7 +30,7 @@ index e9a708fe6..00598db56 100644
  		}
  
 +#ifdef PIKMIN2_NATIVE
-+		// The console reads entry -1, the heap block header before the list, for i == 0.
++		// For i == 0 the console reads the heap block header before the list.
 +		if (i > 0 && mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {
 +#else
  		if (mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {

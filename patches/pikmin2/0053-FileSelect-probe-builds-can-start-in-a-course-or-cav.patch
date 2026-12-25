@@ -12,12 +12,12 @@ diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKand
 index 7ea39364e..296a3258a 100644
 --- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
 +++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
-@@ -126,8 +126,49 @@ void FileState::exec(SingleGameSection* game)
+@@ -126,8 +126,48 @@ void FileState::exec(SingleGameSection* game)
   * @note Address: 0x8021CB8C
   * @note Size: 0x27C
   */
 +#ifdef P2_DEV_TOOLS
-+// Probe builds only (P2_DEV=story:...): the port names a course, or a cave floor in it.
++// P2_DEV=story:...
 +extern "C" bool p2_dev_story(int* course, char* cave, int* floor);
 +#endif
 +
@@ -28,8 +28,7 @@ index 7ea39364e..296a3258a 100644
 +		int course = 0, floor = 0;
 +		char cave[8] = {};
 +		if (p2_dev_story(&course, cave, &floor)) {
-+			// The game's own test setup (as the JP E3 mode uses it): every course and Pikmin
-+			// type, cutscenes marked seen; those this run should show stay unseen.
++			// The JP E3 mode's test setup. Cutscenes that this run should show stay unseen.
 +			playData->setDevelopSetting(true, false);
 +			const int replay[] = { DEMO_Discover_Treasure, DEMO_First_Cave_Enter,   DEMO_Purples_In_Ship,      DEMO_Whites_In_Ship,
 +			                       DEMO_Find_Titan_Dweevil, DEMO_White_Candypop,    DEMO_Purple_Candypop,      DEMO_Enter_Awakening_Wood,

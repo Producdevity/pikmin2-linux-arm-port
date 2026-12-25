@@ -1,6 +1,4 @@
-// The GX and VI calls Starlet's gx_fifo leaves to the port (its gx_fifo.md): those that
-// write through the decompilation's own __GXData, and VI calls the game makes without
-// effect here. The rest of the GX hardware layer is starlet::gx_fifo.
+// The GX and VI calls that starlet::gx_fifo leaves to the port.
 #include "graphics/gx_bridge.hpp"
 
 #include "Dolphin/gx.h"
@@ -10,7 +8,6 @@
 
 namespace p2::graphics {
 
-// What the SDK's GXFlush does with the game's GX state before the pipe flushes.
 void flush_dirty_state() {
     if (gx->dirtyState) __GXSetDirtyState();
 }

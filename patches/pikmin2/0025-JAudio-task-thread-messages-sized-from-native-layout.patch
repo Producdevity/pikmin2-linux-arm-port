@@ -17,7 +17,7 @@ index d891ccc9c..f7ccaa1c7 100644
  	// UNUSED FUNCTION
  	// TODO: Wrong.
 +#ifdef PIKMIN2_NATIVE
-+	// The message follows the header, where run() reads JASThreadCallStack::mByteBuffer; keep pointer alignment.
++	// run() reads JASThreadCallStack::mByteBuffer behind the header; keep pointer alignment.
 +	size_t fullLength = ALIGN_NEXT(sizeof(JASCmdHeap::Header) + msgLength, sizeof(void*));
 +#else
  	size_t fullLength          = msgLength + 8;

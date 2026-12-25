@@ -13,13 +13,12 @@ diff --git a/include/JSystem/JAudio/JAS/JASRegisterParam.h b/include/JSystem/JAu
 index 8f37b27f7..afc8d3912 100644
 --- a/include/JSystem/JAudio/JAS/JASRegisterParam.h
 +++ b/include/JSystem/JAudio/JAS/JASRegisterParam.h
-@@ -18,6 +18,13 @@ struct JASRegisterParam {
+@@ -18,6 +18,12 @@ struct JASRegisterParam {
  	void setFlag(u16);
  	void setBankNumber(u8);
  
 +#ifdef PIKMIN2_NATIVE
-+	// Sequences also write _20 as the 16-bit registers 0x10-0x17 through _00, high half first,
-+	// so each u32 keeps its halves in big-endian order.
++	// Sequences also write _20 as the 16-bit registers 0x10-0x17, high half first.
 +	u32 getReg32(int i) const { return _20[i] << 16 | _20[i] >> 16; }
 +	void setReg32(int i, u32 value) { _20[i] = value << 16 | value >> 16; }
 +#endif

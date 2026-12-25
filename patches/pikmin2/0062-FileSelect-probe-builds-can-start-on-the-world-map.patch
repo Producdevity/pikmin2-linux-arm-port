@@ -6,8 +6,8 @@ Subject: [PATCH] FileSelect: probe builds can start on the world map
 diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKandoU/singleGS_FileSelect.cpp
 --- a/src/plugProjectKandoU/singleGS_FileSelect.cpp
 +++ b/src/plugProjectKandoU/singleGS_FileSelect.cpp
-@@ -154,6 +154,10 @@ void FileState::startGame(SingleGameSection* game)
- 			// fewer than 20 of each, or the first caves' Candypop Buds of that colour stop appearing.
+@@ -154,5 +154,9 @@ void FileState::startGame(SingleGameSection* game)
+ 			// Fewer than 20 of each, or the first caves' Candypop Buds of that colour stop appearing.
  			playData->mPikiContainer.getCount(Purple, Leaf) = 10;
  			playData->mPikiContainer.getCount(White, Leaf)  = 10;
 +			const bool toMap = course == -2;
@@ -15,9 +15,8 @@ diff --git a/src/plugProjectKandoU/singleGS_FileSelect.cpp b/src/plugProjectKand
 +				course = 1;
 +			}
  			if (course < 0) {
- 				// The debt-repaid ending through the game's own route: a day in Awakening Wood with
- 				// the debt's Pokos starts the repay demo, which enters the ending (movie, staff roll, results).
-@@ -163,6 +167,10 @@ void FileState::startGame(SingleGameSection* game)
+ 				// The debt's Pokos start the repay demo, which enters the ending.
+@@ -162,6 +166,10 @@ void FileState::startGame(SingleGameSection* game)
  			CourseInfo* info         = stageList->getCourseInfo(course);
  			game->mCurrentCourseInfo = info;
  			playData->setCurrentCourse(course);

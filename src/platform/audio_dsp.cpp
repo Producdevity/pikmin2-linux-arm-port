@@ -1,10 +1,5 @@
-// The console's audio DSP: Starlet's model of the game's JASystem microcode (starlet::dsp) behind
-// the SDK's DSP calls, with starlet::os interrupts, starlet::ar's ARAM and the game's memory.
-// JAudio's own DSP driver (src/JSystem/JAudio/dsp) talks to it; the audio interface that plays
-// the mixed frames is starlet::ai.
-//
-// Development: P2_DSP_RECORD=FILE records what the CPU hands the model, for Starlet's
-// tools/dsp_replay; P2_AUDIO_DSP_STATS=1 logs the model's CPU time every 10 s.
+// P2_DSP_RECORD=FILE records the DSP's input for Starlet's tools/dsp_replay.
+// P2_AUDIO_DSP_STATS=1 logs the model's CPU time every 10 s.
 #include "starlet/ai/ai.hpp"
 #include "starlet/ar/ar.hpp"
 #include "starlet/dsp/microcode.hpp"
@@ -35,8 +30,7 @@ constexpr std::uint32_t kMainSize = 0x04000000;
 constexpr std::uint32_t kPhysicalMask = 0x3FFFFFFF;
 constexpr std::uint32_t kResetLoad = 0x01000000;
 
-// The DSP control register: the DSP, ARAM and AI interrupts (0x80, 0x20, 0x08) are acknowledged
-// by writing 1; PIINT (0x2) interrupts the DSP.
+// Writing 1 acknowledges the DSP, ARAM and AI interrupts (0x80, 0x20, 0x08); PIINT (0x2) interrupts the DSP.
 constexpr u16 kControlAcknowledge = 0xA8;
 constexpr u16 kControlCpuInterrupt = 0x2;
 
@@ -44,9 +38,8 @@ std::uint32_t physical(const void* pointer) {
     return std::uint32_t(reinterpret_cast<std::uintptr_t>(pointer)) & kPhysicalMask;
 }
 
-// The structures JAudio shares with the DSP are in host byte order. The DSP reads big-endian
-// words: a 16-bit field is one host word, a 32-bit field two with the high one first.
-// JASDsp::TChannel's 32-bit fields are at 0x068-0x077 and 0x10C-0x11F.
+// JAudio's shared structures are in host byte order; the DSP reads a 32-bit field as two words, high one
+// first. JASDsp::TChannel has them at 0x068-0x077 and 0x10C-0x11F.
 bool voice_wide_word(std::uint32_t word) { return (word >= 0x34 && word < 0x3C) || (word >= 0x86 && word < 0x90); }
 
 void swap_voice_fields(std::uint16_t* words, std::uint32_t count) {
@@ -54,8 +47,7 @@ void swap_voice_fields(std::uint16_t* words, std::uint32_t count) {
         if (voice_wide_word(i)) std::swap(words[i], words[i + 1]);
 }
 
-// An effect line is 16 DSP words with the ring buffer's 32-bit address at word 2; JASDsp::Fxline
-// holds a native pointer there.
+// 16 DSP words with the ring buffer's 32-bit address at word 2, where JASDsp::Fxline holds a native pointer.
 constexpr std::uint32_t kEffectLineWords = 16;
 
 void effect_words(const JASDsp::Fxline* lines, std::uint16_t* words, std::uint32_t count) {
@@ -76,7 +68,7 @@ void effect_words(const JASDsp::Fxline* lines, std::uint16_t* words, std::uint32
     }
 }
 
-// What the DSP's DMA reads at `address`. The effect-line table is read from its start.
+// The effect-line table is read from its start.
 bool dsp_words(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) {
     if (data == DmaData::effects) {
         const std::uint32_t lines = (count + kEffectLineWords - 1) / kEffectLineWords;
@@ -104,7 +96,7 @@ bool store_dsp_words(std::uint32_t address, const std::uint16_t* words, std::uin
 
 class Recording {
 public:
-    // Opened before the game runs, so the record holds every ARAM transfer.
+    // Before the game runs, so the record holds every ARAM transfer.
     Recording() {
         const char* path = std::getenv("P2_DSP_RECORD");
         if (!path) return;
@@ -124,7 +116,7 @@ public:
     bool active() const { return recorder_.active(); }
     starlet::dsp::Recorder& recorder() { return recorder_; }
 
-    // The console's boot ROM handshake and task upload, as the SDK's __DSP_boot_task performs it.
+    // The boot ROM's handshake and task upload, as in the SDK's __DSP_boot_task.
     void boot(const DSPTaskInfo& task, const std::vector<std::uint16_t>& code, std::uint32_t hash, u16 control) {
         // Leaving reset, the DSP loads 4 KiB from 0x01000000 into its instruction memory.
         recorder_.main_access(kResetLoad, shadow_.data() + kResetLoad, 0x1000);
@@ -187,12 +179,11 @@ public:
         }
         const std::uint32_t hash = starlet::dsp::microcode_hash(bytes.data(), std::uint32_t(bytes.size()));
         starlet::dsp::Options options;
-        // Inline on the thread that sends the mails: a render thread cost more in waits and wakes
-        // than the mixing it moved (Sunshine on the H700).
+        // A render thread cost more in waits than the mixing it moved (Sunshine on the H700).
         options.render_inline = true;
         if (const char* stats = std::getenv("P2_AUDIO_DSP_STATS")) options.verbosity = std::atoi(stats);
-        // JAudio's audio thread queues one message per AI interrupt in a 16-entry queue; queued
-        // interrupts after a long stall would fill it and drop the DSP's frame message.
+        // Queued AI interrupts after a long stall would fill JAudio's 16-entry queue and drop the DSP's frame
+        // message.
         starlet::ai::latch_interrupts(true);
         if (Recording::instance().active()) Recording::instance().boot(*task, code, hash, control_);
         model_ = starlet::dsp::create_microcode(hash, *this, options);
@@ -202,7 +193,7 @@ public:
         }
         model_->start();
     }
-    // The model and the recorder allocate on the calling guest thread: from malloc, not a game heap.
+    // Called on guest threads, where operator new would use a game heap.
     void mail_to_dsp(std::uint32_t mail) {
         starlet::os::host_allocation_scope host;
         if (Recording::instance().active()) Recording::instance().recorder().mail_in(mail);
@@ -219,8 +210,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return !from_dsp_.empty();
     }
-    // A mail with the interrupt raises it when it reaches the mailbox, after the CPU has read the
-    // ones before it.
+    // The interrupt comes when the mail reaches the mailbox, after the CPU has read the ones before it.
     std::uint32_t read_mail() {
         bool raise = false;
         {
@@ -249,7 +239,6 @@ public:
         raise_cpu_interrupt();
     }
     void post_interrupt() override { raise_interrupt(); }
-    // Every DMA goes through read_main and write_main.
     std::uint8_t* main_memory(std::uint32_t, std::uint32_t) override { return nullptr; }
     bool read_main(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) override {
         address &= kPhysicalMask;
@@ -282,14 +271,12 @@ private:
     u16 control_ = 0x0950;
 };
 
-// Never destroyed: guest threads may still use it while the process exits.
+// Never destroyed: guest threads may still use it at exit.
 Dsp& dsp = *new Dsp();
 
 }
 
-// The SDK's DSP calls (dsp.c, dsp_task.c). The game runs only the audio task, so there is no task
-// switching. osdsp_task.c's __DSPHandler acknowledges its interrupt through __DSPRegs, which the
-// model does not need.
+// The SDK's DSP calls (dsp.c, dsp_task.c). Only the audio task runs, so there is no task switching.
 extern "C" {
 
 DSPTaskInfo* __DSP_tmp_task;

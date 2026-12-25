@@ -208,14 +208,13 @@ diff --git a/include/types.h b/include/types.h
 index 68866b5df..6b74ba474 100644
 --- a/include/types.h
 +++ b/include/types.h
-@@ -132,6 +132,19 @@ typedef u16 wchar_t;
+@@ -132,6 +132,18 @@ typedef u16 wchar_t;
  
  #ifdef PIKMIN2_NATIVE
  #include <math.h>
 +#ifdef __cplusplus
-+// MWCC packs character constants of up to eight characters into 64 bits
-+// ('Nchallen' == 0x4E6368616C6C656E); clang keeps only four. Longer ones are
-+// written "Nchallen"_tag natively, with the same value.
++// MWCC packs up to eight characters into 64 bits; clang keeps four, so longer constants are written
++// "Nchallen"_tag.
 +constexpr unsigned long long operator""_tag(const char* text, size_t length)
 +{
 +	unsigned long long value = 0;
