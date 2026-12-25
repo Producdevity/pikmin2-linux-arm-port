@@ -24,7 +24,7 @@ if(EXISTS "${SPO_DIR}/CMakeLists.txt")
     target_link_libraries(pikmin2_overlay_sdl PUBLIC spo_static)
     target_link_libraries(pikmin2_host_app PUBLIC pikmin2_overlay_sdl)
     target_compile_definitions(pikmin2_host_app PRIVATE PORT_HAS_OVERLAY=1)
-    # The second screen's radar page (src/second_screen/second_screen.md).
+    # The second screen's radar page (docs/Second-screen.md).
     add_library(pikmin2_second_screen STATIC src/second_screen/assets.cpp src/second_screen/layout.cpp
         src/second_screen/view.cpp)
     target_include_directories(pikmin2_second_screen PUBLIC "${CMAKE_SOURCE_DIR}/src" PRIVATE "${STARLET_GLES_INCLUDE_DIR}")

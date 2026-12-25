@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-// What the second screen shows (src/second_screen/second_screen.md). The game thread publishes
+// What the second screen shows (docs/Second-screen.md). The game thread publishes
 // the pause menu's radar figures once per frame; the screen thread reads them. Every call is
 // thread-safe and none allocates, so the game thread may call them.
 namespace p2::second_screen {

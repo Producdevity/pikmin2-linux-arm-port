@@ -5,7 +5,7 @@
 
 namespace p2::second_screen {
 // Draws the pause menu's radar page from the disc's own layout, icons, fonts and map art
-// (second_screen.md). draw runs on one thread with a GLES 3 context current; touch may come from
+// (docs/Second-screen.md). draw runs on one thread with a GLES 3 context current; touch may come from
 // any thread.
 class View {
 public:
