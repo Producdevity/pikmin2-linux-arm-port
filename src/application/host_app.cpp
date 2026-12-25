@@ -700,6 +700,8 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     gpu.efb = limits.efb;
     gpu.flush_dirty_state = p2::graphics::flush_dirty_state;
     gpu.diagnostics = gpu_diagnostics();
+    // H700 (Mali-G31): waiting for the previous frame kept the 60 fps menus at 35 to 55 fps.
+    gpu.frame_ahead = true;
     // Development: P2_INLINE_GL runs GL on the GPU thread itself instead of a submission thread.
     static const bool inline_gl = std::getenv("P2_INLINE_GL") != nullptr;
     gpu.start = [&] {
