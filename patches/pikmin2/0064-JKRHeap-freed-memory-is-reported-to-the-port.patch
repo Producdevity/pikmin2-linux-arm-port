@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] JKRHeap: freed memory is reported to the port
+
+Reason: an EFB copy stays on the GPU after the game frees its buffer. The next owner's bytes must not be
+taken for the copy's, nor overwritten by it.
+---
+diff --git a/src/JSystem/JKernel/JKRExpHeap.cpp b/src/JSystem/JKernel/JKRExpHeap.cpp
+--- a/src/JSystem/JKernel/JKRExpHeap.cpp
++++ b/src/JSystem/JKernel/JKRExpHeap.cpp
+@@ -4,6 +4,8 @@
+ #include "JSystem/JKernel/JKRHeap.h"
+ #include "stl/limits.h"
+ #include "types.h"
++
++void p2_memory_freed(void* memory, u32 size);
+ 
+ /**
+  * @note Address: 0x8001FE48
+@@ -397,6 +399,7 @@
+ {
+ 	lock();
+ 	JKRHeap::callAllDisposer();
++	p2_memory_freed(mStartAddress, mHeapSize);
+ 	mHead = (CMemBlock*)mStartAddress;
+ 	mTail = mHead;
+ 	mHead->initiate(nullptr, nullptr, mHeapSize - sizeof(CMemBlock), 0, 0);
+@@ -489,6 +492,7 @@
+ 		}
+ 	} else {
+ 		if (block->mAllocatedSpace - size > sizeof(CMemBlock)) {
++			p2_memory_freed((u8*)ptr + size, block->mAllocatedSpace - size);
+ 			CMemBlock* freeBlock = block->allocFore(size, block->mGroupID, block->mFlags, 0, 0);
+ 			if (freeBlock) {
+ 				recycleFreeBlock(freeBlock);
+@@ -989,6 +993,7 @@
+  */
+ void* JKRExpHeap::CMemBlock::free(JKRExpHeap* heap)
+ {
++	p2_memory_freed(this + 1, mAllocatedSpace);
+ 	heap->removeUsedBlock(this);
+ 	heap->recycleFreeBlock(this);
+ 	return nullptr;
+diff --git a/src/JSystem/JKernel/JKRSolidHeap.cpp b/src/JSystem/JKernel/JKRSolidHeap.cpp
+--- a/src/JSystem/JKernel/JKRSolidHeap.cpp
++++ b/src/JSystem/JKernel/JKRSolidHeap.cpp
+@@ -2,6 +2,8 @@
+ #include "JSystem/JUtility/JUTConsole.h"
+ #include "types.h"
+ #include "JSystem/JKernel/JKRHeap.h"
++
++void p2_memory_freed(void* memory, u32 size);
+ 
+ /**
+  * @note Address: 0x80024D70
+@@ -183,6 +185,7 @@
+ {
+ 	OSLockMutex(&mMutex);
+ 	JKRHeap::callAllDisposer();
++	p2_memory_freed(mStartAddress, mHeapSize);
+ 	mFreeSize  = mHeapSize;
+ 	mSolidHead = (u8*)mStartAddress;
+ 	mSolidTail = (u8*)mEndAddress;
+@@ -200,6 +203,7 @@
+ 
+ 	if (mSolidTail != mEndAddress) {
+ 		dispose(mSolidTail, mEndAddress);
++		p2_memory_freed(mSolidTail, (u32)mEndAddress - (u32)mSolidTail);
+ 	}
+ 
+ 	mFreeSize  = ((u32)mEndAddress - (u32)mSolidTail + mFreeSize);

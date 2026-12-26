@@ -40,6 +40,9 @@ void initialize_memory() {
 
 }
 
+// JKRHeap calls it before the memory gets its next owner (patch 0064).
+void p2_memory_freed(void* memory, std::uint32_t size) { starlet::os::before_dma_write(memory, size); }
+
 extern "C" {
 
 // JKRHeap takes its table from the SDK's allocator, which the game does not use otherwise.

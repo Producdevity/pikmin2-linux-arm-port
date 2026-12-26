@@ -40,3 +40,12 @@ add_executable(pikmin2_gx_smoke tests/graphics/gx_smoke.cpp "${CMAKE_BINARY_DIR}
 add_dependencies(pikmin2_gx_smoke pikmin2_version_source)
 target_link_libraries(pikmin2_gx_smoke PRIVATE pikmin2_host_app pikmin2_platform pikmin2_audio pikmin2_game starlet::gx_gles)
 target_link_options(pikmin2_gx_smoke PRIVATE -no-pie -Wl,--build-id=sha1 -Wl,--gc-sections)
+
+if(BUILD_TESTING)
+    add_executable(pikmin2_freed_memory_tests tests/game/freed_memory_tests.cpp "${CMAKE_BINARY_DIR}/pikmin2_version.cpp")
+    add_dependencies(pikmin2_freed_memory_tests pikmin2_version_source)
+    target_link_libraries(pikmin2_freed_memory_tests PRIVATE pikmin2_host_app pikmin2_platform pikmin2_audio pikmin2_game starlet::gx_gles)
+    target_link_options(pikmin2_freed_memory_tests PRIVATE -no-pie -Wl,--gc-sections)
+    set_target_properties(pikmin2_freed_memory_tests PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+    add_test(NAME pikmin2_freed_memory COMMAND pikmin2_freed_memory_tests)
+endif()

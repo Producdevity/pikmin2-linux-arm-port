@@ -62,3 +62,4 @@
 0061-System-a-slow-frame-no-longer-counts-as-a-CPU-lock.patch
 0062-FileSelect-probe-builds-can-start-on-the-world-map.patch
 0063-Kabuto-creature-parameters-load-from-their-own-list.patch
+0064-JKRHeap-freed-memory-is-reported-to-the-port.patch
