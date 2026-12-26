@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] SeqBase: the state is read from the music's track
+
+Reason: mSeqSound holds the track, and reading it as a sound reaches the track's state only at the console's offsets. With
+64-bit pointers it read a child track's address, so a scene was deleted while its music still played.
+---
+diff --git a/src/plugProjectHikinoU/PSSeq.cpp b/src/plugProjectHikinoU/PSSeq.cpp
+--- a/src/plugProjectHikinoU/PSSeq.cpp
++++ b/src/plugProjectHikinoU/PSSeq.cpp
+@@ -332,7 +332,7 @@
+ bool SeqBase::isPlaying()
+ {
+ 	if (mSeqSound) {
+-		u8 state = (u8)mSeqSound->mSeqParameter.mTrack.mSeqCtrl.mState.b[3];
++		u8 state = ((JASTrack*)mSeqSound)->_35B;
+ 		if (state == 0 || state == 2) {
+ 			return false;
+ 		}
+@@ -450,7 +450,7 @@
+ 	}
+ 
+ 	if (!(*getHandleP()) && mSeqSound) {
+-		u8 state = (u8)mSeqSound->mSeqParameter.mTrack.mSeqCtrl.mState.b[3];
++		u8 state = ((JASTrack*)mSeqSound)->_35B;
+ 		if (state == 0 || state == 2) {
+ 			mSeqSound = nullptr;
+ 		}

@@ -67,3 +67,4 @@
 0066-WorldMap-only-the-map-window-is-drawn.patch
 0067-Effects-and-grass-keep-the-position-they-are-given.patch
 0068-AutoBgm-the-task-counter-is-stored-before-the-load.patch
+0069-SeqBase-the-state-is-read-from-the-music-track.patch
