@@ -48,6 +48,8 @@ starlet=$(sed -n 's/^P2_STARLET_DIR:PATH=//p' "$build/CMakeCache.txt")
 [ -f "$starlet/LICENSE" ] || { echo "no Starlet LICENSE in $starlet" >&2; exit 1; }
 cp "$starlet/LICENSE" "$port/pikmin2/licenses/LICENSE.starlet.txt"
 cp "$starlet/third_party/zstd/LICENSE" "$port/pikmin2/licenses/LICENSE.zstd.txt"
+cp "$root/third_party/sbc-port-overlay/LICENSE" "$port/pikmin2/licenses/LICENSE.sbc-port-overlay.txt"
+cp "$root/third_party/sbc-port-overlay/vendor/spleen/LICENSE" "$port/pikmin2/licenses/LICENSE.spleen.txt"
 
 # PortMaster's release zips keep the launcher at the root and move the catalogue
 # files into the port folder, with the README renamed after the port.
