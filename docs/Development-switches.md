@@ -61,6 +61,6 @@ Builds with `-DP2_DEV_TOOLS=ON` also read `P2_DEV=action,...`. The packager refu
 | `report` | Print the day, Pokos, Onion Pikmin, story flags and play time whenever they change, and the name of each movie that starts. |
 | `story:C[:CAVE:FLOOR]` | Start a file in course C (1 Awakening Wood, 2 Perplexing Pool, 3 Wistful Wild) on a new day, or in a cave (`f_02`, `y_01`, `l_03`...) at a floor counted from 0. Every course and Pikmin type is available, and Purple and White Pikmin wait in the ship. |
 | `story:ending` | Start a file in Awakening Wood with the debt repaid, which plays the ending, the staff roll and the results. |
-| `story:map` | Start a file on the world map with every area open. |
+| `story:map[:C]` | Start a file on the world map with every area open. With C, the map plays the opening of area C (1 to 3). |
 | `visit` | Every 20 seconds, move the leader to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure. 15 seconds later the treasure is collected. |
 | `squad` | Three seconds into play, call a squad of 100 Pikmin to the leader, 20 of each color, in flower. |

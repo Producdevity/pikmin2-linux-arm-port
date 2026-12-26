@@ -44,10 +44,12 @@ extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
         return true;
     }
     if (!std::strncmp(at, "map", 3)) {
+        int opened = 0;
+        if (std::sscanf(at, "map:%d", &opened) != 1 || opened < 1 || opened > 3) opened = 0;
         *course = -2;
-        *floor = 0;
+        *floor = opened;
         cave[0] = 0;
-        std::printf("dev: story start on the world map\n");
+        std::printf("dev: story start on the world map, area %d opens\n", opened);
         std::fflush(stdout);
         return true;
     }
