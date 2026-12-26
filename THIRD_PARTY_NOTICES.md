@@ -21,7 +21,8 @@ under the GNU General Public License, version 3. The PortMaster package ships th
 
 The overlay menu is https://github.com/Producdevity/sbc-port-overlay in `third_party/sbc-port-overlay`,
 under the MIT License, Copyright (c) 2026 Producdevity. It includes the Spleen font
-(https://github.com/fcambus/spleen) under the BSD 2-Clause License.
+(https://github.com/fcambus/spleen) under the BSD 2-Clause License. The PortMaster package ships both
+licenses in `licenses/`.
 
 ## Zstandard
 
