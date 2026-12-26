@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] Effects and grass keep the position they are given
+
+Reason: (Vector2f)(*this) = vec assigns to a temporary copy. Metrowerks wrote to the object itself, clang drops the
+value. 2D effects such as the smoke of the ship on the world map were drawn at a random place.
+---
+diff --git a/include/efx2d/Arg.h b/include/efx2d/Arg.h
+--- a/include/efx2d/Arg.h
++++ b/include/efx2d/Arg.h
+@@ -14,7 +14,10 @@
+ 		this->y = y;
+ 	}
+ 
+-	Arg(Vector2f vec) { (Vector2f)(*this) = vec; }
++	Arg(Vector2f vec)
++	    : Vector2f(vec)
++	{
++	}
+ 
+ 	virtual const char* getName() // _08 (weak)
+ 	{
+diff --git a/src/plugProjectKandoU/itemUjamushi.cpp b/src/plugProjectKandoU/itemUjamushi.cpp
+--- a/src/plugProjectKandoU/itemUjamushi.cpp
++++ b/src/plugProjectKandoU/itemUjamushi.cpp
+@@ -151,7 +151,7 @@
+     : TFlock()
+     , mUpdateContext()
+ {
+-	(Vector3f)(*this)    = Vector3f(0.0f);
++	static_cast<Vector3f&>(*this) = Vector3f(0.0f);
+ 	mVelocity            = 0.0f;
+ 	mFlockMgr            = nullptr;
+ 	mBufferSlotCount     = 4;
+diff --git a/src/plugProjectKandoU/itemWeed.cpp b/src/plugProjectKandoU/itemWeed.cpp
+--- a/src/plugProjectKandoU/itemWeed.cpp
++++ b/src/plugProjectKandoU/itemWeed.cpp
+@@ -31,8 +31,8 @@
+  */
+ Weed::Weed()
+ {
+-	(Vector3f)(*this) = Vector3f(0.0f);
+-	mFlockMgr         = nullptr;
++	static_cast<Vector3f&>(*this) = Vector3f(0.0f);
++	mFlockMgr                     = nullptr;
+ }
+ 
+ /**
+@@ -61,7 +61,7 @@
+  */
+ void Weed::setPosition(Vector3f& vec)
+ {
+-	(Vector3f)(*this) = vec;
++	static_cast<Vector3f&>(*this) = vec;
+ 	makeMatrix();
+ }
+ 
