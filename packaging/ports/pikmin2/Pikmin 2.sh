@@ -42,6 +42,10 @@ if [ "$CFW_NAME" = AmberELEC ] && grep ',GO-Super Gamepad,' <<< "$sdl_controller
   [ -n "$pm_pad" ] && sdl_controllerconfig="$sdl_controllerconfig"$'\n'"$pm_pad"
 fi
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
+
+# KNULLI asks for sound up to 33 ms apart and two buffers hold 32 ms, so this sets three.
+[ "$CFW_NAME" = knulli ] && export PIPEWIRE_ALSA='{ alsa.buffer-bytes = 6144 alsa.period-bytes = 2048 }'
+
 $ESUDO chmod +x "$GAMEDIR/pikmin2.${DEVICE_ARCH}"
 mkdir -p saves shadercache
 
