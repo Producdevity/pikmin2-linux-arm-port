@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] AutoBgm: the task counter is stored before the load
+
+Reason: the loader thread can finish before the caller runs again. The callback then used an uninitialized pointer: a
+crash, or with zero a counter that never reached the end and a loading screen that never ended.
+---
+diff --git a/src/plugProjectHikinoU/PSAutoBgm.cpp b/src/plugProjectHikinoU/PSAutoBgm.cpp
+--- a/src/plugProjectHikinoU/PSAutoBgm.cpp
++++ b/src/plugProjectHikinoU/PSAutoBgm.cpp
+@@ -732,14 +732,13 @@
+ 		task->advanceTask();
+ 	}
+ 
++	mTaskChecker = task;
+ #ifdef PIKMIN2_NATIVE
+ 	int res = JASResArcLoader::loadResourceAsync(arc, file->mFileID, (u8*)mHeap, size, loadedCallback, ptr);
+ #else
+ 	int res = JASResArcLoader::loadResourceAsync(arc, ((u16*)file)[0], (u8*)mHeap, size, loadedCallback, ptr);
+ #endif
+-	if (res == 1) {
+-		mTaskChecker = task;
+-	} else if (task) {
++	if (res != 1 && task) {
+ 		task->rewindTask();
+ 	}
+ }
