@@ -66,10 +66,53 @@ extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
 }
 
 namespace p2::dev {
+
+// The title's NaviMgr has no array yet.
+Game::Navi* leader() {
+    if (!Game::naviMgr || !Game::naviMgr->mArray || Game::naviMgr->mMax <= NAVIID_Louie) return nullptr;
+    for (int id : {NAVIID_Olimar, NAVIID_Louie})
+        if (!Game::naviMgr->mOpenIds[id] && Game::naviMgr->mArray[id].mController1) return &Game::naviMgr->mArray[id];
+    return nullptr;
+}
+
+// Menus freeze the game and pause movies, so a movie started there would never play.
+bool in_play() {
+    return Game::gameSystem && Game::gameSystem->isStoryMode() && !Game::gameSystem->mIsMoviePause &&
+           !Game::gameSystem->mIsFrozen && Game::moviePlayer && Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive &&
+           leader();
+}
+
+void call_squad(bool everyone) {
+    Game::Navi* navi = leader();
+    const Vector3f from = navi->getPosition();
+    std::vector<Game::Piki*> pikis;
+    Iterator<Game::Piki> all(Game::pikiMgr);
+    CI_LOOP(all) if ((*all)->isAlive()) pikis.push_back(*all);
+    const std::size_t found = pikis.size();
+    while (pikis.size() < 100) {
+        Game::Piki* piki = Game::pikiMgr->birth();
+        if (!piki) break;
+        piki->init(nullptr);
+        pikis.push_back(piki);
+    }
+    for (std::size_t i = everyone ? 0 : found; i < pikis.size(); ++i) {
+        const float angle = 0.5f * float(i), distance = 20.0f + 0.8f * float(i);
+        Vector3f at(from.x + distance * std::sin(angle), from.y, from.z + distance * std::cos(angle));
+        if (Game::mapMgr) at.y = Game::mapMgr->getMinY(at);
+        pikis[i]->setPosition(at, false);
+        pikis[i]->changeShape(int(i % 5));
+        pikis[i]->changeHappa(Game::Flower);
+        Game::InteractFue call(navi, false, true);
+        pikis[i]->stimulate(call);
+    }
+    if (everyone) std::printf("dev: squad of %zu at %.0f %.0f %.0f, %zu of them already on the field\n", pikis.size(), from.x, from.y, from.z, found);
+    std::fflush(stdout);
+}
+
 namespace {
 
 struct Actions {
-    bool challenge = false, sunset = false, report = false, visit = false, squad = false;
+    bool challenge = false, sunset = false, report = false, visit = false, squad = false, tour = false;
 };
 
 Actions parse() {
@@ -82,6 +125,7 @@ Actions parse() {
     a.report = s.find(",report,") != std::string::npos;
     a.visit = s.find(",visit,") != std::string::npos;
     a.squad = s.find(",squad,") != std::string::npos;
+    a.tour = s.find(",tour,") != std::string::npos;
     return a;
 }
 
@@ -164,21 +208,6 @@ struct Visit {
     std::vector<Target> targets;
     Game::Pellet* treasure = nullptr;
 };
-
-// The title's NaviMgr has no array yet.
-Game::Navi* leader() {
-    if (!Game::naviMgr || !Game::naviMgr->mArray || Game::naviMgr->mMax <= NAVIID_Louie) return nullptr;
-    for (int id : {NAVIID_Olimar, NAVIID_Louie})
-        if (!Game::naviMgr->mOpenIds[id] && Game::naviMgr->mArray[id].mController1) return &Game::naviMgr->mArray[id];
-    return nullptr;
-}
-
-// Menus freeze the game and pause movies, so a movie started there would never play.
-bool in_play() {
-    return Game::gameSystem && Game::gameSystem->isStoryMode() && !Game::gameSystem->mIsMoviePause &&
-           !Game::gameSystem->mIsFrozen && Game::moviePlayer && Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive &&
-           leader();
-}
 
 void find_targets(Visit& v) {
     const Vector3f from = leader()->getPosition();
@@ -269,37 +298,17 @@ void squad(float& seconds) {
     seconds += sys->mDeltaTime;
     if (seconds < 3.0f) return;
     seconds = -1.0f;
-    Game::Navi* navi = leader();
-    const Vector3f from = navi->getPosition();
-    std::vector<Game::Piki*> pikis;
-    Iterator<Game::Piki> all(Game::pikiMgr);
-    CI_LOOP(all) if ((*all)->isAlive()) pikis.push_back(*all);
-    const std::size_t found = pikis.size();
-    while (pikis.size() < 100) {
-        Game::Piki* piki = Game::pikiMgr->birth();
-        if (!piki) break;
-        piki->init(nullptr);
-        pikis.push_back(piki);
-    }
-    for (std::size_t i = 0; i < pikis.size(); ++i) {
-        const float angle = 0.5f * float(i), distance = 20.0f + 0.8f * float(i);
-        Vector3f at(from.x + distance * std::sin(angle), from.y, from.z + distance * std::cos(angle));
-        if (Game::mapMgr) at.y = Game::mapMgr->getMinY(at);
-        pikis[i]->setPosition(at, false);
-        pikis[i]->changeShape(int(i % 5));
-        pikis[i]->changeHappa(Game::Flower);
-        Game::InteractFue call(navi, false, true);
-        pikis[i]->stimulate(call);
-    }
-    std::printf("dev: squad of %zu at %.0f %.0f %.0f, %zu of them already on the field\n", pikis.size(), from.x, from.y, from.z, found);
-    std::fflush(stdout);
+    call_squad(true);
 }
 }
 
 void on_pad_read() {
+    static bool run_tour = false;
+    if (run_tour) tour();
     // PADRead runs on a guest thread, and these strings outlive its current JKRHeap.
     starlet::os::host_allocation_scope host;
     static const Actions actions = parse();
+    run_tour = actions.tour;
     static bool challenge_announced = false, sunset_announced = false;
     static std::string last_report;
     static Visit visits;

@@ -64,3 +64,4 @@ Builds with `-DP2_DEV_TOOLS=ON` also read `P2_DEV=action,...`. The packager refu
 | `story:map[:C]` | Start a file on the world map with every area open. With C, the map plays the opening of area C (1 to 3). |
 | `visit` | Every 20 seconds, move the leader to the Titan Dweevil, each White or Purple Candypop Bud, then the nearest treasure. 15 seconds later the treasure is collected. |
 | `squad` | Three seconds into play, call a squad of 100 Pikmin to the leader, 20 of each color, in flower. |
+| `tour` | Visit the places in `P2_DEV_TOUR=C[:CAVE:FLOOR],...`, starting with the one `story` starts in. At each, move the leader and 100 Pikmin to the boss or the densest group of enemies, wait 6 seconds, measure for `P2_DEV_TOUR_SECONDS` (default 20), print the frame rate and the CPU time per frame of the game and every thread, and capture a picture. |

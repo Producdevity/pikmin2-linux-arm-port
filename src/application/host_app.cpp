@@ -224,22 +224,25 @@ public:
     void before_swap() {
         ++swaps_;
         for (unsigned i = 0; i < count_; ++i)
-            if (frames_[i] == swaps_) write(swaps_);
+            if (frames_[i] == swaps_) write(std::to_string(swaps_));
+#if P2_DEV_TOOLS
+        if (const char* name = p2::dev::capture_requested()) write(name);
+#endif
     }
 
 private:
-    void write(unsigned long frame) {
+    void write(const std::string& frame) {
         const int w = drawable_width, h = drawable_height;
         std::string pixels(std::size_t(w) * h * 4, '\0');
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
-        const std::string path = directory_ + "/pikmin2-frame-" + std::to_string(frame) + ".ppm";
+        const std::string path = directory_ + "/pikmin2-frame-" + frame + ".ppm";
         if (FILE* f = std::fopen(path.c_str(), "wb")) {
             std::fprintf(f, "P6\n%d %d\n255\n", w, h);
             for (int y = h - 1; y >= 0; --y)
                 for (int x = 0; x < w; ++x) std::fwrite(&pixels[(std::size_t(y) * w + x) * 4], 1, 3, f);
             std::fclose(f);
-            std::printf("capture: frame %lu -> %s\n", frame, path.c_str());
+            std::printf("capture: frame %s -> %s\n", frame.c_str(), path.c_str());
         }
     }
     std::string directory_;
