@@ -68,7 +68,6 @@ void effect_words(const JASDsp::Fxline* lines, std::uint16_t* words, std::uint32
     }
 }
 
-// The effect-line table is read from its start.
 bool dsp_words(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) {
     if (data == DmaData::effects) {
         const std::uint32_t lines = (count + kEffectLineWords - 1) / kEffectLineWords;
@@ -96,7 +95,6 @@ bool store_dsp_words(std::uint32_t address, const std::uint16_t* words, std::uin
 
 class Recording {
 public:
-    // Before the game runs, so the record holds every ARAM transfer.
     Recording() {
         const char* path = std::getenv("P2_DSP_RECORD");
         if (!path) return;
@@ -116,7 +114,6 @@ public:
     bool active() const { return recorder_.active(); }
     starlet::dsp::Recorder& recorder() { return recorder_; }
 
-    // The boot ROM's handshake and task upload, as in the SDK's __DSP_boot_task.
     void boot(const DSPTaskInfo& task, const std::vector<std::uint16_t>& code, std::uint32_t hash, u16 control) {
         // Leaving reset, the DSP loads 4 KiB from 0x01000000 into its instruction memory.
         recorder_.main_access(kResetLoad, shadow_.data() + kResetLoad, 0x1000);

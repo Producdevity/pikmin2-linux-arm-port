@@ -28,12 +28,11 @@ diff --git a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp b/src/JSystem/JU
 index 35a83c2a4..a9d25736e 100644
 --- a/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
 +++ b/src/JSystem/JUtility/JUTFontData_Ascfont_fix12.cpp
-@@ -2,7 +2,13 @@
+@@ -2,7 +2,12 @@
  
  #include "JSystem/JUtility/JUTResFONT_Ascfont_fix12.h"
  
 +#ifdef PIKMIN2_NATIVE
-+// Kept in the file's big-endian order.
 +#include "native/big_endian.h"
 +const BE<int> JUTResFONT_Ascfont_fix12[] ATTRIBUTE_ALIGN(32)
 +#else

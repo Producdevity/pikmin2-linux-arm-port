@@ -129,7 +129,6 @@ std::string lower(std::string text) {
     return text;
 }
 
-// As J2DPictureEx::drawTexCoord passes it to the TEV.
 void raster(const Material& m, const std::uint8_t vertex[4], std::uint8_t alpha, float out[4]) {
     for (int i = 0; i < 3; ++i) out[i] = (m.color_from_vertex ? vertex[i] : m.mat_color[i]) / 255.f;
     const float a = m.alpha_from_vertex ? vertex[3] * (m.alpha_calc == 1 ? alpha / 255.f : 1.f) : m.mat_color[3] * alpha / 255.f;
@@ -154,7 +153,6 @@ Affine Affine::rotate(float degrees) {
 }
 
 Material Material::black_white(const Texture* texture, const float black[4], const float white[4]) {
-    // Stage 0: lerp(C0, C1, TEXC); stage 1: PREV x RASC.
     Material m;
     m.stages = 2;
     Material::Stage& s = m.stage[0];
@@ -549,7 +547,6 @@ void Layout::draw_picture(Renderer& renderer, const Pane& p, const Affine& m, st
 
 void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std::uint8_t alpha) const {
     const float bx0 = p.bounds[0], by0 = p.bounds[1], bx1 = p.bounds[2], by1 = p.bounds[3];
-    // Contents first (J2DWindowEx::drawContents), over the window area.
     if (const Material* contents = material(p.material)) {
         const float x0 = bx0 + p.area[0], y0 = by0 + p.area[1], x1 = bx0 + p.area[2], y1 = by0 + p.area[3];
         float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
@@ -579,7 +576,6 @@ void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std
     const float left = bx0, top = by0, right = bx1 - float(t3->width), bottom = by1 - float(t3->height);
     const float inner_x = left + float(t0->width), inner_y = top + float(t0->height);
     const auto piece = [&](const Material* mat, float x, float y, float w, float h, unsigned s0, unsigned t0_, unsigned s1, unsigned t1) {
-        // J2DWindowEx::drawFrameTexture: white, with the material colour's alpha.
         std::uint8_t a = 255;
         if (mat->alpha_from_vertex && mat->alpha_calc == 1) a = std::uint8_t(mat->mat_color[3] * alpha / 255);
         const float px[4] = {x, x + w, x + w, x}, py[4] = {y, y, y + h, y + h};

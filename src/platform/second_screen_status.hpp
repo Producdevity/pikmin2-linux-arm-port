@@ -36,7 +36,6 @@ struct Status {
     // the field.
     std::int32_t onion[3], ship[2], leader[5], free;
     std::uint64_t title;
-    // The camera's heading in degrees.
     float angle;
     Captain captains[2];
     std::uint32_t icon_count, unit_count;
@@ -44,13 +43,10 @@ struct Status {
     Unit units[max_units];
 };
 
-// The game publishes only while this is true.
 bool wanted() noexcept;
 // changed runs on whichever thread changes what the screen shows.
 void open(void (*changed)()) noexcept;
 void publish(const Status& status) noexcept;
-// False leaves the screen blank.
 bool current(Status& status) noexcept;
-// Once per presented frame: drops a status older than max_age_ns, as after leaving an area.
 void expire(std::uint64_t max_age_ns) noexcept;
 }

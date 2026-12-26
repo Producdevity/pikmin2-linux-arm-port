@@ -57,12 +57,11 @@ index 73641f68b..7fba7f365 100644
  
  struct TParse_THeader : public TParseData_aligned<4> {
  	TParse_THeader(const void* data)
-@@ -20,9 +27,16 @@ struct TParse_THeader : public TParseData_aligned<4> {
+@@ -20,9 +27,15 @@ struct TParse_THeader : public TParseData_aligned<4> {
  	char* get() const { return (char*)getRaw(); }
  
  	u32* getSignature() const { return (u32*)(get() + 0x0); }
 +#ifdef PIKMIN2_NATIVE
-+	// BMG data is big-endian.
 +	u32 getType() const { return read_be<u32>(get() + 0x4); }
 +	u32 getSize() const { return read_be<u32>(get() + 0x4); }
 +	u32 getBlockNumber() const { return read_be<u32>(get() + 0xC); }
@@ -74,7 +73,7 @@ index 73641f68b..7fba7f365 100644
  	u8 getEncoding() const { return *(u8*)(get() + 0x10); }
  
  	// _00-_04 = TParseData_aligned
-@@ -35,9 +49,17 @@ struct TParse_TBlock : public TParseData_aligned<4> {
+@@ -35,9 +48,17 @@ struct TParse_TBlock : public TParseData_aligned<4> {
  	}
  
  	const char* get() const { return (char*)getRaw(); }
@@ -92,7 +91,7 @@ index 73641f68b..7fba7f365 100644
  
  	// _00-_04 = TParseData_aligned
  };
-@@ -52,11 +74,19 @@ struct TParse_TBlock_info : public TParse_TBlock {
+@@ -52,11 +73,19 @@ struct TParse_TBlock_info : public TParse_TBlock {
  
  	char* getContent() const { return (char*)getRaw() + 0x10; }
  
@@ -112,7 +111,7 @@ index 73641f68b..7fba7f365 100644
  
  	// _00-_04 = TParse_TBlock
  };
-@@ -69,7 +99,11 @@ struct TParse_TBlock_messageID : public TParse_TBlock {
+@@ -69,7 +98,11 @@ struct TParse_TBlock_messageID : public TParse_TBlock {
  
  	char* get() const { return (char*)getRaw(); }
  	u8 get_formSupplement() const { return *(u8*)(get() + 0xB); }
@@ -157,12 +156,11 @@ index fabbd9c06..4aa6bce23 100644
  		setBegin_messageEntryText(getResourceCache(), entry, text);
  	}
  }
-@@ -333,12 +337,22 @@ const char* TProcessor::on_message_limited(u16 messageIndex) const
+@@ -333,12 +337,21 @@ const char* TProcessor::on_message_limited(u16 messageIndex) const
  void TProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
  {
  	switch (p1) {
 +#ifdef PIKMIN2_NATIVE
-+	// Tag payloads are big-endian and may be unaligned.
 +	case 4:
 +		pushCurrent(mReference->do_word(read_be<u32>(p2)));
 +		break;
@@ -180,7 +178,7 @@ index fabbd9c06..4aa6bce23 100644
  	}
  }
  
-@@ -799,14 +813,22 @@ bool TSequenceProcessor::do_tag_(u32 tag, const void* data, u32 size)
+@@ -799,14 +812,22 @@ bool TSequenceProcessor::do_tag_(u32 tag, const void* data, u32 size)
  	case 0xF8:
  		mProc.mBranchProc.mBranchFunc = &process_onBranch_limited_;
  		mProc.mBranchProc.mTargetAddr = (const void*)((u32)data + 2);
@@ -203,7 +201,7 @@ index fabbd9c06..4aa6bce23 100644
  		mStatus                       = STATUS_Branch;
  		do_branch_query(code);
  		break;
-@@ -826,7 +848,11 @@ void TSequenceProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
+@@ -826,7 +847,11 @@ void TSequenceProcessor::do_systemTagCode_(u16 p1, const void* p2, u32 p3)
  {
  	switch (p1) {
  	case 6: {
@@ -215,7 +213,7 @@ index fabbd9c06..4aa6bce23 100644
  		mStatus                   = STATUS_Jump;
  		mProc.mJumpProc.mJumpFunc = &process_onJump_;
  		mProc.mJumpProc.mTarget   = ptr;
-@@ -904,7 +930,11 @@ void* TSequenceProcessor::process_onJump_(const TSequenceProcessor* processor)
+@@ -904,7 +929,11 @@ void* TSequenceProcessor::process_onJump_(const TSequenceProcessor* processor)
   */
  void* TSequenceProcessor::process_onBranch_limited_(const TSequenceProcessor* processor, u32 p2)
  {
@@ -227,7 +225,7 @@ index fabbd9c06..4aa6bce23 100644
  	u16 groupID = processor->mResourceCache->getGroupID();
  
  	if (v1 >= 0xFF00) {
-@@ -921,6 +951,18 @@ void* TSequenceProcessor::process_onBranch_limited_(const TSequenceProcessor* pr
+@@ -921,6 +950,18 @@ void* TSequenceProcessor::process_onBranch_limited_(const TSequenceProcessor* pr
   */
  void* TSequenceProcessor::process_onBranch_(const TSequenceProcessor* processor, u32 p2)
  {
@@ -246,7 +244,7 @@ index fabbd9c06..4aa6bce23 100644
  	u16 v1 = ((u32*)processor->mProc.mJumpProc.mTarget)[p2];
  
  	if (v1 >= 0xFF00) {
-@@ -930,6 +972,7 @@ void* TSequenceProcessor::process_onBranch_(const TSequenceProcessor* processor,
+@@ -930,6 +971,7 @@ void* TSequenceProcessor::process_onBranch_(const TSequenceProcessor* processor,
  	TControl* control = processor->mControl;
  	return (!control->setMessageCode_inSequence_(processor, ((u32*)processor->mProc.mJumpProc.mTarget)[p2] >> 0x10, v1)) ? nullptr
  	                                                                                                                     : control->mEntry;
@@ -337,12 +335,11 @@ index 0572157d3..bee497b56 100644
  #include "types.h"
  
  /**
-@@ -30,7 +31,12 @@ void JStudio_JMessage::TAdaptor_message::adaptor_do_MESSAGE(JStudio::data::TEOpe
+@@ -30,7 +31,11 @@ void JStudio_JMessage::TAdaptor_message::adaptor_do_MESSAGE(JStudio::data::TEOpe
  {
  	switch (operation) {
  	case JStudio::data::TEOD_Unknown_19:
 +#ifdef PIKMIN2_NATIVE
-+		// The message code comes big-endian from the STB paragraph.
 +		mControl->setMessageCode(read_be<u32>(p2) >> 0x10, read_be<u32>(p2));
 +#else
  		mControl->setMessageCode((*(u32*)p2) >> 0x10, (*(u32*)p2));

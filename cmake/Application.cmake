@@ -36,7 +36,6 @@ target_link_libraries(pikmin2 PRIVATE pikmin2_host_app pikmin2_platform pikmin2_
 target_link_options(pikmin2 PRIVATE -no-pie -Wl,--build-id=sha1 -Wl,--gc-sections)
 set_target_properties(pikmin2 PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
-# Draws a few frames through the SDK's GX and the port, without the game.
 add_executable(pikmin2_gx_smoke tests/graphics/gx_smoke.cpp "${CMAKE_BINARY_DIR}/pikmin2_version.cpp")
 add_dependencies(pikmin2_gx_smoke pikmin2_version_source)
 target_link_libraries(pikmin2_gx_smoke PRIVATE pikmin2_host_app pikmin2_platform pikmin2_audio pikmin2_game starlet::gx_gles)

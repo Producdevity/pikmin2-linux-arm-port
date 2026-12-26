@@ -17,7 +17,6 @@ struct Affine {
     void apply(float x, float y, float& ox, float& oy) const;
     static Affine translate(float x, float y);
     static Affine scale(float x, float y);
-    // Positive turns counter-clockwise on screen.
     static Affine rotate(float degrees);
 };
 
@@ -42,7 +41,6 @@ struct Material {
     std::uint8_t mat_color[4] = {255, 255, 255, 255};
     bool color_from_vertex = true, alpha_from_vertex = true;
     std::uint8_t alpha_calc = 0;
-    // lerp(black, white, texture) x vertex colour, J2DPicture's default.
     static Material black_white(const Texture* texture, const float black[4], const float white[4]);
 };
 
@@ -56,7 +54,6 @@ public:
     Renderer();
     ~Renderer();
     bool ready() const { return program_ != 0; }
-    // Pixels from the top left of the bound framebuffer.
     void begin(unsigned width, unsigned height);
     // Top left, top right, bottom right, bottom left.
     void quad(const Material& material, const Vertex corners[4]);
@@ -73,7 +70,6 @@ private:
 class TextureCache {
 public:
     ~TextureCache();
-    // Null when the BTI file cannot be decoded.
     const Texture* get(const std::string& name, const Bytes& bti);
     const Texture* find(const std::string& name) const;
     const Texture* image(const std::string& name, const Image& image);
@@ -107,7 +103,6 @@ public:
         std::uint8_t wrap = 0;
         float area[4]{};
         std::uint8_t content_color[4][4]{};
-        // Text box
         float char_spacing = 0, line_spacing = 0, font_width = 0, font_height = 0;
         std::uint8_t hbind = 0, vbind = 0;
         std::uint8_t char_color[4]{}, gradient_color[4]{};
@@ -116,7 +111,6 @@ public:
         float bounds[4]{};
     };
 
-    // files: the layout's archive, by lower-case name (textures are timg/name).
     bool load(const Bytes& blo, const std::map<std::string, Bytes>& files, TextureCache& textures);
     int find(const char* tag) const;
     Pane& pane(int index) { return panes_[std::size_t(index)]; }
@@ -124,11 +118,8 @@ public:
     std::size_t size() const { return panes_.size(); }
     Affine local(int index) const;
     Affine global(int index) const;
-    // Call after a size or base change.
     void reshape(int index);
-    // transform maps layout space to pixels.
     void draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages, int index = 0) const;
-    // Without its children; transform maps the parent's space to pixels.
     void draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text, const Messages& messages,
                    std::uint8_t alpha = 255) const;
     const Material* material(int index) const;
@@ -145,7 +136,6 @@ private:
     std::vector<Material> materials_;
 };
 
-// As J2DTextBox lays it out.
 struct TextBox {
     float x0, y0, x1, y1;
     float font_width, font_height, char_spacing, line_spacing;

@@ -285,7 +285,6 @@ bool Font::load(const Bytes& d) {
         for (unsigned y = 0; y < sheet_h; ++y)
             std::memcpy(&atlas.rgba[((std::size_t(oy) + y) * atlas.width + ox) * 4], &sheet.rgba[std::size_t(y) * sheet_w * 4], sheet_w * 4);
     }
-    // Direct mappings only: glyph = code - first code + the block's first glyph.
     const unsigned mapping = be16(&d[map + 8]), map_first = be16(&d[map + 0x0a]), map_last = be16(&d[map + 0x0c]);
     if (mapping != 0) return false;
     const unsigned wid_first = wid ? be16(&d[wid + 8]) : 0;

@@ -48,12 +48,11 @@ index c662008f6..3ec6f6973 100644
  
  				mIsCard++;
  				P2ASSERTLINE(254, (u32)mIsCard <= 5);
-@@ -666,8 +677,15 @@ u32 MemoryCardMgr::calcCheckSum(void* dataptr, u32 length)
+@@ -666,8 +677,14 @@ u32 MemoryCardMgr::calcCheckSum(void* dataptr, u32 length)
  	u16 checksum    = 0;
  
  	for (i = 0, p = (u16*)dataptr; i < length; i++, p++) {
 +#ifdef PIKMIN2_NATIVE
-+		// The card data is big-endian, as the console summed it.
 +		u16 word = read_be<u16>(p);
 +		checksum += word;
 +		checksumInv += ~word;
@@ -116,13 +115,12 @@ index 608ec456b..afa46c467 100644
  #endif
  				isValid    = false;
  				mErrorCode = ERRORCODE_SerialNoUnset;
-@@ -2064,3 +2083,13 @@ bool MemoryCard::Mgr::doCheckCardStat(CARDStat* cardStat)
+@@ -2064,3 +2083,12 @@ bool MemoryCard::Mgr::doCheckCardStat(CARDStat* cardStat)
  
  } // namespace MemoryCard
  } // namespace Game
 +
 +#ifdef PIKMIN2_NATIVE
-+// MemoryCardMgr::setCommand copies commands into MemoryCardMgrCommand queue slots.
 +#if defined(VERSION_PAL)
 +static_assert(sizeof(Game::MemoryCard::MgrCommandLoadGameOption) <= sizeof(MemoryCardMgrCommand), "command fits a queue slot");
 +#endif

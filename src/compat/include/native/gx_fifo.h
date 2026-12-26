@@ -1,4 +1,3 @@
-// The names the patches use.
 #include "starlet/compat/gx_fifo.h"
 
 #define P2GxStage StarletGxStage

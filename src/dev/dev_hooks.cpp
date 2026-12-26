@@ -29,7 +29,6 @@
 #include <string>
 #include <vector>
 
-// Called by the patched file select once a file starts.
 extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
     const char* list = std::getenv("P2_DEV");
     if (!list) return false;
@@ -140,7 +139,6 @@ void report_movie_state() {
     std::fflush(stdout);
 }
 
-// One movie can follow another without an idle frame.
 void report_movie(const Game::MovieConfig*& playing) {
     Game::MoviePlayer* player = Game::gameSystem ? Game::moviePlayer : nullptr;
     const Game::MovieConfig* now =
@@ -157,7 +155,6 @@ struct Target {
     const char* what;
 };
 
-// Game seconds outside cutscenes.
 struct Visit {
     float seconds = 0.0f, next_at = 10.0f, suck_at = -1.0f;
     bool found = false, boss = false;

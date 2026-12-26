@@ -32,7 +32,7 @@ index efca889e1..13aa37afb 100644
  
  // The total number of instruments allocated for a bank (even though 128-227 are invalid)
  #define JASBank_INSTRUMENT_SLOTS 256
-@@ -34,79 +35,85 @@ template <typename T>
+@@ -34,79 +35,84 @@ template <typename T>
  struct TOffset {
  	T* ptr(const void* base) const { return JSUConvertOffsetToPtr<T>(base, mOffset); }
  
@@ -40,7 +40,6 @@ index efca889e1..13aa37afb 100644
 +	BEu32 mOffset; // _00
  };
  
-+// IBNK bank file structures, big-endian.
  struct THeader {
  	u8 _00[0x20];                                              // _00
 -	u32 mMagic;                                                // _20 'BANK'
@@ -251,7 +250,7 @@ index 07e63d7c4..e4ef062db 100644
  
  #include "JSystem/JAudio/JAS/JASHeap.h"
  
-@@ -243,9 +244,10 @@ struct TCtrlScene;
+@@ -243,9 +244,9 @@ struct TCtrlScene;
  template <class T>
  struct TOffset {
  	T* ptr(const void* base) const { return JSUConvertOffsetToPtr<T>(base, mOffset); }
@@ -259,11 +258,10 @@ index 07e63d7c4..e4ef062db 100644
 +	BEu32 mOffset;
  };
  
-+// WSYS wave system file structures, big-endian.
  /** @fabricated */
  struct THeader {
  	u8 _00[0x10];                                 // _00 - unknown/padding
-@@ -254,22 +256,22 @@ struct THeader {
+@@ -254,22 +255,22 @@ struct THeader {
  };
  
  struct TCtrlWave {
@@ -299,7 +297,7 @@ index 07e63d7c4..e4ef062db 100644
  };
  
  struct TWaveArchive {
-@@ -284,7 +286,7 @@ struct TWaveArchiveBank {
+@@ -284,7 +285,7 @@ struct TWaveArchiveBank {
  
  struct TCtrl {
  	u8 _00[4];                              // _00 - unknown/padding
@@ -308,7 +306,7 @@ index 07e63d7c4..e4ef062db 100644
  	TOffset<TCtrlWave> mCtrlWaveOffsets[1]; // _08 - dynamic length
  };
  
-@@ -295,7 +297,7 @@ struct TCtrlScene {
+@@ -295,7 +296,7 @@ struct TCtrlScene {
  
  struct TCtrlGroup {
  	u8 _00[8];                                // _00 - unknown/padding
@@ -330,14 +328,13 @@ index af64ba1a7..565523365 100644
  	0, 2, 0, 15, 0, 0,
  };
  
-@@ -321,7 +321,21 @@ bool JASAramStream::headerLoad(u32 length, int index)
+@@ -321,7 +321,20 @@ bool JASAramStream::headerLoad(u32 length, int index)
  		sFatalErrorFlag = true;
  		return false;
  	}
 -	u8* buffer        = sReadBuffer;
 +	u8* buffer = sReadBuffer;
 +#ifdef PIKMIN2_NATIVE
-+	// AST stream header, big-endian.
 +	mStreamType       = buffer[9];
 +	mNumBlocks        = read_be<u16>(buffer + 0x0C);
 +	mSampleRate       = read_be<u32>(buffer + 0x10);
@@ -353,7 +350,7 @@ index af64ba1a7..565523365 100644
  	mStreamType       = buffer[9];
  	mNumBlocks        = *(u16*)(buffer + 0x0C);
  	mSampleRate       = *(u32*)(buffer + 0x10);
-@@ -333,6 +347,7 @@ bool JASAramStream::headerLoad(u32 length, int index)
+@@ -333,6 +346,7 @@ bool JASAramStream::headerLoad(u32 length, int index)
  	mCurrentBlock     = 0;
  	mCurrentLoadIndex = 0;
  	mBlockCount       = length / sBlockSize / *(u16*)(buffer + 0x0C);
@@ -361,19 +358,19 @@ index af64ba1a7..565523365 100644
  	mCurrentBlockNum  = mBlockCount;
  	mCurrentBlockNum--;
  	mMaxLoadIndex = mCurrentBlockNum;
-@@ -413,7 +428,11 @@ bool JASAramStream::load()
+@@ -413,7 +427,11 @@ bool JASAramStream::load()
  		return false;
  	}
  
 +#ifdef PIKMIN2_NATIVE
-+	BEu32* preBuffer = (BEu32*)sReadBuffer; // AST block header, big-endian
++	BEu32* preBuffer = (BEu32*)sReadBuffer;
 +#else
  	u32* preBuffer = (u32*)sReadBuffer;
 +#endif
  	u32 size       = mDataOffset + (mCurrentLoadIndex * sBlockSize);
  	for (int i = 0; i < mNumBlocks; i++) {
  		if (JKRMainRamToAram((u8*)(sReadBuffer + 0x20 + preBuffer[1] * i), size + (i * (sBlockSize * mBlockCount)), preBuffer[1], Switch_0,
-@@ -443,8 +462,13 @@ bool JASAramStream::load()
+@@ -443,8 +461,13 @@ bool JASAramStream::load()
  		}
  
  		for (int i = 0; i < mNumBlocks; i++) {

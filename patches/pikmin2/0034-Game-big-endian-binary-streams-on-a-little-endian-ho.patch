@@ -161,12 +161,11 @@ index 311034358..2243d90b7 100644
  
  /**
   * @class ID32
-@@ -24,7 +25,12 @@ private:
+@@ -24,7 +25,11 @@ private:
  
  	union {
  		char mStrView[4];
 +#ifdef PIKMIN2_NATIVE
-+		// The string view is the console's memory order of the word.
 +		BE<u32> mIntView;
 +#else
  		u32 mIntView;

@@ -92,7 +92,6 @@ bool active = false;
 std::unique_ptr<p2::second_screen::View> screen_view;
 bool touch_tracked = false;
 std::uint32_t touch_finger = 0;
-// A status the game no longer publishes blanks the screen.
 constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
@@ -176,7 +175,6 @@ void target_fps(unsigned fps) {
     std::lock_guard<std::mutex> guard(lock);
     if (spo_target_fps_set(fps) == SPO_OK) reported = fps;
 }
-// Only while the menu is closed. A failed save is not retried until the next change.
 void save_when_closed() {
     static bool failed = false;
     if (!active || failed) return;
@@ -193,7 +191,6 @@ void shutdown() {
     std::lock_guard<std::mutex> guard(lock);
     p2::second_screen::open(nullptr);
     spo_shutdown();
-    // Its vertex array went with the screen's context.
     screen_view.release();
     active = false;
 }
@@ -224,7 +221,6 @@ public:
             p = *end ? end + 1 : end;
         }
     }
-    // On the thread that swaps, before the swap.
     void before_swap() {
         ++swaps_;
         for (unsigned i = 0; i < count_; ++i)
@@ -597,7 +593,6 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     // Before the GPU driver and SDL map anything low.
     p2::platform::initialize_memory();
     Display display;
-    // A frontend sends SIGTERM and kills the process soon after.
     starlet::host::install_quit_signals();
     starlet::host::on_quit([] {
         starlet::card::finish_card_writes(std::chrono::milliseconds(400));
@@ -632,7 +627,6 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     limits.direct.unready_link_interval_ms = 250;
     limits.direct.builder_policy.request_workers = 2;
     limits.direct.builder_policy.normal_priority = true;
-    // docs/Development-switches.md describes these overrides.
     if (const char* ms = std::getenv("P2_UNREADY_LINK_MS")) limits.direct.unready_link_ms = unsigned(std::atoi(ms));
     if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS")) limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
     if (const char* n = std::getenv("P2_REQUEST_WORKERS")) limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));

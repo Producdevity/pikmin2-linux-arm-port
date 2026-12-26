@@ -9,12 +9,10 @@
 
 namespace p2::second_screen {
 namespace {
-// og::newScreen::ObjSMenuMap opens at this zoom, twice as close in caves.
 constexpr float zoom_start = 1.8f, zoom_min = 0.5f, zoom_max = 8.f;
 constexpr float icon_scale = 0.7f, navi_scale = 1.05f;
 constexpr float drag_threshold = 12.f;
 
-// Radar::cRadarType to its pane in map_icon.blo.
 const char* const icon_panes[] = {"oniyon_r", "oniyon_b", "oniyon_y", "piki_r", "piki__b", "piki_y", "piki_bl", "piki_w",
                                   "piki_fr",  "piki_me",  "kanketu",  "cave",   "pot",     "luji",   "orima",   "ufo",
                                   "takara",   "takara",   "takara",   "cave",   "comp_c",  "cave"};
@@ -53,7 +51,6 @@ struct View::Impl {
     std::string gamedata;
     std::map<std::string, const Texture*> units;
     float ntairetu_y = 0;
-    // Owned by the draw thread
     float zoom = zoom_start, pan_x = 0, pan_y = 0;
     unsigned zoom_level = 0;
     bool panned = false;
@@ -105,7 +102,6 @@ bool View::Impl::load(const std::string& root) {
         const std::string name = std::to_string(i) + "_28.bti";
         if (const Bytes* bti = find(map_files, name.c_str())) digit[i] = textures.get(name, *bti);
     }
-    // The pause menu's Poko coin, with its own gold material.
     if (const Bytes* pause_layout = find(pause_files, "s_menu_pause_l.blo"); pause_layout && pause.load(*pause_layout, pause_files, textures)) {
         coin = pause.find("PICT_013");
         if (coin >= 0) {
@@ -120,13 +116,11 @@ bool View::Impl::load(const std::string& root) {
         const auto files = archive(("new_screen/cmn/res_map_image_" + std::string(course_maps[i]) + ".szs").c_str());
         if (const Bytes* bti = find(files, (name + ".bti").c_str())) course[i] = textures.get(name, *bti);
     }
-    // Icons are drawn at their map point, so each starts at the origin of its own transform.
     for (std::size_t i = 0; i < icons.size(); ++i)
         if (icons.pane(int(i)).parent == 0) {
             icons.pane(int(i)).x = icons.pane(int(i)).y = 0;
             icons.pane(int(i)).angle = 0;
         }
-    // The tab header, the stick hints and the animated sparkle stay hidden.
     for (const char* tag : {"NULL_ALL", "btn_c1", "btnc2", "btn_3d1", "btn_3d2", "Peffect"}) show(tag, false);
     if (const int index = map.find("Ntairetu"); index >= 0) ntairetu_y = map.pane(index).y;
     if (const int index = map.find("zoom"); index >= 0) {
@@ -147,7 +141,6 @@ const Texture* View::Impl::unit(const char* name) {
     return texture;
 }
 
-// As og::newScreen::ObjSMenuMap::initMapIcon and MapCounter: only what the player has found shows.
 void View::Impl::counters(const Status& s) {
     const bool red = s.unlocked & 1, yellow = s.unlocked & 2, blue = s.unlocked & 4, white = s.unlocked & 8,
                purple = s.unlocked & 16;
@@ -173,7 +166,6 @@ void View::Impl::counters(const Status& s) {
     if (const int index = map.find("Tmapti"); index >= 0) map.pane(index).message = s.title;
 }
 
-// og::Screen::CallBack_CounterRV: right to left from the _r pane, squeezed to fit between _r and _l.
 void View::Impl::draw_counter(const Affine& fit, const Counter& counter, int value) {
     char tag[8];
     int pane[3];
@@ -261,7 +253,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
     {
         std::lock_guard<std::mutex> guard(touch_lock);
         if (touch.pan_x != 0 || touch.pan_y != 0) {
-            // From screen pixels back to map texels.
             const float k = fit.a * zoom;
             const Affine back = Affine::rotate(-s.angle);
             float du, dv;
@@ -276,7 +267,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
                 pan_x = pan_y = 0;
                 panned = false;
             } else {
-                // Closer, closer still, the whole map, then the opening view.
                 zoom_level = (zoom_level + 1) % 4;
                 static const float steps[4] = {1, 2, 4, 0.5f};
                 zoom = std::clamp(start * steps[zoom_level], zoom_min, zoom_max);
@@ -306,7 +296,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
         texture_quad(ground, 0, 0, float(ground->width), float(ground->height), u, v);
     }
     if (cave) {
-        // RandMapDraw::drawFrameBuffer: texture coordinates turn with the unit.
         static const float us[4][4] = {{0, 1, 1, 0}, {0, 0, 1, 1}, {1, 0, 0, 1}, {1, 1, 0, 0}};
         static const float vs[4][4] = {{0, 0, 1, 1}, {1, 0, 0, 1}, {1, 1, 0, 0}, {0, 1, 1, 0}};
         for (unsigned i = 0; i < s.unit_count && i < max_units; ++i) {
@@ -343,7 +332,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
         if ((icon.type == map_incomplete_cave || icon.type == map_completed_cave) && icon.label)
             labels[label_count++] = {px, py, icon.label};
     }
-    // Inactive captain first, so the one in control is on top.
     for (int pass = 0; pass < 2; ++pass) {
         const unsigned who = pass == 0 ? 1 - active : active;
         const Status::Captain& captain = s.captains[who];
@@ -352,7 +340,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
         if (index < 0) continue;
         float px, py;
         place_icon(captain.x, captain.z, px, py);
-        // og::newScreen::ObjSMenuMap::setMapIcon: the arrow points along the captain's facing.
         const float turn = s.angle + captain.face * 180.f / 3.14159265f + 45.f;
         icons.draw(renderer,
                    Affine::translate(px, py) * Affine::rotate(turn) * Affine::scale(unit_scale * navi_scale, unit_scale * navi_scale),
@@ -378,7 +365,6 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
     }
 }
 
-// The strip of the stick hints shows the day and the Pokos.
 void View::Impl::draw_footer(const Status& s) {
     const int day = map.find("ido"), pokos = map.find("zoom");
     if (day >= 0) {
@@ -412,7 +398,6 @@ void View::touch(bool down, float x, float y) {
     if (!impl_) return;
     std::lock_guard<std::mutex> guard(impl_->touch_lock);
     Touch& t = impl_->touch;
-    // Fractions to the 640x480 frame the drag is measured in.
     x *= 640;
     y *= 480;
     if (down && !t.down) {

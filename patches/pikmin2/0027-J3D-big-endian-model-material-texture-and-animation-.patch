@@ -55,7 +55,7 @@ diff --git a/include/JSystem/J3D/J3DAnmBase.h b/include/JSystem/J3D/J3DAnmBase.h
 index 45fc13989..5088b58ae 100644
 --- a/include/JSystem/J3D/J3DAnmBase.h
 +++ b/include/JSystem/J3D/J3DAnmBase.h
-@@ -61,49 +61,41 @@ struct J3DAnmBase {
+@@ -61,49 +61,40 @@ struct J3DAnmBase {
  };
  
  struct J3DAnmFullData : public J3DFileBlockBase {
@@ -81,7 +81,6 @@ index 45fc13989..5088b58ae 100644
  };
  
 +#ifdef PIKMIN2_NATIVE
-+// Key values lie big-endian in the animation file.
  template <typename T>
 -inline f32 J3DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
 +inline f32 J3DHermiteInterpolation(f32, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*);
@@ -126,7 +125,7 @@ index 45fc13989..5088b58ae 100644
  	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
  	ff2  = (f32)*p2;
  	ff0  = (f32)*p5;
-@@ -125,7 +117,39 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+@@ -125,7 +116,39 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
  	fout = __builtin_fmaf(fout, ff3, ff7);
  	fout = __builtin_fmaf(ff4, ff2, fout);
  	fout = fout - ff0;
@@ -167,7 +166,7 @@ index 45fc13989..5088b58ae 100644
  	asm {
  		psq_l ff2, 0(p2), 0x1, 5
  		psq_l ff0, 0(p5), 0x1, 5
-@@ -151,5 +175,6 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+@@ -151,5 +174,6 @@ inline f32 J3DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
  #endif // clang-format on
  	return fout;
  }

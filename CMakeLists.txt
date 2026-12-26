@@ -6,7 +6,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CTest)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
-# Keeps local build paths out of the released binaries.
 add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
 
 option(P2_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
@@ -24,7 +23,6 @@ if(P2_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-# P2_DECOMP_DIR replaces the generated decompilation by a working tree.
 set(P2_DECOMP_DIR "" CACHE PATH "Use this decompilation tree instead of preparing the pinned one")
 if(P2_DECOMP_DIR)
   set(PIKMIN2_SOURCE_DIR "${P2_DECOMP_DIR}")

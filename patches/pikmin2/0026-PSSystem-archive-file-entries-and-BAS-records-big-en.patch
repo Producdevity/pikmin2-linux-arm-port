@@ -15,7 +15,7 @@ diff --git a/include/JSystem/JAudio/JAI/JAIAnimeSound.h b/include/JSystem/JAudio
 index def822bfe..cae46f03a 100644
 --- a/include/JSystem/JAudio/JAI/JAIAnimeSound.h
 +++ b/include/JSystem/JAudio/JAI/JAIAnimeSound.h
-@@ -3,16 +3,17 @@
+@@ -3,16 +3,16 @@
  
  #include "JSystem/JAudio/JAI/JAInter/Object.h"
  #include "JSystem/JAudio/JAI/JAInter.h"
@@ -24,7 +24,6 @@ index def822bfe..cae46f03a 100644
  struct JAIBasic;
  
 -// frame sound record in a BAS animation sound file
-+// frame sound record in a BAS animation sound file, big-endian
  struct JAIAnimeFrameSoundData {
 -	u32 mSoundID;        // _00
 -	f32 mStartTime;      // _04
@@ -39,7 +38,7 @@ index def822bfe..cae46f03a 100644
  	u8 mVolume;          // _14
  	s8 mPitchScale;      // _15
  	u8 mActivationFrame; // _16
-@@ -20,12 +21,13 @@ struct JAIAnimeFrameSoundData {
+@@ -20,12 +20,13 @@ struct JAIAnimeFrameSoundData {
  	s8 mVolumeScale;     // _18
  	u8 _19[0x7];         // _19
  };

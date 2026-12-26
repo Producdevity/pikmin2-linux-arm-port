@@ -4,7 +4,6 @@ import argparse
 import re
 from pathlib import Path
 
-# The port supplies these itself (src/platform, src/graphics) or does not need them.
 REPLACED_LIBS = {
     "TRK_MINNOW_DOLPHIN", "Runtime", "MSL_C", "OdemuExi2", "amcstubs", "odenotstub", "base", "db",
     "os", "dvd", "vi", "pad", "si", "exi", "ai", "ar", "dsp", "card", "gba", "thp", "moddingU",

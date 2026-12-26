@@ -47,7 +47,6 @@ cp "$starlet/third_party/zstd/LICENSE" "$port/pikmin2/licenses/LICENSE.zstd.txt"
 cp "$root/third_party/sbc-port-overlay/LICENSE" "$port/pikmin2/licenses/LICENSE.sbc-port-overlay.txt"
 cp "$root/third_party/sbc-port-overlay/vendor/spleen/LICENSE" "$port/pikmin2/licenses/LICENSE.spleen.txt"
 
-# PortMaster's zips keep the launcher at the root and the catalogue files in the port folder.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$port/Pikmin 2.sh" "$stage/"

@@ -14,11 +14,10 @@ diff --git a/include/Game/MemoryCard/Mgr.h b/include/Game/MemoryCard/Mgr.h
 index c4357feb6..26746eee9 100644
 --- a/include/Game/MemoryCard/Mgr.h
 +++ b/include/Game/MemoryCard/Mgr.h
-@@ -35,20 +35,24 @@ namespace MemoryCard {
+@@ -35,20 +35,23 @@ namespace MemoryCard {
  struct PlayerFileInfo;
  struct PlayerInfoHeader;
  
-+// Saved to the memory card as raw big-endian bytes.
  struct PlayerInfo : PlayerInfoHeader {
  	// _0000-_0040 = PlayerInfoHeader
  	u8 mFileBuffer[0xBFBC]; // _0040
@@ -44,12 +43,11 @@ index c4357feb6..26746eee9 100644
  enum MemoryCardMgrFlags {
  	MCMFLAG_IsWriting = 0x1,
  };
-@@ -217,6 +221,13 @@ struct MgrCommandGetPlayerHeader : public MemoryCardMgrCommandBase {
+@@ -217,6 +220,12 @@ struct MgrCommandGetPlayerHeader : public MemoryCardMgrCommandBase {
  	PlayerFileInfo* mPlayerInfo; // _08
  };
  
 +#ifdef PIKMIN2_NATIVE
-+// Commands are copied into MemoryCardMgrCommand and read back through its mData union.
 +static_assert(__builtin_offsetof(MgrCommandPlayerNo, mFileIndex) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
 +static_assert(__builtin_offsetof(MgrCommandCopyPlayer, mFileIndex1) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
 +static_assert(__builtin_offsetof(MgrCommandGetPlayerHeader, mPlayerInfo) == __builtin_offsetof(MemoryCardMgrCommand, mData), "command layout");
@@ -62,7 +60,7 @@ diff --git a/include/Game/MemoryCard/Player.h b/include/Game/MemoryCard/Player.h
 index e56f64bd4..14951eb45 100644
 --- a/include/Game/MemoryCard/Player.h
 +++ b/include/Game/MemoryCard/Player.h
-@@ -2,35 +2,40 @@
+@@ -2,35 +2,39 @@
  #define _GAME_MEMORYCARD_PLAYER_H
  
  #include "types.h"
@@ -70,7 +68,6 @@ index e56f64bd4..14951eb45 100644
  
  namespace Game {
  namespace MemoryCard {
-+// Saved to the memory card as raw big-endian bytes.
  struct Player {
  	Player();
  

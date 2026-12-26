@@ -1,4 +1,3 @@
-// The name the patches include.
 #include "starlet/compat/big_endian.h"
 
 #ifdef __cplusplus

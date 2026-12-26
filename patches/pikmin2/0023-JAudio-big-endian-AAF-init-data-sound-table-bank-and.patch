@@ -112,7 +112,7 @@ index 840bab757..9325dab03 100644
  extern InitCallback wsInitCallback;
  extern InitCallback bnkInitCallback;
 -extern u32* aafPointer;
-+extern BEu32* aafPointer; // the AAF file: big-endian words
++extern BEu32* aafPointer;
  } // namespace InitData
  } // namespace JAInter
  
@@ -146,7 +146,7 @@ index b82e0c5f7..e01010720 100644
  extern u8 finishFlag;
  extern StreamUpdateData* streamUpdate;
 -extern u16* streamList;
-+extern BEu16* streamList; // AAF stream list: big-endian count and name offsets
++extern BEu16* streamList;
  extern JAIStream* streamSound;
  extern void* initOnCodeStrm;
  extern JASAramStream* streamSystem;

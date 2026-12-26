@@ -53,12 +53,11 @@ index fb81b25df..0432e2858 100644
  };
  
  template <class Parser>
-@@ -159,7 +164,12 @@ struct TValueIterator_raw : public TValueIterator<TParseValue_raw<T>, sizeof(T)>
+@@ -159,7 +164,11 @@ struct TValueIterator_raw : public TValueIterator<TParseValue_raw<T>, sizeof(T)>
  template <typename T>
  struct TParseValue_misaligned_ : public TParseValue_raw_<T> {
  	typedef T ParseType;
 +#ifdef PIKMIN2_NATIVE
-+	// Parses resource file data, which is big-endian.
 +	static T parse(const void* data) { return read_be<T>(data); }
 +#else
  	static T parse(const void* data) { return TParseValue_raw_<T>::parse(data); }
@@ -234,11 +233,10 @@ diff --git a/include/JSystem/JStudio/fvb-data.h b/include/JSystem/JStudio/fvb-da
 index d20184bf5..f3036da4f 100644
 --- a/include/JSystem/JStudio/fvb-data.h
 +++ b/include/JSystem/JStudio/fvb-data.h
-@@ -23,19 +23,20 @@ typedef enum TEComposite {
+@@ -23,19 +23,19 @@ typedef enum TEComposite {
  	COMPOSITE_ENUM_SIZE, // 8
  };
  
-+// FVB file structures (big-endian).
  struct TBlock {
 -	u32 mSize;   // _00
 -	u16 mType;   // _04
@@ -355,11 +353,10 @@ index bbbb7c29f..ccf406a76 100644
  
  namespace JStudio {
  namespace stb {
-@@ -26,38 +27,39 @@ extern const u32 gauDataSize_TEParagraph_data[8];
+@@ -26,38 +27,38 @@ extern const u32 gauDataSize_TEParagraph_data[8];
  inline void toString_block(char* a5c, u32 arg1); // unused/inlined
  
  // For header information
-+// STB file structures (big-endian).
  struct THeader {
  	struct Target {
 -		char mName[8];      // _00, 'jstudio'

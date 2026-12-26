@@ -8,12 +8,9 @@ namespace p2::second_screen {
 // thread.
 class View {
 public:
-    // gamedata holds files/new_screen and files/message; nothing is read before the first draw.
     explicit View(std::string gamedata);
     ~View();
-    // Draws into the bound framebuffer. Without a status the screen stays black.
     void draw(unsigned width, unsigned height, const Status* status);
-    // In screen fractions. Drag pans the map, a tap zooms or recentres it.
     void touch(bool down, float x, float y);
 
 private:

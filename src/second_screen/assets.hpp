@@ -12,9 +12,7 @@ std::uint16_t be16(const std::uint8_t* p);
 std::uint32_t be32(const std::uint8_t* p);
 float befloat(const std::uint8_t* p);
 
-// Decompresses Yaz0. Empty when the file cannot be read.
 Bytes read_file(const std::string& path);
-// By lower-case name, directories flattened.
 std::map<std::string, Bytes> read_archive(const Bytes& data);
 
 struct Image {
@@ -23,11 +21,9 @@ struct Image {
     std::uint8_t wrap_s = 0, wrap_t = 0;
     std::vector<std::uint8_t> rgba;
 };
-// I4, I8, IA4, IA8, RGB565, RGB5A3, RGBA8 or CMPR.
 bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height, Image& out);
 bool decode_bti(const Bytes& data, Image& out);
 
-// Text has its control codes removed.
 class Messages {
 public:
     bool load(const Bytes& data);
@@ -38,7 +34,6 @@ private:
     std::map<std::uint32_t, std::string> text_;
 };
 
-// One glyph sheet format, decoded into one RGBA atlas.
 struct Font {
     struct Glyph {
         float u0, v0, u1, v1;

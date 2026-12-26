@@ -28,11 +28,10 @@ index 5b5a2c6eb..74d7ca446 100644
  
  struct JKRHeap;
  struct JPAEmitterWorkData;
-@@ -41,39 +42,50 @@ enum JPAFieldBlockType {
+@@ -41,39 +42,49 @@ enum JPAFieldBlockType {
  	JPAFIELD_Spin       = 8,
  };
  
-+// Vectors inside .jpc file blocks (big-endian).
 +struct JPAFileVec3f {
 +	BEf32 x, y, z;
 +};
@@ -107,7 +106,7 @@ index 5b5a2c6eb..74d7ca446 100644
  /**
   * @size{0x8}
   */
-@@ -126,19 +138,19 @@ struct JPADynamicsBlock {
+@@ -126,19 +137,19 @@ struct JPADynamicsBlock {
  struct JPAFieldBlock {
  	struct Data {
  		// Representation of the contents in a .jpc file
@@ -140,7 +139,7 @@ index 5b5a2c6eb..74d7ca446 100644
  	};
  
  	JPAFieldBlock(const u8*, JKRHeap*);
-@@ -177,8 +189,8 @@ struct JPAFieldBlock {
+@@ -177,8 +188,8 @@ struct JPAFieldBlock {
  	inline f32 getVal1() const { return mData->mVal1; }
  	inline u16 getCycle() const { return mData->mCycle; }
  
@@ -151,7 +150,7 @@ index 5b5a2c6eb..74d7ca446 100644
  	inline f32 getMagOrig() const { return mData->mAmplitude; }
  
  	const Data* mData;           // _00
-@@ -191,14 +203,17 @@ struct JPAFieldBlock {
+@@ -191,14 +202,17 @@ struct JPAFieldBlock {
  };
  
  struct JPAKeyBlockData {
@@ -171,7 +170,7 @@ index 5b5a2c6eb..74d7ca446 100644
  /**
   * @size{0x8}
   */
-@@ -211,7 +226,7 @@ struct JPAKeyBlock {
+@@ -211,7 +225,7 @@ struct JPAKeyBlock {
  	void init_jpa(const u8*, JKRHeap*);
  
  	const JPAKeyBlockData* mDataStart; // _00

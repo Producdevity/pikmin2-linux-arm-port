@@ -22,12 +22,11 @@ index aef3f3687..dbbf76ca0 100644
  #include <stdio.h>
  #undef SEEK_SET
  #undef SEEK_CUR
-@@ -35,7 +36,18 @@ struct JSUInputStream : public JSUIosBase {
+@@ -35,7 +36,17 @@ struct JSUInputStream : public JSUIosBase {
  	char* read(char*);
  
  	inline s32 read(u8& val) { return read(&val, sizeof(val)); }
 +#ifdef PIKMIN2_NATIVE
-+	// Stream data is big-endian, as the console reads it.
 +	inline s32 read(s16& val)
 +	{
 +		BEs16 temp;
@@ -41,7 +40,7 @@ index aef3f3687..dbbf76ca0 100644
  
  	inline bool readBool()
  	{
-@@ -51,6 +63,49 @@ struct JSUInputStream : public JSUIosBase {
+@@ -51,6 +62,49 @@ struct JSUInputStream : public JSUIosBase {
  		return byte;
  	}
  
@@ -91,7 +90,7 @@ index aef3f3687..dbbf76ca0 100644
  	inline s16 readS16()
  	{
  		s16 temp;
-@@ -93,6 +148,8 @@ struct JSUInputStream : public JSUIosBase {
+@@ -93,6 +147,8 @@ struct JSUInputStream : public JSUIosBase {
  		return val;
  	}
  
@@ -100,7 +99,7 @@ index aef3f3687..dbbf76ca0 100644
  	// _00		= VTBL
  	// _00-_08	= JSUIosBase
  };
-@@ -159,7 +216,16 @@ struct JSUOutputStream : public JSUIosBase {
+@@ -159,7 +215,16 @@ struct JSUOutputStream : public JSUIosBase {
  	int write(const void*, s32);
  	void write(const char*);
  

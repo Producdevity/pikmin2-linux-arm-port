@@ -46,8 +46,6 @@ template <class F> std::string failure(F&& f) {
     return {};
 }
 
-// A small GameCube disc whose files cross 32 KiB groups, precede generated padding, hold zeros or end the
-// disc.
 struct Disc {
     static constexpr std::uint32_t size = 0x5c000, dol_at = 0x4000, dol_size = 0x380, fst_at = 0x5000,
                                    junk_at = 0x30100, junk_end = 0x38000;
@@ -70,7 +68,6 @@ struct Disc {
         std::memcpy(bytes.data() + 0x2440, "2004/02/02", 10);
         put32(bytes, 0x2450, 0x81200000); put32(bytes, 0x2454, 0x1000); put32(bytes, 0x2458, 0x200);
         fill(bytes, 0x2460, 0x1200, 11);
-        // One text and one data section after the 0x100-byte header.
         put32(bytes, dol_at, 0x100); put32(bytes, dol_at + 0x48, 0x80003100); put32(bytes, dol_at + 0x90, 0x200);
         put32(bytes, dol_at + 0x1c, 0x300); put32(bytes, dol_at + 0x64, 0x80400000); put32(bytes, dol_at + 0xac, 0x80);
         put32(bytes, dol_at + 0xe0, 0x80003100);
@@ -377,7 +374,6 @@ void checks(const std::string& dir) {
     require(failure([&] { disc::parse_manifest("not a manifest\n"); }) == "damaged file manifest", "manifest syntax checked");
 }
 
-// The manifest and the runtime's DVD paths depend on this mapping.
 void host_names() {
     require(disc::host_name("gameConfig.ini") == "gameConfig.ini", "ASCII names are kept");
     require(disc::host_name("\x83v\x83\x8d\x83_\x83N\x83ggameConfig.ini") == "%83v%83%8D%83_%83N%83ggameConfig.ini",

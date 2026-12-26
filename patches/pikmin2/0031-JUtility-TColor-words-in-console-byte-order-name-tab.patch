@@ -13,14 +13,13 @@ diff --git a/include/JSystem/JUtility/JUTNameTab.h b/include/JSystem/JUtility/JU
 index ae3fc1e9e..309466635 100644
 --- a/include/JSystem/JUtility/JUTNameTab.h
 +++ b/include/JSystem/JUtility/JUTNameTab.h
-@@ -1,16 +1,18 @@
+@@ -1,16 +1,17 @@
  #ifndef _JSYSTEM_JUT_JUTNAMEPAD_H
  #define _JSYSTEM_JUT_JUTNAMEPAD_H
  
 +#include "native/big_endian.h"
  #include "types.h"
  
-+// Overlays a big-endian name table in file data.
  struct ResNTAB {
  	inline const char* getName(u32 index) const { return ((const char*)mEntries) + mEntries[index].mOffs - 4; }
  

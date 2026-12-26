@@ -182,7 +182,7 @@ index 77965fce0..ad05aca63 100644
  };
  
  struct J2DAnmVtxColorFull : public J2DAnmVtxColor {
-@@ -647,42 +649,34 @@ struct J2DAnmVtxColorKey : public J2DAnmVtxColor {
+@@ -647,42 +649,33 @@ struct J2DAnmVtxColorKey : public J2DAnmVtxColor {
  	// _00     = VTBL
  	// _00-_24 = J2DAnmVtxColor
  	J3DAnmColorKeyTable* mInfoTables[2]; // _24
@@ -197,7 +197,6 @@ index 77965fce0..ad05aca63 100644
  };
  
 +#ifdef PIKMIN2_NATIVE
-+// Key values lie big-endian in the animation file.
  template <typename T>
 -inline f32 J2DHermiteInterpolation(f32, T*, T*, T*, T*, T*, T*);
 +inline f32 J2DHermiteInterpolation(f32, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*, BE<T>*);
@@ -242,7 +241,7 @@ index 77965fce0..ad05aca63 100644
  	// psq_l with GQR5 (s16, scale 0) converts the key values exactly.
  	ff2  = (f32)*p2;
  	ff0  = (f32)*p5;
-@@ -704,7 +698,39 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+@@ -704,7 +697,39 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
  	fout = __builtin_fmaf(fout, ff3, ff7);
  	fout = __builtin_fmaf(ff4, ff2, fout);
  	fout = fout - ff0;
@@ -283,7 +282,7 @@ index 77965fce0..ad05aca63 100644
  	asm {
  		psq_l ff2, 0(p2), 0x1, 5
  		psq_l ff0, 0(p5), 0x1, 5
-@@ -730,5 +756,6 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
+@@ -730,5 +755,6 @@ inline f32 J2DHermiteInterpolation<s16>(register f32 pp1, register s16* pp2, reg
  #endif // clang-format on
  	return fout;
  }
@@ -294,11 +293,10 @@ diff --git a/include/JSystem/J2D/J2DAnmLoader.h b/include/JSystem/J2D/J2DAnmLoad
 index 976e40b7c..ed8add043 100644
 --- a/include/JSystem/J2D/J2DAnmLoader.h
 +++ b/include/JSystem/J2D/J2DAnmLoader.h
-@@ -12,16 +12,17 @@ struct J2DAnmLoaderDataBase {
+@@ -12,16 +12,16 @@ struct J2DAnmLoaderDataBase {
  	static J2DAnmBase* load(const void*);
  };
  
-+// Big-endian animation file header and block headers.
  struct J2DAnmDataBlockHeader {
 -	u32 mType;       // _00
 -	u32 mNextOffset; // _04
@@ -371,13 +369,12 @@ index cefb5b1e8..4f548713f 100644
  #include "types.h"
  #include "JSystem/JSupport/JSUStream.h"
  
-@@ -8,8 +9,9 @@ struct J2DResReference {
+@@ -8,8 +9,8 @@ struct J2DResReference {
  	char* getName(u16) const;
  	s8* getResReference(u16) const;
  
 -	u16 mCount;     // _00
 -	u16 mOffsets[]; // _02, array of offsets
-+	// Big-endian, from the BLO TEX1/FNT1 block.
 +	BEu16 mCount;     // _00
 +	BEu16 mOffsets[]; // _02, array of offsets
  };
@@ -387,14 +384,13 @@ diff --git a/include/JSystem/J2D/J2DMaterialFactory.h b/include/JSystem/J2D/J2DM
 index cb96ac73b..879ccafe7 100644
 --- a/include/JSystem/J2D/J2DMaterialFactory.h
 +++ b/include/JSystem/J2D/J2DMaterialFactory.h
-@@ -4,14 +4,85 @@
+@@ -4,14 +4,84 @@
  #include "JSystem/J2D/J2DMaterial.h"
  #include "JSystem/J2D/J2DManage.h"
  #include "JSystem/JKernel/JKRArchive.h"
 +#include "native/big_endian.h"
  #include "types.h"
  
-+// File layout of the big-endian MAT1 tables.
 +#ifdef PIKMIN2_NATIVE
 +struct J2DResIndTexMtxInfo {
 +	operator J2DIndTexMtxInfo() const
@@ -474,7 +470,7 @@ index cb96ac73b..879ccafe7 100644
  	J2DIndTexCoordScaleInfo mIndTexCoordScaleInfo[4]; // _60
  	J2DIndTevStageInfo mIndTevStageInfo[4];           // _68
  	u8 _AC[0x90];                                     // _AC
-@@ -21,31 +92,31 @@ struct J2DIndInitData {
+@@ -21,31 +91,31 @@ struct J2DIndInitData {
   * @size{0x68}
   */
  struct J2DMaterialBlock {
@@ -531,7 +527,7 @@ index cb96ac73b..879ccafe7 100644
  };
  
  /**
-@@ -59,23 +130,23 @@ struct J2DMaterialInitData {
+@@ -59,23 +129,23 @@ struct J2DMaterialInitData {
  	u8 mTevStageIdx;                 // _04
  	u8 mDitherIdx;                   // _05
  	u8 mAlphaCalc;                   // _06
@@ -572,7 +568,7 @@ index cb96ac73b..879ccafe7 100644
  };
  
  /**
-@@ -116,19 +187,19 @@ struct J2DMaterialFactory {
+@@ -116,19 +186,19 @@ struct J2DMaterialFactory {
  
  	u16 _00;                                    // _00
  	J2DMaterialInitData* mMaterialInitData;     // _04
@@ -610,11 +606,10 @@ index 145897967..ea116e6d9 100644
  #include "types.h"
  
  struct J2DAnmBase;
-@@ -68,9 +69,10 @@ enum J2DBasePosition {
+@@ -68,9 +69,9 @@ enum J2DBasePosition {
  	J2DPOS_BottomRight  = 8,
  };
  
-+// BLO block structs overlay the big-endian file data.
  struct J2DScrnBlockHeader {
 -	u32 mBloBlockType; // _00
 -	int mBlockLength;  // _04
@@ -623,7 +618,7 @@ index 145897967..ea116e6d9 100644
  };
  
  /**
-@@ -78,63 +80,70 @@ struct J2DScrnBlockHeader {
+@@ -78,63 +79,70 @@ struct J2DScrnBlockHeader {
   * @size{0x20}
   */
  struct J2DTextBoxBlock {
@@ -739,11 +734,10 @@ diff --git a/include/JSystem/J2D/J2DWindow.h b/include/JSystem/J2D/J2DWindow.h
 index 5b4909b73..5ee3853bf 100644
 --- a/include/JSystem/J2D/J2DWindow.h
 +++ b/include/JSystem/J2D/J2DWindow.h
-@@ -4,20 +4,21 @@
+@@ -4,20 +4,20 @@
  #include "JSystem/J2D/J2DPane.h"
  
  // Size: 0x40
-+// Overlays the big-endian WIN2 block.
  struct J2DWindowData {
 -	u8 _00[0x10];          // _00, unknown
 -	u16 mContentIds[4];    // _10
@@ -778,12 +772,11 @@ diff --git a/src/JSystem/J2D/J2DAnimation.cpp b/src/JSystem/J2D/J2DAnimation.cpp
 index d7736651c..5004d7ddf 100644
 --- a/src/JSystem/J2D/J2DAnimation.cpp
 +++ b/src/JSystem/J2D/J2DAnimation.cpp
-@@ -7,8 +7,14 @@
+@@ -7,8 +7,13 @@
  #include "JSystem/J3D/J3DAnmTevRegKey.h"
  #include "types.h"
  
 +#ifdef PIKMIN2_NATIVE
-+// Key values lie big-endian in the animation file.
 +template <class T>
 +f32 J2DGetKeyFrameInterpolation(f32, J3DAnmKeyTableBase*, BE<T>*);
 +#else
@@ -793,7 +786,7 @@ index d7736651c..5004d7ddf 100644
  
  /**
   * @note Address: 0x8005AF0C
-@@ -915,7 +921,11 @@ void J2DAnmTevRegKey::searchUpdateMaterialID(J2DScreen* screen)
+@@ -915,7 +920,11 @@ void J2DAnmTevRegKey::searchUpdateMaterialID(J2DScreen* screen)
  }
  
  template <class T>

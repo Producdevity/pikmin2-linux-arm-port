@@ -29,7 +29,6 @@ std::uint64_t tag(const char* name) {
     for (; *name; ++name) value = value << 8 | std::uint8_t(*name);
     return value;
 }
-// og::Screen::maskTag(tag, 1, 3): the map shows variant 3 of a name.
 std::uint64_t map_variant(std::uint64_t message) { return message ? (message & ~std::uint64_t(0xff)) | '3' : 0; }
 
 void captains() {
@@ -51,7 +50,6 @@ void icons() {
     if (!Radar::mgr) return;
     FOREACH_NODE(Radar::Point, Radar::mgr->mActiveRadarNodes.mChild, point) {
         const int type = point->mObjType;
-        // Treasures, upgrades and unentered caves stay hidden, as on the pause menu's map.
         if (type < 0 || type >= Radar::MAP_HOLE + 1 || type == Radar::MAP_OLIMAR || type == Radar::MAP_LOUIE_PRESIDENT ||
             (type >= Radar::MAP_TREASURE && type <= Radar::MAP_UNENTERED_CAVE) || !point->mObject)
             continue;
