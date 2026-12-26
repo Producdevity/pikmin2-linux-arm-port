@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The game's J2D layouts ("SCRNblo2"), drawn as J2DPictureEx, J2DWindowEx and J2DTextBoxEx do. Use on one
@@ -53,18 +54,31 @@ class Renderer {
 public:
     Renderer();
     ~Renderer();
-    bool ready() const { return program_ != 0; }
+    bool ready() const { return general_.id != 0; }
     void begin(unsigned width, unsigned height);
     // Top left, top right, bottom right, bottom left.
     void quad(const Material& material, const Vertex corners[4]);
     void scissor(bool enable, float x0 = 0, float y0 = 0, float x1 = 0, float y1 = 0);
 
 private:
-    GLuint program_ = 0, buffer_ = 0, array_ = 0;
-    GLint u_screen_ = -1, u_tex_[2]{-1, -1}, u_stages_ = -1, u_color_in_ = -1, u_alpha_in_ = -1, u_color_mode_ = -1,
-          u_alpha_mode_ = -1, u_tex_map_ = -1, u_reg_ = -1, u_konst_ = -1;
-    unsigned height_ = 0;
-    GLuint white_ = 0;
+    // What a material's color stages do. Each setup gets a shader with these values as constants.
+    struct Setup {
+        GLint stages = 0, color_in[16]{}, alpha_in[16]{}, color_mode[16]{}, alpha_mode[16]{}, tex_map[4]{};
+        explicit Setup(const Material& material);
+        std::string constants() const;
+    };
+    struct Program {
+        GLuint id = 0;
+        GLint screen = -1, stages = -1, color_in = -1, alpha_in = -1, color_mode = -1, alpha_mode = -1, tex_map = -1, reg = -1,
+              konst = -1;
+    };
+    static Program link(const std::string& setup);
+    Program program(const Setup& setup);
+    // Reads the setup from uniforms, for a setup whose own shader does not build.
+    Program general_;
+    std::vector<std::pair<Setup, Program>> programs_;
+    GLuint bound_ = 0, buffer_ = 0, array_ = 0, white_ = 0;
+    unsigned width_ = 0, height_ = 0;
 };
 
 class TextureCache {

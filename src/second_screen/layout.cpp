@@ -22,18 +22,20 @@ void main() {
 }
 )";
 
-// GX TEV: each stage writes d +- lerp(a, b, c), with bias and scale, into one of four registers.
-const char* const fragment_source = R"(#version 300 es
+const char* const fragment_head = R"(#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D u_tex0;
-uniform sampler2D u_tex1;
-uniform int u_stages;
+)";
+const char* const any_setup = R"(uniform int u_stages;
 uniform ivec4 u_color_in[4];
 uniform ivec4 u_alpha_in[4];
 uniform ivec4 u_color_mode[4];
 uniform ivec4 u_alpha_mode[4];
 uniform ivec4 u_tex_map;
+)";
+// GX TEV: each stage writes d +- lerp(a, b, c), with bias and scale, into one of four registers.
+const char* const fragment_body = R"(uniform sampler2D u_tex0;
+uniform sampler2D u_tex1;
 uniform vec4 u_reg[4];
 uniform vec4 u_konst[4];
 in vec2 v_uv;
@@ -175,34 +177,93 @@ Material Material::black_white(const Texture* texture, const float black[4], con
     return m;
 }
 
-Renderer::Renderer() {
-    const GLuint vs = compile(GL_VERTEX_SHADER, vertex_source), fs = compile(GL_FRAGMENT_SHADER, fragment_source);
-    if (!vs || !fs) return;
-    program_ = glCreateProgram();
-    glAttachShader(program_, vs);
-    glAttachShader(program_, fs);
-    glLinkProgram(program_);
+Renderer::Setup::Setup(const Material& m) {
+    stages = GLint(std::min(m.stages, 4u));
+    for (int s = 0; s < 4; ++s) tex_map[s] = -1;
+    for (int s = 0; s < stages; ++s) {
+        const Material::Stage& st = m.stage[s];
+        for (int i = 0; i < 4; ++i) {
+            color_in[s * 4 + i] = st.color[i];
+            alpha_in[s * 4 + i] = st.alpha[i];
+        }
+        color_mode[s * 4 + 0] = st.color_op;
+        color_mode[s * 4 + 1] = st.color_bias;
+        color_mode[s * 4 + 2] = st.color_scale;
+        color_mode[s * 4 + 3] = (st.color_clamp ? 4 : 0) + (st.color_reg & 3);
+        alpha_mode[s * 4 + 0] = st.alpha_op;
+        alpha_mode[s * 4 + 1] = st.alpha_bias;
+        alpha_mode[s * 4 + 2] = st.alpha_scale;
+        alpha_mode[s * 4 + 3] = (st.alpha_clamp ? 4 : 0) + (st.alpha_reg & 3);
+        tex_map[s] = st.texture < 2 ? st.texture : -1;
+    }
+}
+
+std::string Renderer::Setup::constants() const {
+    const auto vec = [](const GLint* v) {
+        return "ivec4(" + std::to_string(v[0]) + "," + std::to_string(v[1]) + "," + std::to_string(v[2]) + "," +
+               std::to_string(v[3]) + ")";
+    };
+    const auto array = [&](const char* name, const GLint* v) {
+        return std::string("const ivec4 ") + name + "[4] = ivec4[4](" + vec(v) + "," + vec(v + 4) + "," + vec(v + 8) + "," +
+               vec(v + 12) + ");\n";
+    };
+    return "const int u_stages = " + std::to_string(stages) + ";\n" + array("u_color_in", color_in) +
+           array("u_alpha_in", alpha_in) + array("u_color_mode", color_mode) + array("u_alpha_mode", alpha_mode) +
+           "const ivec4 u_tex_map = " + vec(tex_map) + ";\n";
+}
+
+Renderer::Program Renderer::link(const std::string& setup) {
+    Program p;
+    const std::string fragment = fragment_head + setup + fragment_body;
+    const GLuint vs = compile(GL_VERTEX_SHADER, vertex_source), fs = compile(GL_FRAGMENT_SHADER, fragment.c_str());
+    if (vs && fs) {
+        p.id = glCreateProgram();
+        glAttachShader(p.id, vs);
+        glAttachShader(p.id, fs);
+        glLinkProgram(p.id);
+    }
     glDeleteShader(vs);
     glDeleteShader(fs);
+    if (!p.id) return p;
     GLint ok = 0;
-    glGetProgramiv(program_, GL_LINK_STATUS, &ok);
+    glGetProgramiv(p.id, GL_LINK_STATUS, &ok);
     if (!ok) {
         std::printf("Second screen: shader not linked\n");
-        glDeleteProgram(program_);
-        program_ = 0;
-        return;
+        glDeleteProgram(p.id);
+        p.id = 0;
+        return p;
     }
-    u_screen_ = glGetUniformLocation(program_, "u_screen");
-    u_tex_[0] = glGetUniformLocation(program_, "u_tex0");
-    u_tex_[1] = glGetUniformLocation(program_, "u_tex1");
-    u_stages_ = glGetUniformLocation(program_, "u_stages");
-    u_color_in_ = glGetUniformLocation(program_, "u_color_in");
-    u_alpha_in_ = glGetUniformLocation(program_, "u_alpha_in");
-    u_color_mode_ = glGetUniformLocation(program_, "u_color_mode");
-    u_alpha_mode_ = glGetUniformLocation(program_, "u_alpha_mode");
-    u_tex_map_ = glGetUniformLocation(program_, "u_tex_map");
-    u_reg_ = glGetUniformLocation(program_, "u_reg");
-    u_konst_ = glGetUniformLocation(program_, "u_konst");
+    p.screen = glGetUniformLocation(p.id, "u_screen");
+    p.stages = glGetUniformLocation(p.id, "u_stages");
+    p.color_in = glGetUniformLocation(p.id, "u_color_in");
+    p.alpha_in = glGetUniformLocation(p.id, "u_alpha_in");
+    p.color_mode = glGetUniformLocation(p.id, "u_color_mode");
+    p.alpha_mode = glGetUniformLocation(p.id, "u_alpha_mode");
+    p.tex_map = glGetUniformLocation(p.id, "u_tex_map");
+    p.reg = glGetUniformLocation(p.id, "u_reg");
+    p.konst = glGetUniformLocation(p.id, "u_konst");
+    glUseProgram(p.id);
+    glUniform1i(glGetUniformLocation(p.id, "u_tex0"), 0);
+    glUniform1i(glGetUniformLocation(p.id, "u_tex1"), 1);
+    return p;
+}
+
+Renderer::Program Renderer::program(const Setup& setup) {
+    for (const auto& known : programs_)
+        if (!std::memcmp(&known.first, &setup, sizeof setup)) return known.second;
+    Program p = link(setup.constants());
+    bound_ = 0;
+    if (!p.id) {
+        std::printf("Second screen: using the general shader for a color setup of %d stages\n", int(setup.stages));
+        p = general_;
+    }
+    programs_.emplace_back(setup, p);
+    return p;
+}
+
+Renderer::Renderer() {
+    general_ = link(any_setup);
+    if (!general_.id) return;
     glGenVertexArrays(1, &array_);
     glGenBuffers(1, &buffer_);
     glBindVertexArray(array_);
@@ -226,11 +287,14 @@ Renderer::Renderer() {
 Renderer::~Renderer() {
     if (buffer_) glDeleteBuffers(1, &buffer_);
     if (array_) glDeleteVertexArrays(1, &array_);
-    if (program_) glDeleteProgram(program_);
+    for (const auto& known : programs_)
+        if (known.second.id != general_.id) glDeleteProgram(known.second.id);
+    if (general_.id) glDeleteProgram(general_.id);
     if (white_) glDeleteTextures(1, &white_);
 }
 
 void Renderer::begin(unsigned width, unsigned height) {
+    width_ = width;
     height_ = height;
     glViewport(0, 0, GLsizei(width), GLsizei(height));
     glDisable(GL_DEPTH_TEST);
@@ -238,10 +302,7 @@ void Renderer::begin(unsigned width, unsigned height) {
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(program_);
-    glUniform2f(u_screen_, float(width), float(height));
-    glUniform1i(u_tex_[0], 0);
-    glUniform1i(u_tex_[1], 1);
+    bound_ = 0;
     glBindVertexArray(array_);
     glBindBuffer(GL_ARRAY_BUFFER, buffer_);
 }
@@ -257,34 +318,27 @@ void Renderer::scissor(bool enable, float x0, float y0, float x1, float y1) {
 }
 
 void Renderer::quad(const Material& m, const Vertex corners[4]) {
-    if (!program_) return;
-    GLint color_in[16], alpha_in[16], color_mode[16], alpha_mode[16], tex_map[4];
-    float konst[16];
-    for (unsigned s = 0; s < 4; ++s) {
-        const Material::Stage& st = m.stage[s];
-        for (int i = 0; i < 4; ++i) {
-            color_in[s * 4 + i] = st.color[i];
-            alpha_in[s * 4 + i] = st.alpha[i];
-            konst[s * 4 + i] = st.konst[i];
-        }
-        color_mode[s * 4 + 0] = st.color_op;
-        color_mode[s * 4 + 1] = st.color_bias;
-        color_mode[s * 4 + 2] = st.color_scale;
-        color_mode[s * 4 + 3] = (st.color_clamp ? 4 : 0) + (st.color_reg & 3);
-        alpha_mode[s * 4 + 0] = st.alpha_op;
-        alpha_mode[s * 4 + 1] = st.alpha_bias;
-        alpha_mode[s * 4 + 2] = st.alpha_scale;
-        alpha_mode[s * 4 + 3] = (st.alpha_clamp ? 4 : 0) + (st.alpha_reg & 3);
-        tex_map[s] = st.texture < 2 ? st.texture : -1;
+    if (!general_.id) return;
+    const Setup setup(m);
+    const Program p = program(setup);
+    if (bound_ != p.id) {
+        glUseProgram(p.id);
+        glUniform2f(p.screen, float(width_), float(height_));
+        bound_ = p.id;
     }
-    glUniform1i(u_stages_, GLint(std::min(m.stages, 4u)));
-    glUniform4iv(u_color_in_, 4, color_in);
-    glUniform4iv(u_alpha_in_, 4, alpha_in);
-    glUniform4iv(u_color_mode_, 4, color_mode);
-    glUniform4iv(u_alpha_mode_, 4, alpha_mode);
-    glUniform4iv(u_tex_map_, 1, tex_map);
-    glUniform4fv(u_reg_, 4, &m.reg[0][0]);
-    glUniform4fv(u_konst_, 4, konst);
+    if (p.id == general_.id) {
+        glUniform1i(p.stages, setup.stages);
+        glUniform4iv(p.color_in, 4, setup.color_in);
+        glUniform4iv(p.alpha_in, 4, setup.alpha_in);
+        glUniform4iv(p.color_mode, 4, setup.color_mode);
+        glUniform4iv(p.alpha_mode, 4, setup.alpha_mode);
+        glUniform4iv(p.tex_map, 1, setup.tex_map);
+    }
+    float konst[16];
+    for (int s = 0; s < 4; ++s)
+        for (int i = 0; i < 4; ++i) konst[s * 4 + i] = m.stage[s].konst[i];
+    glUniform4fv(p.reg, 4, &m.reg[0][0]);
+    glUniform4fv(p.konst, 4, konst);
     for (int i = 0; i < 2; ++i) {
         glActiveTexture(GLenum(GL_TEXTURE0 + i));
         glBindTexture(GL_TEXTURE_2D, m.texture[i] ? m.texture[i]->id : white_);
