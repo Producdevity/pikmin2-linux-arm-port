@@ -206,7 +206,7 @@ void shutdown() {}
 #endif
 }
 
-// P2_CAPTURE_FRAMES=N,... writes those presented frames to P2_CAPTURE_DIR/pikmin2-frame-N.ppm.
+// docs/Development-switches.md describes the P2_ variables.
 class Captures {
 public:
     Captures() {
@@ -251,8 +251,6 @@ private:
 // Buttons follow the printed Nintendo layout; SDL names them by the Xbox positions.
 class Controller {
 public:
-    // P2_PRESS="seconds:INPUT[:milliseconds],..." holds an input, 150 ms by default.
-    // INPUT: A B X Y Z L R START UP DOWN LEFT RIGHT STICK_UP.. C_UP..
     Controller() {
         start_ = SDL_GetTicks();
         const char* script = std::getenv("P2_PRESS");
@@ -325,10 +323,6 @@ public:
     }
 
 private:
-    // P2_VIRTUAL_PAD attaches an SDL joystick laid out like the handhelds'. It becomes a controller only
-    // through SDL_GAMECONTROLLERCONFIG.
-    // P2_VIRTUAL_PRESS="seconds:INPUT[:milliseconds],...": bN (button N), hN.M (hat N at value M), aN+ and
-    // aN- (axis N).
     void attach_virtual_pad() {
         if (!std::getenv("P2_VIRTUAL_PAD")) return;
         // SDL 2.0.14 API; the build's SDL headers are older.
@@ -433,7 +427,6 @@ private:
     Uint32 start_ = 0;
 };
 
-// P2_AUDIO_STATS prints the audio DMA's finished, late and replayed blocks every 5 s.
 class AudioStats {
 public:
     void sample() {
@@ -468,9 +461,6 @@ void adopt_old_card(const std::string& saves) {
     }
 }
 
-// P2_GPU_STATS: counters every 300 retraces.
-// P2_EFB_DUMP=R1,R2,...: the EFB at those retraces, into P2_CAPTURE_DIR; needs P2_INLINE_GL.
-// P2_GX_TRACE=N, P2_GX_TRACE_FROM=R: the state of N draws from retrace R on.
 starlet::gx_fifo::Diagnostics gpu_diagnostics() {
     starlet::gx_fifo::Diagnostics d;
     d.stats = std::getenv("P2_GPU_STATS") != nullptr;
@@ -551,7 +541,6 @@ void write_instrumented_profile() {
     if (__llvm_profile_write_file) __llvm_profile_write_file();
 }
 
-// P2_PROFILE and P2_FRAME_TRACE write into P2_CAPTURE_DIR.
 std::string capture_dir() {
     const char* dir = std::getenv("P2_CAPTURE_DIR");
     return dir ? dir : "/tmp";
@@ -657,7 +646,6 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     gpu.diagnostics = gpu_diagnostics();
     // H700 (Mali-G31): waiting for the previous frame kept the 60 fps menus at 35 to 55 fps.
     gpu.frame_ahead = true;
-    // P2_INLINE_GL runs GL on the GPU thread.
     static const bool inline_gl = std::getenv("P2_INLINE_GL") != nullptr;
     gpu.start = [&] {
         if (inline_gl) {
@@ -691,7 +679,6 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     starlet::dvd::initialize({{gamedata + "/sys", {gamedata + "/files"}}});
     adopt_old_card(saves);
     starlet::card::initialize_cards(saves);
-    // P2_AUDIO_CAPTURE=FILE records the audio DMA as WAV. P2_GAME_LOG prints the game's OSReport text.
     if (const char* path = std::getenv("P2_AUDIO_CAPTURE")) starlet::ai::set_capture(path);
     starlet::os::set_game_log(std::getenv("P2_GAME_LOG") != nullptr);
     starlet::gx_fifo::set_video_presenter(starlet::gx_fifo::present);
@@ -710,7 +697,6 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
         game_returned = true;
     });
     guest.detach();
-    // P2_RUN_SECONDS ends the run as the frontend would.
     const char* run_seconds = std::getenv("P2_RUN_SECONDS");
     const Uint32 deadline = run_seconds ? SDL_GetTicks() + Uint32(std::atoi(run_seconds)) * 1000 : 0;
     auto summarize = [&renderer] {

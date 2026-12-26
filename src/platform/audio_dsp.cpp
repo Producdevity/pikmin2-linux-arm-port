@@ -1,5 +1,3 @@
-// P2_DSP_RECORD=FILE records the DSP's input for Starlet's tools/dsp_replay.
-// P2_AUDIO_DSP_STATS=1 logs the model's CPU time every 10 s.
 #include "starlet/ai/ai.hpp"
 #include "starlet/ar/ar.hpp"
 #include "starlet/dsp/microcode.hpp"
