@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] WorldMap: only the map window is drawn
+
+Reason: the landscape's layers covered the whole picture, and the frame drawn after them hides everything outside
+the window. The GPU is the limit on this screen.
+---
+diff --git a/src/plugProjectKonoU/khWorldMap.cpp b/src/plugProjectKonoU/khWorldMap.cpp
+--- a/src/plugProjectKonoU/khWorldMap.cpp
++++ b/src/plugProjectKonoU/khWorldMap.cpp
+@@ -1016,6 +1016,9 @@
+ 	::Screen::gGame2DMgr->update();
+ }
+ 
++// The frame that draw3rd adds is opaque outside this part of the 608x448 picture.
++static void clipToMapWindow() { GXSetScissor(42, 0, 524, 342); }
++
+ /**
+  * @note Address: 0x803F53F4
+  * @note Size: 0x198
+@@ -1024,6 +1027,7 @@
+ {
+ 	gfx.mPerspGraph.setPort();
+ 	GXSetClipMode(GX_CLIP_ENABLE);
++	clipToMapWindow();
+ 	mScreenKitagawa->search("Ngrand3"_tag)->show();
+ 	mScreenKitagawa->search("Ngrand2"_tag)->show();
+ 	mScreenKitagawa->search("Ngrand00"_tag)->show();
+@@ -1032,6 +1036,7 @@
+ 	mScreenKitagawa->search("Npoint"_tag)->show();
+ 	mScreenKitagawa->search("Nhapa"_tag)->hide();
+ 	mScreenKitagawa->draw(gfx, gfx.mPerspGraph);
++	gfx.mPerspGraph.setScissor();
+ }
+ 
+ /**
+@@ -1041,7 +1046,9 @@
+ void WorldMap::draw2nd(Graphics& gfx)
+ {
+ 	gfx.mPerspGraph.setPort();
++	clipToMapWindow();
+ 	mScreenRocket->draw(gfx, gfx.mPerspGraph);
++	gfx.mPerspGraph.setScissor();
+ }
+ 
+ /**
+@@ -1052,6 +1059,7 @@
+ {
+ 	gfx.mPerspGraph.setPort();
+ 	GXSetClipMode(GX_CLIP_ENABLE);
++	clipToMapWindow();
+ 	mScreenKitagawa->search("Ngrand3"_tag)->hide();
+ 	mScreenKitagawa->search("Ngrand2"_tag)->hide();
+ 	mScreenKitagawa->search("Ngrand00"_tag)->hide();
+@@ -1060,6 +1068,7 @@
+ 	mScreenKitagawa->search("Npoint"_tag)->hide();
+ 	mScreenKitagawa->search("Nhapa"_tag)->show();
+ 	mScreenKitagawa->draw(gfx, gfx.mPerspGraph);
++	gfx.mPerspGraph.setScissor();
+ 
+ 	if (isFlag(WMAPFLAG_IsBackdropBehindInfo) && mZukanFadeout) {
+ 		gfx.mOrthoGraph.setPort();

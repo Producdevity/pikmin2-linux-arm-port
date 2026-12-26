@@ -63,3 +63,5 @@
 0062-FileSelect-probe-builds-can-start-on-the-world-map.patch
 0063-Kabuto-creature-parameters-load-from-their-own-list.patch
 0064-JKRHeap-freed-memory-is-reported-to-the-port.patch
+0065-J2DWindowEx-invisible-fills-are-not-drawn.patch
+0066-WorldMap-only-the-map-window-is-drawn.patch

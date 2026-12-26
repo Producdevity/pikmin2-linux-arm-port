@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Producdevity <y.gherbi.dev@gmail.com>
+Subject: [PATCH] J2DWindowEx: invisible fills are not drawn
+
+Reason: a window whose four corners have alpha 0 still filled its inside, up to twice the screen on the world map.
+Checked: such a fill changes no color or frame alpha (normal blend, no constant alpha is set where windows are
+drawn) and no depth (2D drawing never writes depth).
+---
+diff --git a/src/JSystem/J2D/J2DWindowEx.cpp b/src/JSystem/J2D/J2DWindowEx.cpp
+--- a/src/JSystem/J2D/J2DWindowEx.cpp
++++ b/src/JSystem/J2D/J2DWindowEx.cpp
+@@ -318,7 +318,28 @@
+ 		GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+ 		GXSetNumTexGens(0);
+ 		GXSetVtxDesc(GX_VA_TEX0, GX_NONE);
++	}
++}
++
++// The material passes the corners' alpha to a normal alpha blend, so corners of alpha 0 leave the frame as it is.
++static bool blendsWithCornerAlpha(J2DMaterial* material)
++{
++	J2DTevBlock* tev      = material->getTevBlock();
++	J2DColorBlock* colors = material->getColorBlock();
++	if (!tev || tev->getTevStageNum() != 1 || !colors->mChannelCount || colors->getColorChan(1)->getMatSrc() != GX_SRC_VTX
++	    || tev->getTevOrder(0)->mTevOrderInfo.mColor != GX_COLOR0A0) {
++		return false;
++	}
++	J2DTevStage* stage = tev->getTevStage(0);
++	const u8 inputs[3] = { stage->getAlphaA(), stage->getAlphaB(), stage->getAlphaD() };
++	for (int i = 0; i < 3; i++) {
++		if (inputs[i] != GX_CA_RASA && inputs[i] != GX_CA_ZERO) {
++			return false;
++		}
+ 	}
++	J2DBlend& blend = material->getPEBlock()->mBlendInfo;
++	return stage->getABias() == GX_TB_ZERO && tev->getTevSwapModeTable(stage->getRasSel())->getA() == GX_CH_ALPHA
++	    && blend.getType() == GX_BM_BLEND && blend.getSrcFactor() == GX_BL_SRCALPHA && blend.getDstFactor() == GX_BL_INVSRCALPHA;
+ }
+ 
+ /**
+@@ -351,6 +372,9 @@
+ 	} else if (mIsInfluencedAlpha) {
+ 		GXSetChanMatColor(GX_ALPHA0, JUtility::TColor(mColorAlpha));
+ 	}
++	if (!(TStack_b4.a | TStack_bc.a | TStack_b8.a | TStack_c0.a) && blendsWithCornerAlpha(mContentsMaterial)) {
++		return;
++	}
+ 	bool bVar5 = false;
+ 	f32 in_f31;
+ 	f32 in_f30;
