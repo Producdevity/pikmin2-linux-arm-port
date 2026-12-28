@@ -13,7 +13,7 @@ esac
 
 status=0
 need() {
-    grep -qwF "$2" <<< "$("$1" --version 2>&1)" && return
+    grep -qE "(^|[v ])${2//./\\.}( |$)" <<< "$("$1" --version 2>&1)" && return
     echo "$1 $2 is required. .github/workflows/lint.yml shows how to install it." >&2
     status=2
 }
