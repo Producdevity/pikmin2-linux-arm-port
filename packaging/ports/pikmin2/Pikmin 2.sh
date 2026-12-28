@@ -52,6 +52,6 @@ mkdir -p saves shadercache
 export HOTKEY="${HOTKEY:-back}"
 $GPTOKEYB "pikmin2.${DEVICE_ARCH}" &
 pm_platform_helper "$GAMEDIR/pikmin2.${DEVICE_ARCH}"
-./pikmin2.${DEVICE_ARCH} gamedata saves shadercache
+"./pikmin2.${DEVICE_ARCH}" gamedata saves shadercache
 
 pm_finish
