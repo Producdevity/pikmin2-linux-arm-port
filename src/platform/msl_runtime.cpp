@@ -13,5 +13,4 @@ int rand() {
 }
 
 void srand(unsigned seed) { next = seed; }
-
 }

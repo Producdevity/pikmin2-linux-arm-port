@@ -21,7 +21,8 @@ struct Image {
     std::uint8_t wrap_s = 0, wrap_t = 0;
     std::vector<std::uint8_t> rgba;
 };
-bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height, Image& out);
+bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height,
+                    Image& out);
 bool decode_bti(const Bytes& data, Image& out);
 
 class Messages {

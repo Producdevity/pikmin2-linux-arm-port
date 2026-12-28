@@ -24,14 +24,9 @@ void GXSetMisc(GXMiscToken token, u32 val) {
         gx->bpSentNot = GX_TRUE;
         if (gx->vNum) gx->dirtyState |= GX_DIRTY_VCD;
         break;
-    case GX_MT_DL_SAVE_CONTEXT:
-        gx->dlSaveContext = (val != 0);
-        break;
-    case GX_MT_ABORT_WAIT_COPYOUT:
-        gx->abtWaitPECopy = (val != 0);
-        break;
-    default:
-        break;
+    case GX_MT_DL_SAVE_CONTEXT: gx->dlSaveContext = (val != 0); break;
+    case GX_MT_ABORT_WAIT_COPYOUT: gx->abtWaitPECopy = (val != 0); break;
+    default: break;
     }
 }
 
@@ -61,5 +56,4 @@ void GXTexModeSync() {
 // Panning and the right eye's frame buffer do not apply to one progressive screen.
 void VIConfigurePan(u16, u16, u16, u16) {}
 void VISetNextRightFrameBuffer(void*) {}
-
 }

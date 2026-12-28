@@ -1,10 +1,10 @@
 import importlib.util
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("prepare_pikmin2", ROOT / "tools/prepare_pikmin2.py")
@@ -30,8 +30,7 @@ class PreparationTests(unittest.TestCase):
         self.series.write_text("")
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.source), *args], check=True,
-                              capture_output=True).stdout.decode()
+        return subprocess.run(["git", "-C", str(self.source), *args], check=True, capture_output=True).stdout.decode()
 
     def commit(self, message):
         self.git("add", ".")
@@ -86,8 +85,8 @@ class PreparationTests(unittest.TestCase):
     def test_execution_encoding_keeps_unicode_and_comments(self):
         source = '"日本" u"日本" U"日本" L"日本" u8"日本" /* "日本" */ // "日本"\n'
         converted = module.narrow_literal_bytes(source)
-        expected = '"' + ''.join(chr(92) + f'{byte:03o}' for byte in bytes.fromhex('93fa967b')) + '"'
-        self.assertEqual(converted, expected + source[len('"日本"'):])
+        expected = '"' + "".join(chr(92) + f"{byte:03o}" for byte in bytes.fromhex("93fa967b")) + '"'
+        self.assertEqual(converted, expected + source[len('"日本"') :])
         self.assertEqual(module.narrow_literal_bytes(converted), converted)
         self.assertEqual(module.narrow_literal_bytes('R"tag(日本)tag"'), expected)
         self.assertEqual(module.narrow_literal_bytes('u8R"tag(日本)tag"'), 'u8R"tag(日本)tag"')
@@ -96,9 +95,9 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(module.narrow_literal_bytes('u"😀" /* 😀 */'), 'u"😀" /* 😀 */')
 
     def test_generated_execution_bytes_compile(self):
-        source_dir = self.source / 'src'
+        source_dir = self.source / "src"
         source_dir.mkdir()
-        source = r'''#include <cstdio>
+        source = r"""#include <cstdio>
 int main() {
     const char* name = "ピクミン終了" "a7";
     const char* escaped = "\"日本\\";
@@ -109,17 +108,17 @@ int main() {
         std::printf("%02x", *p);
     return escaped[0] != '"' || escaped[5] != '\\' || raw[4] != '\n' || wide[0] != 0x65e5;
 }
-'''
-        (source_dir / 'encoding.cpp').write_text(source)
-        self.commit('fixture execution encoding')
+"""
+        (source_dir / "encoding.cpp").write_text(source)
+        self.commit("fixture execution encoding")
         self.pin()
         self.prepare()
-        generated = self.output / 'src/encoding.cpp'
-        executable = self.root / 'encoding'
-        subprocess.run(['c++', '-std=c++17', str(generated), '-o', str(executable)], check=True)
+        generated = self.output / "src/encoding.cpp"
+        executable = self.root / "encoding"
+        subprocess.run(["c++", "-std=c++17", str(generated), "-o", str(executable)], check=True)
         result = subprocess.run([str(executable)], check=True, capture_output=True)
-        self.assertEqual(result.stdout, b'8373834e837e83938f4997b96137')
-        self.assertEqual((source_dir / 'encoding.cpp').read_text(), source)
+        self.assertEqual(result.stdout, b"8373834e837e83938f4997b96137")
+        self.assertEqual((source_dir / "encoding.cpp").read_text(), source)
 
     def test_wrong_revision_and_dirty_upstream_rejected(self):
         self.lock.write_text(json.dumps({"revision": "0" * 40}))

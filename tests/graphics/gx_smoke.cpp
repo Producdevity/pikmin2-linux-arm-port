@@ -10,16 +10,27 @@
 #include <cstdio>
 
 extern const char pikmin2_port_version[];
-int pikmin2_main();  // linked in from the game, unused
+int pikmin2_main(); // linked in from the game, unused
 
 namespace {
 
 u8 fifo[0x40000] __attribute__((aligned(32)));
 u8 xfb[2][608 * 448 * 2] __attribute__((aligned(32)));
 
-GXRenderModeObj mode = {VI_TVMODE_NTSC_INT, 608, 448, 448, 27, 16, 666, 448, VI_XFBMODE_DF, 0, 0,
-                        {{6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}},
-                        {0, 0, 21, 22, 21, 0, 0}};
+GXRenderModeObj mode = {
+    VI_TVMODE_NTSC_INT,
+    608,
+    448,
+    448,
+    27,
+    16,
+    666,
+    448,
+    VI_XFBMODE_DF,
+    0,
+    0,
+    {{6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}},
+    {0, 0, 21, 22, 21, 0, 0}};
 
 int smoke_main() {
     VIInit();

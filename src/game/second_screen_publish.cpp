@@ -50,8 +50,9 @@ void icons() {
     if (!Radar::mgr) return;
     FOREACH_NODE(Radar::Point, Radar::mgr->mActiveRadarNodes.mChild, point) {
         const int type = point->mObjType;
-        if (type < 0 || type >= Radar::MAP_HOLE + 1 || type == Radar::MAP_OLIMAR || type == Radar::MAP_LOUIE_PRESIDENT ||
-            (type >= Radar::MAP_TREASURE && type <= Radar::MAP_UNENTERED_CAVE) || !point->mObject)
+        if (type < 0 || type >= Radar::MAP_HOLE + 1 || type == Radar::MAP_OLIMAR ||
+            type == Radar::MAP_LOUIE_PRESIDENT || (type >= Radar::MAP_TREASURE && type <= Radar::MAP_UNENTERED_CAVE) ||
+            !point->mObject)
             continue;
         auto& icon = status.icons[status.icon_count];
         const Vector3f position = point->mObject->getPosition();

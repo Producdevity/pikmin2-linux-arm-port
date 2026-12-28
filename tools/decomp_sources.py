@@ -1,16 +1,37 @@
 #!/usr/bin/env python3
 """Print the decompilation's GPVE01 objects that the native build compiles, one per line."""
+
 import argparse
 import re
 from pathlib import Path
 
 REPLACED_LIBS = {
-    "TRK_MINNOW_DOLPHIN", "Runtime", "MSL_C", "OdemuExi2", "amcstubs", "odenotstub", "base", "db",
-    "os", "dvd", "vi", "pad", "si", "exi", "ai", "ar", "dsp", "card", "gba", "thp", "moddingU",
+    "TRK_MINNOW_DOLPHIN",
+    "Runtime",
+    "MSL_C",
+    "OdemuExi2",
+    "amcstubs",
+    "odenotstub",
+    "base",
+    "db",
+    "os",
+    "dvd",
+    "vi",
+    "pad",
+    "si",
+    "exi",
+    "ai",
+    "ar",
+    "dsp",
+    "card",
+    "gba",
+    "thp",
+    "moddingU",
 }
 # They program hardware registers; src/graphics replaces them.
 REPLACED_OBJECTS = {
-    "Dolphin/gx/GXFifo.c", "Dolphin/gx/GXMisc.c",
+    "Dolphin/gx/GXFifo.c",
+    "Dolphin/gx/GXMisc.c",
 }
 
 

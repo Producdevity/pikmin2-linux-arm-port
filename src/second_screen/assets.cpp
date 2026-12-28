@@ -8,7 +8,9 @@
 
 namespace p2::second_screen {
 std::uint16_t be16(const std::uint8_t* p) { return std::uint16_t(p[0] << 8 | p[1]); }
-std::uint32_t be32(const std::uint8_t* p) { return std::uint32_t(p[0]) << 24 | std::uint32_t(p[1]) << 16 | std::uint32_t(p[2]) << 8 | p[3]; }
+std::uint32_t be32(const std::uint8_t* p) {
+    return std::uint32_t(p[0]) << 24 | std::uint32_t(p[1]) << 16 | std::uint32_t(p[2]) << 8 | p[3];
+}
 float befloat(const std::uint8_t* p) {
     const std::uint32_t bits = be32(p);
     float value;
@@ -111,14 +113,38 @@ std::map<std::string, Bytes> read_archive(const Bytes& d) {
     return files;
 }
 
-bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height, Image& out) {
+bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format, unsigned width, unsigned height,
+                    Image& out) {
     unsigned bw, bh, block_bytes;
     switch (format) {
-    case 0: bw = 8; bh = 8; block_bytes = 32; break;
-    case 1: case 2: bw = 8; bh = 4; block_bytes = 32; break;
-    case 3: case 4: case 5: bw = 4; bh = 4; block_bytes = 32; break;
-    case 6: bw = 4; bh = 4; block_bytes = 64; break;
-    case 14: bw = 8; bh = 8; block_bytes = 32; break;
+    case 0:
+        bw = 8;
+        bh = 8;
+        block_bytes = 32;
+        break;
+    case 1:
+    case 2:
+        bw = 8;
+        bh = 4;
+        block_bytes = 32;
+        break;
+    case 3:
+    case 4:
+    case 5:
+        bw = 4;
+        bh = 4;
+        block_bytes = 32;
+        break;
+    case 6:
+        bw = 4;
+        bh = 4;
+        block_bytes = 64;
+        break;
+    case 14:
+        bw = 8;
+        bh = 8;
+        block_bytes = 32;
+        break;
     default: return false;
     }
     if (width == 0 || height == 0) return false;
@@ -130,7 +156,10 @@ bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format,
     auto put = [&](unsigned x, unsigned y, Rgba c) {
         if (x >= width || y >= height) return;
         std::uint8_t* p = &out.rgba[(std::size_t(y) * width + x) * 4];
-        p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = c.a;
+        p[0] = c.r;
+        p[1] = c.g;
+        p[2] = c.b;
+        p[3] = c.a;
     };
     const std::uint8_t* block = data;
     for (unsigned by = 0; by < blocks_y; ++by) {
@@ -166,7 +195,8 @@ bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format,
                 break;
             case 6:
                 for (unsigned i = 0; i < 16; ++i)
-                    put(x0 + i % 4, y0 + i / 4, {block[i * 2 + 1], block[32 + i * 2], block[32 + i * 2 + 1], block[i * 2]});
+                    put(x0 + i % 4, y0 + i / 4,
+                        {block[i * 2 + 1], block[32 + i * 2], block[32 + i * 2 + 1], block[i * 2]});
                 break;
             case 14:
                 for (unsigned s = 0; s < 4; ++s) {
@@ -176,14 +206,18 @@ bool decode_texture(const std::uint8_t* data, std::size_t size, unsigned format,
                     const Rgba& a = palette[0];
                     const Rgba& b = palette[1];
                     if (c0 > c1) {
-                        palette[2] = {std::uint8_t((2 * a.r + b.r) / 3), std::uint8_t((2 * a.g + b.g) / 3), std::uint8_t((2 * a.b + b.b) / 3), 255};
-                        palette[3] = {std::uint8_t((a.r + 2 * b.r) / 3), std::uint8_t((a.g + 2 * b.g) / 3), std::uint8_t((a.b + 2 * b.b) / 3), 255};
+                        palette[2] = {std::uint8_t((2 * a.r + b.r) / 3), std::uint8_t((2 * a.g + b.g) / 3),
+                                      std::uint8_t((2 * a.b + b.b) / 3), 255};
+                        palette[3] = {std::uint8_t((a.r + 2 * b.r) / 3), std::uint8_t((a.g + 2 * b.g) / 3),
+                                      std::uint8_t((a.b + 2 * b.b) / 3), 255};
                     } else {
-                        palette[2] = {std::uint8_t((a.r + b.r) / 2), std::uint8_t((a.g + b.g) / 2), std::uint8_t((a.b + b.b) / 2), 255};
+                        palette[2] = {std::uint8_t((a.r + b.r) / 2), std::uint8_t((a.g + b.g) / 2),
+                                      std::uint8_t((a.b + b.b) / 2), 255};
                         palette[3] = {0, 0, 0, 0};
                     }
                     for (unsigned i = 0; i < 16; ++i)
-                        put(x0 + (s % 2) * 4 + i % 4, y0 + (s / 2) * 4 + i / 4, palette[sub[4 + i / 4] >> (6 - (i % 4) * 2) & 3]);
+                        put(x0 + (s % 2) * 4 + i % 4, y0 + (s / 2) * 4 + i / 4,
+                            palette[sub[4 + i / 4] >> (6 - (i % 4) * 2) & 3]);
                 }
                 break;
             }
@@ -283,7 +317,8 @@ bool Font::load(const Bytes& d) {
         if (!decode_texture(&d[at], sheet_bytes, format, sheet_w, sheet_h, sheet)) return false;
         const unsigned ox = (s % across) * sheet_w, oy = (s / across) * sheet_h;
         for (unsigned y = 0; y < sheet_h; ++y)
-            std::memcpy(&atlas.rgba[((std::size_t(oy) + y) * atlas.width + ox) * 4], &sheet.rgba[std::size_t(y) * sheet_w * 4], sheet_w * 4);
+            std::memcpy(&atlas.rgba[((std::size_t(oy) + y) * atlas.width + ox) * 4],
+                        &sheet.rgba[std::size_t(y) * sheet_w * 4], sheet_w * 4);
     }
     const unsigned mapping = be16(&d[map + 8]), map_first = be16(&d[map + 0x0a]), map_last = be16(&d[map + 0x0c]);
     if (mapping != 0) return false;

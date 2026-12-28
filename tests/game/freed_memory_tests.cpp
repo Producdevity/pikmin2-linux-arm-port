@@ -55,7 +55,8 @@ int run_tests() {
 
     reports = 0;
     heap->resize(live, size / 2);
-    expect(covered(static_cast<u8*>(live) + size / 2, size / 2) && !touched(live, size / 2), "JKRExpHeap resize to a smaller size");
+    expect(covered(static_cast<u8*>(live) + size / 2, size / 2) && !touched(live, size / 2),
+           "JKRExpHeap resize to a smaller size");
 
     void* tail = heap->alloc(size, -0x20);
     reports = 0;

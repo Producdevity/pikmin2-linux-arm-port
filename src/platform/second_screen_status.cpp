@@ -13,8 +13,9 @@ bool valid = false;
 std::uint64_t published_ns = 0;
 
 std::uint64_t steady_ns() {
-    return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
+    return std::uint64_t(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
 }
 void notify() {
     if (const auto changed = listener.load()) changed();

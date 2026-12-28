@@ -28,7 +28,8 @@ void initialize_memory() {
 #if defined(__linux__)
     std::uintptr_t begin = 0, end = 0;
     starlet::os::image_range(begin, end);
-    if (end > starlet::os::gx_window_size) throw std::runtime_error("the executable image ends above the GX's 64 MiB window");
+    if (end > starlet::os::gx_window_size)
+        throw std::runtime_error("the executable image ends above the GX's 64 MiB window");
 #endif
     // JKRAram DMAs into buffers on guest stacks.
     const std::uintptr_t hints[] = {0x10000000, 0x18000000, 0x20000000, 0x28000000, 0x30000000};
@@ -52,5 +53,4 @@ void* OSInitAlloc(void* arenaStart, void* arenaEnd, int maxHeaps) {
     if (start > arenaEnd) return nullptr;
     return reinterpret_cast<void*>((reinterpret_cast<std::uintptr_t>(start) + 31) & ~std::uintptr_t{31});
 }
-
 }

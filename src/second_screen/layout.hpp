@@ -69,8 +69,8 @@ private:
     };
     struct Program {
         GLuint id = 0;
-        GLint screen = -1, stages = -1, color_in = -1, alpha_in = -1, color_mode = -1, alpha_mode = -1, tex_map = -1, reg = -1,
-              konst = -1;
+        GLint screen = -1, stages = -1, color_in = -1, alpha_in = -1, color_mode = -1, alpha_mode = -1, tex_map = -1,
+              reg = -1, konst = -1;
     };
     static Program link(const std::string& setup);
     Program program(const Setup& setup);
@@ -133,9 +133,10 @@ public:
     Affine local(int index) const;
     Affine global(int index) const;
     void reshape(int index);
-    void draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages, int index = 0) const;
-    void draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text, const Messages& messages,
-                   std::uint8_t alpha = 255) const;
+    void draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages,
+              int index = 0) const;
+    void draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text,
+                   const Messages& messages, std::uint8_t alpha = 255) const;
     const Material* material(int index) const;
     Material* material(int index) {
         return index >= 0 && std::size_t(index) < materials_.size() ? &materials_[std::size_t(index)] : nullptr;
@@ -144,8 +145,8 @@ public:
 private:
     void draw_picture(Renderer& renderer, const Pane& pane, const Affine& m, std::uint8_t alpha) const;
     void draw_window(Renderer& renderer, const Pane& pane, const Affine& m, std::uint8_t alpha) const;
-    void draw_text(Renderer& renderer, const Pane& pane, const Affine& m, const TextStyle& text, const Messages& messages,
-                   std::uint8_t alpha) const;
+    void draw_text(Renderer& renderer, const Pane& pane, const Affine& m, const TextStyle& text,
+                   const Messages& messages, std::uint8_t alpha) const;
     std::vector<Pane> panes_;
     std::vector<Material> materials_;
 };
@@ -156,6 +157,6 @@ struct TextBox {
     std::uint8_t hbind, vbind;
     std::uint8_t top[4], bottom[4];
 };
-void draw_text(Renderer& renderer, const Material& material, const TextStyle& style, const std::string& text, const TextBox& box,
-               const Affine& transform, std::uint8_t alpha);
+void draw_text(Renderer& renderer, const Material& material, const TextStyle& style, const std::string& text,
+               const TextBox& box, const Affine& transform, std::uint8_t alpha);
 }

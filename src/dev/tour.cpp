@@ -78,7 +78,9 @@ std::map<std::string, long> thread_ticks() {
         std::fclose(f);
         char *open = std::strchr(line, '('), *close = read ? std::strrchr(line, ')') : nullptr;
         long user = 0, system = 0;
-        if (!open || !close || std::sscanf(close + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld", &user, &system) != 2) continue;
+        if (!open || !close ||
+            std::sscanf(close + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld", &user, &system) != 2)
+            continue;
         ticks[std::string(open + 1, close)] += user + system;
     }
     closedir(tasks);
@@ -87,9 +89,18 @@ std::map<std::string, long> thread_ticks() {
 
 bool is_boss(int id) {
     switch (id) {
-    case Id::EnemyID_Queen: case Id::EnemyID_SnakeCrow: case Id::EnemyID_OoPanModoki: case Id::EnemyID_KingChappy:
-    case Id::EnemyID_Damagumo: case Id::EnemyID_Houdai: case Id::EnemyID_BigFoot: case Id::EnemyID_SnakeWhole:
-    case Id::EnemyID_UmiMushi: case Id::EnemyID_UmiMushiBlind: case Id::EnemyID_BigTreasure: case Id::EnemyID_DangoMushi:
+    case Id::EnemyID_Queen:
+    case Id::EnemyID_SnakeCrow:
+    case Id::EnemyID_OoPanModoki:
+    case Id::EnemyID_KingChappy:
+    case Id::EnemyID_Damagumo:
+    case Id::EnemyID_Houdai:
+    case Id::EnemyID_BigFoot:
+    case Id::EnemyID_SnakeWhole:
+    case Id::EnemyID_UmiMushi:
+    case Id::EnemyID_UmiMushiBlind:
+    case Id::EnemyID_BigTreasure:
+    case Id::EnemyID_DangoMushi:
     case Id::EnemyID_BlackMan: return true;
     }
     return false;
@@ -101,22 +112,35 @@ bool is_creature(int id) {
     if (id >= Id::EnemyID_Rock && id <= Id::EnemyID_ElecHiba) return false;
     if (id >= Id::EnemyID_DaiodoRed && id <= Id::EnemyID_KareOoinu_l) return false;
     switch (id) {
-    case Id::EnemyID_NULL: case Id::EnemyID_Pelplant: case Id::EnemyID_Bomb: case Id::EnemyID_Egg:
-    case Id::EnemyID_PanModokiNest: case Id::EnemyID_JigumoNest: case Id::EnemyID_Stone: case Id::EnemyID_ShijimiChou:
-    case Id::EnemyID_Tukushi: case Id::EnemyID_Watage: case Id::EnemyID_Pom: case Id::EnemyID_PanHouse: return false;
+    case Id::EnemyID_NULL:
+    case Id::EnemyID_Pelplant:
+    case Id::EnemyID_Bomb:
+    case Id::EnemyID_Egg:
+    case Id::EnemyID_PanModokiNest:
+    case Id::EnemyID_JigumoNest:
+    case Id::EnemyID_Stone:
+    case Id::EnemyID_ShijimiChou:
+    case Id::EnemyID_Tukushi:
+    case Id::EnemyID_Watage:
+    case Id::EnemyID_Pom:
+    case Id::EnemyID_PanHouse: return false;
     }
     return true;
 }
 
 // Puts the leader beside the boss, or beside the creature with the most others around it.
 void go_to_enemies(Game::Navi* navi) {
-    struct Seen { Vector3f at; int id; };
+    struct Seen {
+        Vector3f at;
+        int id;
+    };
     std::vector<Seen> seen;
     if (Game::generalEnemyMgr) {
         GeneralMgrIterator<Game::EnemyBase> all(Game::generalEnemyMgr);
         CI_LOOP(all) {
             Game::EnemyBase* enemy = all.getObject();
-            if (enemy->isAlive() && is_creature(enemy->getEnemyTypeID())) seen.push_back({enemy->getPosition(), enemy->getEnemyTypeID()});
+            if (enemy->isAlive() && is_creature(enemy->getEnemyTypeID()))
+                seen.push_back({enemy->getPosition(), enemy->getEnemyTypeID()});
         }
     }
     const Seen* best = nullptr;
@@ -124,7 +148,10 @@ void go_to_enemies(Game::Navi* navi) {
     for (const Seen& s : seen) {
         int near = is_boss(s.id) ? 1000 : 0;
         for (const Seen& other : seen) near += (other.at - s.at).length() < 400.0f;
-        if (near > best_near) { best_near = near; best = &s; }
+        if (near > best_near) {
+            best_near = near;
+            best = &s;
+        }
     }
     if (!best || !Game::mapMgr) {
         std::printf("dev: tour sees no creatures\n");
@@ -145,7 +172,8 @@ void go_to_enemies(Game::Navi* navi) {
     navi->setPosition(at, false);
     navi->mFaceDir = angle;
     if (Game::cameraMgr) Game::cameraMgr->setCameraAngle(std::fmod(angle + 3.14159265f, 6.2831853f), 2);
-    std::printf("dev: tour sees %zu creatures, goes to type %d with %d within 400\n", seen.size(), best->id, best_near % 1000);
+    std::printf("dev: tour sees %zu creatures, goes to type %d with %d within 400\n", seen.size(), best->id,
+                best_near % 1000);
 }
 
 struct Tour {
@@ -176,8 +204,10 @@ void measure(Tour& t, double now) {
     int pikis = 0;
     Iterator<Game::Piki> all(Game::pikiMgr);
     CI_LOOP(all) pikis += (*all)->isAlive();
-    std::printf("dev: tour place %s from %.3f to %.3f frames %u fps %.2f late %u longest %.0f ms game %.2f ms pikmin %d threads",
-                t.places[t.at].name.c_str(), t.started, now, t.frames, t.frames / span, t.late, t.longest * 1e3, cpu * 1e3 / t.frames, pikis);
+    std::printf(
+        "dev: tour place %s from %.3f to %.3f frames %u fps %.2f late %u longest %.0f ms game %.2f ms pikmin %d threads",
+        t.places[t.at].name.c_str(), t.started, now, t.frames, t.frames / span, t.late, t.longest * 1e3,
+        cpu * 1e3 / t.frames, pikis);
     for (const auto& [name, value] : thread_ticks()) {
         const double ms = double(value - t.ticks[name]) * 1e3 / double(sysconf(_SC_CLK_TCK)) / t.frames;
         if (ms >= 0.2) std::printf(" %s=%.1f", name.c_str(), ms);
@@ -202,7 +232,8 @@ bool leave(Tour& t, Game::SingleGameSection* game) {
     t.arrived = t.started = t.ended = 0;
     if (p.cave[0]) {
         ID32 id((u32)p.cave[0] << 24 | (u32)p.cave[1] << 16 | (u32)p.cave[2] << 8 | (u32)p.cave[3]);
-        for (int color = Game::Blue; color <= Game::Yellow; ++color) Game::playData->mCaveSaveData.mCavePikis.getCount(color, Game::Flower) = 30;
+        for (int color = Game::Blue; color <= Game::Yellow; ++color)
+            Game::playData->mCaveSaveData.mCavePikis.getCount(color, Game::Flower) = 30;
         Game::playData->mCaveSaveData.mDayTime = 0.25f;
         game->mCurrentFloor = p.floor;
         game->mCaveIndex = id.getID();
@@ -234,13 +265,17 @@ void tour() {
     {
         starlet::os::host_allocation_scope host;
         if (!t) t = new Tour;
-        if (t->at >= t->places.size() || !Game::gameSystem || !Game::gameSystem->isStoryMode() || !Game::moviePlayer) return;
+        if (t->at >= t->places.size() || !Game::gameSystem || !Game::gameSystem->isStoryMode() || !Game::moviePlayer)
+            return;
         game = static_cast<Game::SingleGameSection*>(Game::gameSystem->mSection);
-        if (!game || !game->mCurrentState || (game->mCurrentState->mId != Game::SingleGame::SGS_Game && game->mCurrentState->mId != Game::SingleGame::SGS_Cave)) return;
+        if (!game || !game->mCurrentState ||
+            (game->mCurrentState->mId != Game::SingleGame::SGS_Game &&
+             game->mCurrentState->mId != Game::SingleGame::SGS_Cave))
+            return;
         Game::playData->mDemoFlags.all_one();
         Game::MoviePlayer* movie = Game::moviePlayer;
-        if (movie->mDemoState == Game::DEMOSTATE_Playing && movie->isFlag(Game::MVP_DoSkip) && movie->mStudioControl && !movie->mStudioControl->mSuspend &&
-            movie->mCurrentConfig && !movie->mCurrentConfig->isNeverSkippable()) {
+        if (movie->mDemoState == Game::DEMOSTATE_Playing && movie->isFlag(Game::MVP_DoSkip) && movie->mStudioControl &&
+            !movie->mStudioControl->mSuspend && movie->mCurrentConfig && !movie->mCurrentConfig->isNeverSkippable()) {
             movie->skip();
             return;
         }

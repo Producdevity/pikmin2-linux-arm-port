@@ -23,7 +23,10 @@ strip=$(sed -n 's/^CMAKE_STRIP:FILEPATH=//p' "$build/CMakeCache.txt")
 port="$out/pikmin2"
 
 for binary in pikmin2 pikmin2-setup; do
-    [ -f "$build/$binary" ] || { echo "missing $build/$binary; build the pikmin2 and pikmin2-setup targets" >&2; exit 1; }
+    [ -f "$build/$binary" ] || {
+        echo "missing $build/$binary; build the pikmin2 and pikmin2-setup targets" >&2
+        exit 1
+    }
 done
 
 rm -rf "$port" "$out/pikmin2.zip"
@@ -35,13 +38,19 @@ chmod 644 "$port/Pikmin 2.sh" "$port/pikmin2/pikmin2-prepare"
 "$strip" -o "$port/pikmin2/pikmin2-setup" "$build/pikmin2-setup"
 cp "$root/tools/assets/GPVE01-gamedata.sha1" "$port/pikmin2/pikmin2-gamedata.sha1"
 sed -n 's/^extern const char pikmin2_port_version\[\] = "\(.*\)";$/\1/p' "$build/pikmin2_version.cpp" > "$port/pikmin2/VERSION"
-[ -s "$port/pikmin2/VERSION" ] || { echo "no version in $build/pikmin2_version.cpp" >&2; exit 1; }
+[ -s "$port/pikmin2/VERSION" ] || {
+    echo "no version in $build/pikmin2_version.cpp" >&2
+    exit 1
+}
 [ -z "${PROGRAM_LIST:-}" ] || cp "$PROGRAM_LIST" "$port/pikmin2/programs.list"
 mkdir "$port/pikmin2/licenses"
 cp "$root/LICENSE" "$port/pikmin2/licenses/LICENSE.pikmin2.txt"
 cp "$root/third_party/pikmin2/LICENSE.MD" "$port/pikmin2/licenses/LICENSE.projectpiki.txt"
 starlet=$(sed -n 's/^P2_STARLET_DIR:PATH=//p' "$build/CMakeCache.txt")
-[ -f "$starlet/LICENSE" ] || { echo "no Starlet LICENSE in $starlet" >&2; exit 1; }
+[ -f "$starlet/LICENSE" ] || {
+    echo "no Starlet LICENSE in $starlet" >&2
+    exit 1
+}
 cp "$starlet/LICENSE" "$port/pikmin2/licenses/LICENSE.starlet.txt"
 cp "$starlet/third_party/zstd/LICENSE" "$port/pikmin2/licenses/LICENSE.zstd.txt"
 cp "$root/third_party/sbc-port-overlay/LICENSE" "$port/pikmin2/licenses/LICENSE.sbc-port-overlay.txt"

@@ -133,14 +133,15 @@ std::string lower(std::string text) {
 
 void raster(const Material& m, const std::uint8_t vertex[4], std::uint8_t alpha, float out[4]) {
     for (int i = 0; i < 3; ++i) out[i] = (m.color_from_vertex ? vertex[i] : m.mat_color[i]) / 255.f;
-    const float a = m.alpha_from_vertex ? vertex[3] * (m.alpha_calc == 1 ? alpha / 255.f : 1.f) : m.mat_color[3] * alpha / 255.f;
+    const float a =
+        m.alpha_from_vertex ? vertex[3] * (m.alpha_calc == 1 ? alpha / 255.f : 1.f) : m.mat_color[3] * alpha / 255.f;
     out[3] = a / 255.f;
 }
 }
 
 Affine Affine::operator*(const Affine& o) const {
-    return {a * o.a + c * o.b, b * o.a + d * o.b, a * o.c + c * o.d, b * o.c + d * o.d, a * o.tx + c * o.ty + tx,
-            b * o.tx + d * o.ty + ty};
+    return {a * o.a + c * o.b, b * o.a + d * o.b,        a * o.c + c * o.d,
+            b * o.c + d * o.d, a * o.tx + c * o.ty + tx, b * o.tx + d * o.ty + ty};
 }
 void Affine::apply(float x, float y, float& ox, float& oy) const {
     ox = a * x + c * y + tx;
@@ -159,14 +160,26 @@ Material Material::black_white(const Texture* texture, const float black[4], con
     m.stages = 2;
     Material::Stage& s = m.stage[0];
     s = {};
-    s.color[0] = 2; s.color[1] = 4; s.color[2] = 8; s.color[3] = 15;
-    s.alpha[0] = 1; s.alpha[1] = 2; s.alpha[2] = 4; s.alpha[3] = 7;
+    s.color[0] = 2;
+    s.color[1] = 4;
+    s.color[2] = 8;
+    s.color[3] = 15;
+    s.alpha[0] = 1;
+    s.alpha[1] = 2;
+    s.alpha[2] = 4;
+    s.alpha[3] = 7;
     s.color_clamp = s.alpha_clamp = 1;
     s.texture = 0;
     Material::Stage& t = m.stage[1];
     t = {};
-    t.color[0] = 15; t.color[1] = 0; t.color[2] = 10; t.color[3] = 15;
-    t.alpha[0] = 7; t.alpha[1] = 0; t.alpha[2] = 5; t.alpha[3] = 7;
+    t.color[0] = 15;
+    t.color[1] = 0;
+    t.color[2] = 10;
+    t.color[3] = 15;
+    t.alpha[0] = 7;
+    t.alpha[1] = 0;
+    t.alpha[2] = 5;
+    t.alpha[3] = 7;
     t.color_clamp = t.alpha_clamp = 1;
     t.texture = 0xff;
     for (int i = 0; i < 4; ++i) {
@@ -204,8 +217,8 @@ std::string Renderer::Setup::constants() const {
                std::to_string(v[3]) + ")";
     };
     const auto array = [&](const char* name, const GLint* v) {
-        return std::string("const ivec4 ") + name + "[4] = ivec4[4](" + vec(v) + "," + vec(v + 4) + "," + vec(v + 8) + "," +
-               vec(v + 12) + ");\n";
+        return std::string("const ivec4 ") + name + "[4] = ivec4[4](" + vec(v) + "," + vec(v + 4) + "," + vec(v + 8) +
+               "," + vec(v + 12) + ");\n";
     };
     return "const int u_stages = " + std::to_string(stages) + ";\n" + array("u_color_in", color_in) +
            array("u_alpha_in", alpha_in) + array("u_color_mode", color_mode) + array("u_alpha_mode", alpha_mode) +
@@ -425,7 +438,8 @@ bool Layout::load(const Bytes& d, const std::map<std::string, Bytes>& files, Tex
                 for (int r = 0; r < 4; ++r) {
                     const std::uint16_t index = be16(init + 0x92 + r * 2);
                     const int reg = r == 3 ? 0 : r + 1;
-                    for (int c = 0; c < 4; ++c) m.reg[reg][c] = index == 0xffff ? 1.f : s16(table(14) + index * 8 + c * 2) / 255.f;
+                    for (int c = 0; c < 4; ++c)
+                        m.reg[reg][c] = index == 0xffff ? 1.f : s16(table(14) + index * 8 + c * 2) / 255.f;
                 }
                 float kcolor[4][4];
                 for (int k = 0; k < 4; ++k) {
@@ -441,12 +455,25 @@ bool Layout::load(const Bytes& d, const std::map<std::string, Bytes>& files, Tex
                             st.color[k] = e[1 + k];
                             st.alpha[k] = e[0x0a + k];
                         }
-                        st.color_op = e[5]; st.color_bias = e[6]; st.color_scale = e[7]; st.color_clamp = e[8]; st.color_reg = e[9];
-                        st.alpha_op = e[0x0e]; st.alpha_bias = e[0x0f]; st.alpha_scale = e[0x10]; st.alpha_clamp = e[0x11];
+                        st.color_op = e[5];
+                        st.color_bias = e[6];
+                        st.color_scale = e[7];
+                        st.color_clamp = e[8];
+                        st.color_reg = e[9];
+                        st.alpha_op = e[0x0e];
+                        st.alpha_bias = e[0x0f];
+                        st.alpha_scale = e[0x10];
+                        st.alpha_clamp = e[0x11];
                         st.alpha_reg = e[0x12];
                     } else {
-                        st.color[0] = 15; st.color[1] = 15; st.color[2] = 15; st.color[3] = 10;
-                        st.alpha[0] = 7; st.alpha[1] = 7; st.alpha[2] = 7; st.alpha[3] = 5;
+                        st.color[0] = 15;
+                        st.color[1] = 15;
+                        st.color[2] = 15;
+                        st.color[3] = 10;
+                        st.alpha[0] = 7;
+                        st.alpha[1] = 7;
+                        st.alpha[2] = 7;
+                        st.alpha[3] = 5;
                         st.color_clamp = st.alpha_clamp = 1;
                     }
                     const std::uint16_t order = be16(init + 0x72 + s * 2);
@@ -517,7 +544,8 @@ bool Layout::load(const Bytes& d, const std::map<std::string, Bytes>& files, Tex
                 pane.vbind = trailer[0x0f];
                 std::memcpy(pane.char_color, trailer + 0x10, 4);
                 std::memcpy(pane.gradient_color, trailer + 0x14, 4);
-                const unsigned length = std::min<unsigned>(be16(trailer + 0x1e), unsigned(d.data() + d.size() - (trailer + 0x20)));
+                const unsigned length =
+                    std::min<unsigned>(be16(trailer + 0x1e), unsigned(d.data() + d.size() - (trailer + 0x20)));
                 for (unsigned i = 0; i < length && trailer[0x20 + i]; ++i) pane.text.push_back(char(trailer[0x20 + i]));
             }
             pane.parent = parents.back();
@@ -562,7 +590,8 @@ const Material* Layout::material(int index) const {
     return index >= 0 && std::size_t(index) < materials_.size() ? &materials_[std::size_t(index)] : nullptr;
 }
 
-void Layout::draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages, int index) const {
+void Layout::draw(Renderer& renderer, const Affine& transform, const TextStyle& text, const Messages& messages,
+                  int index) const {
     const Pane& p = pane(index);
     if (!p.visible) return;
     const Affine m = transform * local(index);
@@ -570,8 +599,8 @@ void Layout::draw(Renderer& renderer, const Affine& transform, const TextStyle& 
     for (const int child : p.children) draw(renderer, m, text, messages, child);
 }
 
-void Layout::draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text, const Messages& messages,
-                       std::uint8_t alpha) const {
+void Layout::draw_self(Renderer& renderer, int index, const Affine& transform, const TextStyle& text,
+                       const Messages& messages, std::uint8_t alpha) const {
     const Pane& p = pane(index);
     const Affine m = transform * local(index);
     switch (p.kind) {
@@ -606,9 +635,13 @@ void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std
         float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
         if (const Texture* t = contents->texture[0]) {
             const float w = (x1 - x0) / float(t->width), h = (y1 - y0) / float(t->height);
-            u0 = -(w - 1) / 2; v0 = -(h - 1) / 2; u1 = u0 + w; v1 = v0 + h;
+            u0 = -(w - 1) / 2;
+            v0 = -(h - 1) / 2;
+            u1 = u0 + w;
+            v1 = v0 + h;
         }
-        const float px[4] = {x0, x1, x1, x0}, py[4] = {y0, y0, y1, y1}, pu[4] = {u0, u1, u1, u0}, pv[4] = {v0, v0, v1, v1};
+        const float px[4] = {x0, x1, x1, x0}, py[4] = {y0, y0, y1, y1}, pu[4] = {u0, u1, u1, u0},
+                    pv[4] = {v0, v0, v1, v1};
         // A (TL), B (TR), C (BL), D (BR).
         const int corner[4] = {0, 1, 3, 2};
         Vertex v[4];
@@ -629,7 +662,8 @@ void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std
     const Texture* t3 = frames[3]->texture[0];
     const float left = bx0, top = by0, right = bx1 - float(t3->width), bottom = by1 - float(t3->height);
     const float inner_x = left + float(t0->width), inner_y = top + float(t0->height);
-    const auto piece = [&](const Material* mat, float x, float y, float w, float h, unsigned s0, unsigned t0_, unsigned s1, unsigned t1) {
+    const auto piece = [&](const Material* mat, float x, float y, float w, float h, unsigned s0, unsigned t0_,
+                           unsigned s1, unsigned t1) {
         std::uint8_t a = 255;
         if (mat->alpha_from_vertex && mat->alpha_calc == 1) a = std::uint8_t(mat->mat_color[3] * alpha / 255);
         const float px[4] = {x, x + w, x + w, x}, py[4] = {y, y, y + h, y + h};
@@ -648,26 +682,34 @@ void Layout::draw_window(Renderer& renderer, const Pane& p, const Affine& m, std
     const unsigned w = p.wrap;
     const auto bit = [w](unsigned mask, unsigned set, unsigned clear) { return (w & mask) ? set : clear; };
     unsigned s, t;
-    s = bit(0x80, 0, 0x8000); t = bit(0x40, 0, 0x8000);
+    s = bit(0x80, 0, 0x8000);
+    t = bit(0x40, 0, 0x8000);
     piece(frames[0], left, top, float(t0->width), float(t0->height), s, t, 0x8000 - s, 0x8000 - t);
-    s = bit(0x20, 0, 0x8000); t = bit(0x10, 0, 0x8000);
+    s = bit(0x20, 0, 0x8000);
+    t = bit(0x10, 0, 0x8000);
     piece(frames[1], right, top, float(t3->width), float(t0->height), s, t, 0x8000 - s, 0x8000 - t);
-    s = bit(0x20, 0x8000, 0); t = bit(0x10, 0, 0x8000);
+    s = bit(0x20, 0x8000, 0);
+    t = bit(0x10, 0, 0x8000);
     piece(frames[1], inner_x, top, right - inner_x, float(t0->height), s, t, s, t ^ 0x8000);
-    s = bit(2, 0, 0x8000); t = bit(1, 0, 0x8000);
+    s = bit(2, 0, 0x8000);
+    t = bit(1, 0, 0x8000);
     piece(frames[3], right, bottom, float(t3->width), float(t3->height), s, t, 0x8000 - s, 0x8000 - t);
-    s = bit(2, 0x8000, 0); t = bit(1, 0, 0x8000);
+    s = bit(2, 0x8000, 0);
+    t = bit(1, 0, 0x8000);
     piece(frames[3], inner_x, bottom, right - inner_x, float(t3->height), s, t, s, t ^ 0x8000);
-    s = bit(2, 0, 0x8000); t = bit(1, 0x8000, 0);
+    s = bit(2, 0, 0x8000);
+    t = bit(1, 0x8000, 0);
     piece(frames[3], right, inner_y, float(t3->width), bottom - inner_y, s, t, s ^ 0x8000, t);
-    s = bit(8, 0, 0x8000); t = bit(4, 0, 0x8000);
+    s = bit(8, 0, 0x8000);
+    t = bit(4, 0, 0x8000);
     piece(frames[2], left, bottom, float(t0->width), float(t3->height), s, t, 0x8000 - s, 0x8000 - t);
-    s = bit(8, 0, 0x8000); t = bit(4, 0x8000, 0);
+    s = bit(8, 0, 0x8000);
+    t = bit(4, 0x8000, 0);
     piece(frames[2], left, inner_y, float(t0->width), bottom - inner_y, s, t, s ^ 0x8000, t);
 }
 
-void Layout::draw_text(Renderer& renderer, const Pane& p, const Affine& m, const TextStyle& style, const Messages& messages,
-                       std::uint8_t alpha) const {
+void Layout::draw_text(Renderer& renderer, const Pane& p, const Affine& m, const TextStyle& style,
+                       const Messages& messages, std::uint8_t alpha) const {
     const std::string* text = &p.text;
     if (p.message)
         if (const std::string* found = messages.find(p.message)) text = found;
@@ -679,22 +721,22 @@ void Layout::draw_text(Renderer& renderer, const Pane& p, const Affine& m, const
         const float black[4] = {0, 0, 0, 0}, white[4] = {1, 1, 1, 1};
         material = Material::black_white(nullptr, black, white);
     }
-    second_screen::TextBox box{p.bounds[0], p.bounds[1], p.bounds[2], p.bounds[3], p.font_width, p.font_height, p.char_spacing, p.line_spacing,
-                p.hbind, p.vbind, {}, {}};
+    second_screen::TextBox box{p.bounds[0],    p.bounds[1],    p.bounds[2], p.bounds[3], p.font_width, p.font_height,
+                               p.char_spacing, p.line_spacing, p.hbind,     p.vbind,     {},           {}};
     std::memcpy(box.top, p.char_color, 4);
     std::memcpy(box.bottom, p.gradient_color, 4);
     second_screen::draw_text(renderer, material, style, *text, box, m, alpha);
 }
 
-void draw_text(Renderer& renderer, const Material& base, const TextStyle& style, const std::string& text, const TextBox& box,
-               const Affine& transform, std::uint8_t alpha) {
+void draw_text(Renderer& renderer, const Material& base, const TextStyle& style, const std::string& text,
+               const TextBox& box, const Affine& transform, std::uint8_t alpha) {
     const Font* font = style.font;
     if (!font || !style.atlas || font->cell_width <= 0) return;
     Material material = base;
     material.texture[0] = style.atlas;
     for (unsigned s = 0; s < material.stages && s < 4; ++s)
         if (material.stage[s].texture == 0xff && (material.stage[s].color[0] == 8 || material.stage[s].color[1] == 8 ||
-                                                   material.stage[s].color[2] == 8 || material.stage[s].alpha[2] == 4))
+                                                  material.stage[s].color[2] == 8 || material.stage[s].alpha[2] == 4))
             material.stage[s].texture = 0;
     const float sx = box.font_width / float(font->cell_width);
     const float height = float(font->ascent + font->descent);
@@ -725,7 +767,8 @@ void draw_text(Renderer& renderer, const Material& base, const TextStyle& style,
         for (const char c : line) {
             const Font::Glyph& g = font->glyphs[static_cast<unsigned char>(c)];
             if (g.present) {
-                const float x0 = pen - g.left * sx, x1 = x0 + box.font_width, y0 = baseline - ascent, y1 = baseline + descent;
+                const float x0 = pen - g.left * sx, x1 = x0 + box.font_width, y0 = baseline - ascent,
+                            y1 = baseline + descent;
                 const float px[4] = {x0, x1, x1, x0}, py[4] = {y0, y0, y1, y1};
                 const float pu[4] = {g.u0, g.u1, g.u1, g.u0}, pv[4] = {g.v0, g.v0, g.v1, g.v1};
                 Vertex v[4];

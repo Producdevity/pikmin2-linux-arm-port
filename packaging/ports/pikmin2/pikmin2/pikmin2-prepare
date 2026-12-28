@@ -11,7 +11,7 @@ fail() {
     exit 1
 }
 
-[ -x ./pikmin2-setup ] || chmod +x ./pikmin2-setup 2>/dev/null
+[ -x ./pikmin2-setup ] || chmod +x ./pikmin2-setup 2> /dev/null
 [ -x ./pikmin2-setup ] || fail 'pikmin2-setup is missing. Reinstall the port.'
 mkdir -p gamefiles
 echo 'Preparing Pikmin 2 from your disc image.'

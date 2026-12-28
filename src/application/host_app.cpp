@@ -65,7 +65,8 @@ struct Display {
     SDL_Window* window = nullptr;
     SDL_GLContext gl = nullptr;
     Display() {
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER)) throw std::runtime_error(SDL_GetError());
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER))
+            throw std::runtime_error(SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -270,18 +271,36 @@ public:
                 hold = Uint32(std::strtoul(name_end + 1, &end, 10));
                 name_end = end;
             }
-            static const struct { const char* name; std::uint16_t bits; std::int8_t sx, sy, cx, cy; } names[] = {
-                {"A", 0x0100}, {"B", 0x0200}, {"X", 0x0400}, {"Y", 0x0800}, {"START", 0x1000}, {"Z", 0x0010},
-                {"R", 0x0020}, {"L", 0x0040}, {"UP", 0x0008}, {"DOWN", 0x0004}, {"LEFT", 0x0001}, {"RIGHT", 0x0002},
-                {"STICK_UP", 0, 0, 72}, {"STICK_DOWN", 0, 0, -72}, {"STICK_LEFT", 0, -72, 0}, {"STICK_RIGHT", 0, 72, 0},
-                {"C_UP", 0, 0, 0, 0, 59}, {"C_DOWN", 0, 0, 0, 0, -59}, {"C_LEFT", 0, 0, 0, -59, 0}, {"C_RIGHT", 0, 0, 0, 59, 0}};
+            static const struct {
+                const char* name;
+                std::uint16_t bits;
+                std::int8_t sx, sy, cx, cy;
+            } names[] = {{"A", 0x0100},
+                         {"B", 0x0200},
+                         {"X", 0x0400},
+                         {"Y", 0x0800},
+                         {"START", 0x1000},
+                         {"Z", 0x0010},
+                         {"R", 0x0020},
+                         {"L", 0x0040},
+                         {"UP", 0x0008},
+                         {"DOWN", 0x0004},
+                         {"LEFT", 0x0001},
+                         {"RIGHT", 0x0002},
+                         {"STICK_UP", 0, 0, 72},
+                         {"STICK_DOWN", 0, 0, -72},
+                         {"STICK_LEFT", 0, -72, 0},
+                         {"STICK_RIGHT", 0, 72, 0},
+                         {"C_UP", 0, 0, 0, 0, 59},
+                         {"C_DOWN", 0, 0, 0, 0, -59},
+                         {"C_LEFT", 0, 0, 0, -59, 0},
+                         {"C_RIGHT", 0, 0, 0, 59, 0}};
             for (const auto& n : names)
                 if (name == n.name) script_.push_back({Uint32(seconds * 1000), hold, n.bits, n.sx, n.sy, n.cx, n.cy});
             while (*name_end && *name_end != ',') ++name_end;
             p = *name_end ? name_end + 1 : name_end;
         }
-        if (std::getenv("P2_PAD_TRACE"))
-            std::printf("controller: %zu scripted presses\n", script_.size());
+        if (std::getenv("P2_PAD_TRACE")) std::printf("controller: %zu scripted presses\n", script_.size());
         attach_virtual_pad();
     }
     void sample() {
@@ -440,7 +459,8 @@ public:
         const auto ai = starlet::ai::stats();
         std::printf("audio: %us blocks +%llu waits +%llu repeats +%llu waited %llu ms device empty +%llu\n", now / 1000,
                     (unsigned long long)(ai.completions - ai_.completions), (unsigned long long)(ai.waits - ai_.waits),
-                    (unsigned long long)(ai.repeats - ai_.repeats), (unsigned long long)((ai.wait_us - ai_.wait_us) / 1000),
+                    (unsigned long long)(ai.repeats - ai_.repeats),
+                    (unsigned long long)((ai.wait_us - ai_.wait_us) / 1000),
                     (unsigned long long)(ai.output.underruns - ai_.output.underruns));
         std::fflush(stdout);
         ai_ = ai;
@@ -455,7 +475,7 @@ private:
 // Moves slot A of earlier releases (<saves>/card_a) to Dolphin's folder layout.
 void adopt_old_card(const std::string& saves) {
     const std::string old = saves + "/card_a", folder = starlet::card::folder_for(saves, starlet::card::Region::usa, 0);
-    struct stat info {};
+    struct stat info{};
     if (stat(old.c_str(), &info) != 0 || stat(folder.c_str(), &info) == 0) return;
     mkdir((saves + "/USA").c_str(), 0755);
     if (std::rename(old.c_str(), folder.c_str()) == 0) {
@@ -529,7 +549,8 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
             SDL_GL_SwapWindow(window);
             SDL_Delay(30);
         }
-        std::printf("Prepared %zu shaders in %.1f s (%zu failed)\n", s.built, (SDL_GetTicks() - started) / 1000.0, s.failed);
+        std::printf("Prepared %zu shaders in %.1f s (%zu failed)\n", s.built, (SDL_GetTicks() - started) / 1000.0,
+                    s.failed);
         std::fflush(stdout);
     }
     renderer.build_programs_in_background();
@@ -620,9 +641,12 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     limits.direct.builder_policy.request_workers = 2;
     limits.direct.builder_policy.normal_priority = true;
     if (const char* ms = std::getenv("P2_UNREADY_LINK_MS")) limits.direct.unready_link_ms = unsigned(std::atoi(ms));
-    if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS")) limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
-    if (const char* n = std::getenv("P2_REQUEST_WORKERS")) limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));
-    if (const char* on = std::getenv("P2_REQUEST_NORMAL_PRIORITY")) limits.direct.builder_policy.normal_priority = on[0] != '0';
+    if (const char* ms = std::getenv("P2_UNREADY_LINK_INTERVAL_MS"))
+        limits.direct.unready_link_interval_ms = unsigned(std::atoi(ms));
+    if (const char* n = std::getenv("P2_REQUEST_WORKERS"))
+        limits.direct.builder_policy.request_workers = unsigned(std::atoi(n));
+    if (const char* on = std::getenv("P2_REQUEST_NORMAL_PRIORITY"))
+        limits.direct.builder_policy.normal_priority = on[0] != '0';
     limits.direct.builder_policy.newest_first = std::getenv("P2_REQUEST_NEWEST_FIRST") != nullptr;
     if (const char* n = std::getenv("P2_GEOMETRY_MIN")) limits.direct.geometry_min_vertices = unsigned(std::atoi(n));
     // The GL thread starts while the game still builds the frame. Halves the late frames in Dweevil Nest.
@@ -704,9 +728,10 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
     const Uint32 deadline = run_seconds ? SDL_GetTicks() + Uint32(std::atoi(run_seconds)) * 1000 : 0;
     auto summarize = [&renderer] {
         const auto s = renderer.stats().direct;
-        std::printf("Shaders during play: %llu draws skipped while building, %llu linked on the GL thread (longest %llu ms)\n",
-                    (unsigned long long)s.unready_draws, (unsigned long long)s.fallback_links,
-                    (unsigned long long)s.fallback_link_max_ms);
+        std::printf(
+            "Shaders during play: %llu draws skipped while building, %llu linked on the GL thread (longest %llu ms)\n",
+            (unsigned long long)s.unready_draws, (unsigned long long)s.fallback_links,
+            (unsigned long long)s.fallback_link_max_ms);
     };
     while (!game_returned) {
         if (deadline && SDL_TICKS_PASSED(SDL_GetTicks(), deadline)) {

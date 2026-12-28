@@ -10,7 +10,9 @@ namespace p2::game {
 void install_game_heap() {
     starlet::os::GameHeap heap;
     heap.ready = [] { return JKRHeap::sCurrentHeap != nullptr; };
-    heap.allocate = [](std::size_t size) -> void* { return JKRHeap::sCurrentHeap->do_alloc(static_cast<u32>(size), 4); };
+    heap.allocate = [](std::size_t size) -> void* {
+        return JKRHeap::sCurrentHeap->do_alloc(static_cast<u32>(size), 4);
+    };
     heap.release = [](void* pointer) { JKRHeap::free(pointer, nullptr); };
     starlet::os::set_game_heap(heap);
 }

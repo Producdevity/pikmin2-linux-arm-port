@@ -60,7 +60,8 @@ extern "C" bool p2_dev_story(int* course, char* cave, int* floor) {
     *course = c;
     *floor = fields == 3 ? f : 0;
     std::memcpy(cave, cave_name, fields == 3 ? 5 : 1);
-    std::printf("dev: story start in course %d%s%s floor %d\n", c, fields == 3 ? " cave " : "", fields == 3 ? cave_name : "", *floor);
+    std::printf("dev: story start in course %d%s%s floor %d\n", c, fields == 3 ? " cave " : "",
+                fields == 3 ? cave_name : "", *floor);
     std::fflush(stdout);
     return true;
 }
@@ -78,8 +79,8 @@ Game::Navi* leader() {
 // Menus freeze the game and pause movies, so a movie started there would never play.
 bool in_play() {
     return Game::gameSystem && Game::gameSystem->isStoryMode() && !Game::gameSystem->mIsMoviePause &&
-           !Game::gameSystem->mIsFrozen && Game::moviePlayer && Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive &&
-           leader();
+           !Game::gameSystem->mIsFrozen && Game::moviePlayer &&
+           Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive && leader();
 }
 
 void call_squad(bool everyone) {
@@ -105,7 +106,9 @@ void call_squad(bool everyone) {
         Game::InteractFue call(navi, false, true);
         pikis[i]->stimulate(call);
     }
-    if (everyone) std::printf("dev: squad of %zu at %.0f %.0f %.0f, %zu of them already on the field\n", pikis.size(), from.x, from.y, from.z, found);
+    if (everyone)
+        std::printf("dev: squad of %zu at %.0f %.0f %.0f, %zu of them already on the field\n", pikis.size(), from.x,
+                    from.y, from.z, found);
     std::fflush(stdout);
 }
 
@@ -144,7 +147,9 @@ void open_challenge(bool& announced) {
 }
 
 void day_two(bool& announced) {
-    if (!Game::gameSystem || !Game::gameSystem->mTimeMgr || !Game::playData || Game::gameSystem->mTimeMgr->mDayCount != 0) return;
+    if (!Game::gameSystem || !Game::gameSystem->mTimeMgr || !Game::playData ||
+        Game::gameSystem->mTimeMgr->mDayCount != 0)
+        return;
     Game::gameSystem->mTimeMgr->mDayCount = 1;
     // The day-end results expect at least one discovered colour, and Pellet Posies spin forever when none is
     // met.
@@ -161,11 +166,12 @@ void report(std::string& last) {
     Game::PlayData& p = *Game::playData;
     char line[192];
     const unsigned day = Game::gameSystem && Game::gameSystem->mTimeMgr ? Game::gameSystem->mTimeMgr->mDayCount : 0u;
-    std::snprintf(line, sizeof line, "dev: play day %u pokos %d onion pikmin R%d Y%d B%d P%d W%d onions %02x story %02x minutes %d", day,
+    std::snprintf(line, sizeof line,
+                  "dev: play day %u pokos %d onion pikmin R%d Y%d B%d P%d W%d onions %02x story %02x minutes %d", day,
                   p.getPokoCount(), p.mPikiContainer.getColorSum(Game::Red), p.mPikiContainer.getColorSum(Game::Yellow),
                   p.mPikiContainer.getColorSum(Game::Blue), p.mPikiContainer.getColorSum(Game::Purple),
-                  p.mPikiContainer.getColorSum(Game::White), unsigned(p.mHasContainerFlags), unsigned(p.mStoryFlags.typeView),
-                  p.calcPlayMinutes());
+                  p.mPikiContainer.getColorSum(Game::White), unsigned(p.mHasContainerFlags),
+                  unsigned(p.mStoryFlags.typeView), p.calcPlayMinutes());
     if (last != line) {
         last = line;
         std::printf("%s\n", line);
@@ -180,7 +186,9 @@ void report_movie_state() {
     const int state = player->mDemoState, mode = player->mThreadCommand.mMode;
     const int queue = int(sys->mDvdThread->mCommandList.getNumLinks());
     if (state == last_state && mode == last_mode && queue == last_queue) return;
-    last_state = state; last_mode = mode; last_queue = queue;
+    last_state = state;
+    last_mode = mode;
+    last_queue = queue;
     std::printf("dev: movie state %d, its DVD command %d, DVD queue %d\n", state, mode, queue);
     std::fflush(stdout);
 }
@@ -221,7 +229,8 @@ void find_targets(Visit& v) {
         std::string line = "dev: visit sees enemies (type id x count):";
         for (int id = 0; id < Game::EnemyTypeID::EnemyID_COUNT; ++id)
             if (counts[id]) line += " " + std::to_string(id) + "x" + std::to_string(counts[id]);
-        std::printf("%s; candypop manager %s\n", line.c_str(), Game::generalEnemyMgr->getEnemyMgr(Game::EnemyTypeID::EnemyID_Pom) ? "present" : "absent");
+        std::printf("%s; candypop manager %s\n", line.c_str(),
+                    Game::generalEnemyMgr->getEnemyMgr(Game::EnemyTypeID::EnemyID_Pom) ? "present" : "absent");
         if (Game::EnemyMgrBase* boss = Game::generalEnemyMgr->getEnemyMgr(Game::EnemyTypeID::EnemyID_BigTreasure)) {
             Game::EnemyIterator<Game::EnemyBase> it(boss);
             CI_LOOP(it) v.targets.push_back({(*it)->getPosition(), "Titan Dweevil"});
@@ -237,7 +246,8 @@ void find_targets(Visit& v) {
                 const int kind = (*it)->getPikiKind();
                 std::printf("dev: visit sees a Candypop Bud of Pikmin kind %d\n", kind);
                 if (kind == Game::White || kind == Game::Purple)
-                    v.targets.push_back({(*it)->getPosition(), kind == Game::White ? "White Candypop Bud" : "Purple Candypop Bud"});
+                    v.targets.push_back(
+                        {(*it)->getPosition(), kind == Game::White ? "White Candypop Bud" : "Purple Candypop Bud"});
             }
         }
     }
@@ -283,11 +293,14 @@ void visit(Visit& v) {
     }
     if (v.suck_at >= 0.0f && v.seconds >= v.suck_at) {
         v.suck_at = -1.0f;
-        Game::Onyon* goal = Game::ItemOnyon::mgr ? (Game::ItemOnyon::mgr->mPod ? Game::ItemOnyon::mgr->mPod : Game::ItemOnyon::mgr->mUfo) : nullptr;
+        Game::Onyon* goal = Game::ItemOnyon::mgr
+                                ? (Game::ItemOnyon::mgr->mPod ? Game::ItemOnyon::mgr->mPod : Game::ItemOnyon::mgr->mUfo)
+                                : nullptr;
         if (goal && v.treasure->isAlive()) {
             Game::InteractSuck suck(goal);
             v.treasure->stimulate(suck);
-            std::printf("dev: visit hands the treasure to the %s\n", goal == Game::ItemOnyon::mgr->mPod ? "pod" : "ship");
+            std::printf("dev: visit hands the treasure to the %s\n",
+                        goal == Game::ItemOnyon::mgr->mPod ? "pod" : "ship");
             std::fflush(stdout);
         }
     }

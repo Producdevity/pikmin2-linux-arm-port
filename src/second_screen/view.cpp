@@ -13,9 +13,10 @@ constexpr float zoom_start = 1.8f, zoom_min = 0.5f, zoom_max = 8.f;
 constexpr float icon_scale = 0.7f, navi_scale = 1.05f;
 constexpr float drag_threshold = 12.f;
 
-const char* const icon_panes[] = {"oniyon_r", "oniyon_b", "oniyon_y", "piki_r", "piki__b", "piki_y", "piki_bl", "piki_w",
-                                  "piki_fr",  "piki_me",  "kanketu",  "cave",   "pot",     "luji",   "orima",   "ufo",
-                                  "takara",   "takara",   "takara",   "cave",   "comp_c",  "cave"};
+const char* const icon_panes[] = {"oniyon_r", "oniyon_b", "oniyon_y", "piki_r",  "piki__b", "piki_y",
+                                  "piki_bl",  "piki_w",   "piki_fr",  "piki_me", "kanketu", "cave",
+                                  "pot",      "luji",     "orima",    "ufo",     "takara",  "takara",
+                                  "takara",   "cave",     "comp_c",   "cave"};
 constexpr unsigned map_incomplete_cave = 0x0b, map_completed_cave = 0x14, map_hole = 0x15;
 const char* const course_maps[] = {"tutorial", "forest", "yakushima", "last"};
 
@@ -102,7 +103,8 @@ bool View::Impl::load(const std::string& root) {
         const std::string name = std::to_string(i) + "_28.bti";
         if (const Bytes* bti = find(map_files, name.c_str())) digit[i] = textures.get(name, *bti);
     }
-    if (const Bytes* pause_layout = find(pause_files, "s_menu_pause_l.blo"); pause_layout && pause.load(*pause_layout, pause_files, textures)) {
+    if (const Bytes* pause_layout = find(pause_files, "s_menu_pause_l.blo");
+        pause_layout && pause.load(*pause_layout, pause_files, textures)) {
         coin = pause.find("PICT_013");
         if (coin >= 0) {
             Layout::Pane& pane = pause.pane(coin);
@@ -219,10 +221,15 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
     for (int i = 0; i < 4; ++i) {
         float x, y;
         frame.apply(area.bounds[i % 2 ? 2 : 0], area.bounds[i / 2 ? 3 : 1], x, y);
-        x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+        x0 = std::min(x0, x);
+        y0 = std::min(y0, y);
+        x1 = std::max(x1, x);
+        y1 = std::max(y1, y);
     }
-    x0 = std::max(x0, 0.f); y0 = std::max(y0, 0.f);
-    x1 = std::min(x1, float(width)); y1 = std::min(y1, float(height));
+    x0 = std::max(x0, 0.f);
+    y0 = std::max(y0, 0.f);
+    x1 = std::min(x1, float(width));
+    y1 = std::min(y1, float(height));
 
     const bool cave = s.in_cave != 0;
     const Texture* ground = !cave && s.course < 4 ? course[s.course] : nullptr;
@@ -275,11 +282,13 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
     }
     focus_x += pan_x;
     focus_y += pan_y;
-    const Affine place_map = frame * Affine::rotate(s.angle) * Affine::scale(zoom, zoom) * Affine::translate(-focus_x, -focus_y);
+    const Affine place_map =
+        frame * Affine::rotate(s.angle) * Affine::scale(zoom, zoom) * Affine::translate(-focus_x, -focus_y);
 
     renderer.scissor(true, x0, y0, x1, y1);
     const float black[4] = {0, 0, 50 / 255.f, 0}, white[4] = {210 / 255.f, 220 / 255.f, 1, 1};
-    const auto texture_quad = [&](const Texture* texture, float qx, float qy, float qw, float qh, const float u[4], const float v[4]) {
+    const auto texture_quad = [&](const Texture* texture, float qx, float qy, float qw, float qh, const float u[4],
+                                  const float v[4]) {
         const Material material = Material::black_white(texture, black, white);
         const float px[4] = {qx, qx + qw, qx + qw, qx}, py[4] = {qy, qy, qy + qh, qy + qh};
         Vertex vertex[4];
@@ -303,7 +312,8 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
             char name[unit_name_size + 1] = {};
             std::memcpy(name, u.name, unit_name_size);
             if (const Texture* t = unit(name))
-                texture_quad(t, u.x * 8.f, u.y * 8.f, u.width * 8.f, u.height * 8.f, us[u.rotation & 3], vs[u.rotation & 3]);
+                texture_quad(t, u.x * 8.f, u.y * 8.f, u.width * 8.f, u.height * 8.f, us[u.rotation & 3],
+                             vs[u.rotation & 3]);
         }
     }
 
@@ -327,7 +337,8 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
         if (index < 0) continue;
         float px, py;
         place_icon(icon.x, icon.z, px, py);
-        icons.draw(renderer, Affine::translate(px, py) * Affine::scale(unit_scale * icon_scale, unit_scale * icon_scale), text,
+        icons.draw(renderer,
+                   Affine::translate(px, py) * Affine::scale(unit_scale * icon_scale, unit_scale * icon_scale), text,
                    messages, index);
         if ((icon.type == map_incomplete_cave || icon.type == map_completed_cave) && icon.label)
             labels[label_count++] = {px, py, icon.label};
@@ -342,7 +353,8 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
         place_icon(captain.x, captain.z, px, py);
         const float turn = s.angle + captain.face * 180.f / 3.14159265f + 45.f;
         icons.draw(renderer,
-                   Affine::translate(px, py) * Affine::rotate(turn) * Affine::scale(unit_scale * navi_scale, unit_scale * navi_scale),
+                   Affine::translate(px, py) * Affine::rotate(turn) *
+                       Affine::scale(unit_scale * navi_scale, unit_scale * navi_scale),
                    text, messages, index);
     }
     if (label_alpha > 0 && text.font) {
@@ -352,7 +364,8 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
             const std::string* name = messages.find(labels[i].tag);
             if (!name) continue;
             TextBox box{30, 0, 600, 40, 24, 24, 0, 24, 2, 2, {255, 255, 255, 255}, {255, 255, 255, 255}};
-            const Affine at = Affine::translate(labels[i].x, labels[i].y) * Affine::scale(unit_scale * icon_scale, unit_scale * icon_scale);
+            const Affine at = Affine::translate(labels[i].x, labels[i].y) *
+                              Affine::scale(unit_scale * icon_scale, unit_scale * icon_scale);
             draw_text(renderer, material, text, *name, box, at, std::uint8_t(label_alpha * 255));
         }
     }
@@ -360,7 +373,8 @@ void View::Impl::draw_map(const Affine& fit, unsigned width, unsigned height, co
     if (const int compass = icons.find("compass"), anchor = map.find("Ncompas"); compass >= 0 && anchor >= 0) {
         float cx, cy;
         (fit * map.global(anchor)).apply(0, 0, cx, cy);
-        icons.draw(renderer, Affine::translate(cx, cy) * Affine::rotate(s.angle) * Affine::scale(unit_scale, unit_scale), text,
+        icons.draw(renderer,
+                   Affine::translate(cx, cy) * Affine::rotate(s.angle) * Affine::scale(unit_scale, unit_scale), text,
                    messages, compass);
     }
 }
@@ -446,7 +460,10 @@ void View::draw(unsigned width, unsigned height, const Status* status) {
     for (int i = 0; i < 4; ++i) {
         float x, y;
         size_global.apply(box.bounds[i % 2 ? 2 : 0], box.bounds[i / 2 ? 3 : 1], x, y);
-        x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+        x0 = std::min(x0, x);
+        y0 = std::min(y0, y);
+        x1 = std::max(x1, x);
+        y1 = std::max(y1, y);
     }
     const float scale = std::min(float(width) / (x1 - x0), float(height) / (y1 - y0));
     const Affine fit = Affine::translate((float(width) - (x1 - x0) * scale) / 2 - x0 * scale,
@@ -471,8 +488,8 @@ void View::draw(unsigned width, unsigned height, const Status* status) {
     for (const int index : hidden) v.map.pane(index).visible = true;
     v.draw_map(fit, width, height, *status);
     v.draw_coin(fit);
-    const int values[] = {status->onion[0], status->onion[1],  status->onion[2],  status->ship[0],
-                          status->ship[1],  status->leader[0], status->leader[1], status->leader[2],
+    const int values[] = {status->onion[0],  status->onion[1],  status->onion[2],  status->ship[0],
+                          status->ship[1],   status->leader[0], status->leader[1], status->leader[2],
                           status->leader[3], status->leader[4], status->free};
     for (std::size_t i = 0; i < sizeof counters / sizeof counters[0]; ++i) v.draw_counter(fit, counters[i], values[i]);
 }
