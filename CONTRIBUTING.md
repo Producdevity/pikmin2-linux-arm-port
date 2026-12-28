@@ -30,7 +30,8 @@ name. Leave out what the code does, its history and how it was tested.
 
 ## Testing
 
-- Run `tools/lint.sh` before you push. `tools/lint.sh --fix` formats the code.
+- Install [pre-commit](https://pre-commit.com) and run `pre-commit install` once. `pre-commit run --all-files` checks
+  the whole repository.
 - Run the host tests described in the [README](README.md#tests).
 - Test on a handheld, starting the port from its frontend, and name the device, firmware and GPU
   driver (for example Mali r20p0 or Panfrost).

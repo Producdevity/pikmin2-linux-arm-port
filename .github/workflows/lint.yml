@@ -16,13 +16,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the tools
-        run: |
-          python3 -m venv "$RUNNER_TEMP/lint"
-          "$RUNNER_TEMP/lint/bin/pip" install --quiet -r tools/lint-requirements.txt
-          curl -fsSL -o "$RUNNER_TEMP/lint/bin/shfmt" \
-            https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64
-          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/lint/bin/shfmt" | sha256sum -c
-          chmod +x "$RUNNER_TEMP/lint/bin/shfmt"
-          echo "$RUNNER_TEMP/lint/bin" >> "$GITHUB_PATH"
-      - run: tools/lint.sh
+      - run: pipx run pre-commit==4.3.0 run --all-files --show-diff-on-failure
