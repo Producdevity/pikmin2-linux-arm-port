@@ -49,6 +49,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -252,6 +253,12 @@ private:
     unsigned long swaps_ = 0;
 };
 
+std::atomic<bool> motor_on{false};
+
+void set_motor(unsigned channel, bool on) {
+    if (channel == 0) motor_on = on;
+}
+
 // Buttons follow the printed Nintendo layout; SDL names them by the Xbox positions.
 class Controller {
 public:
@@ -304,6 +311,7 @@ public:
         attach_virtual_pad();
     }
     void sample() {
+        pads_.motor(0, motor_on);
         pads_.update();
         drive_virtual_pad();
         starlet::pad::PadState state;
@@ -715,8 +723,9 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
 
     start_profiler();
     AudioStats audio_stats;
-    Controller controller;
-    controller.sample();
+    starlet::pad::set_motor_hook(set_motor);
+    std::optional<Controller> controller(std::in_place);
+    controller->sample();
     std::atomic<bool> game_returned{false};
     std::thread guest([&] {
         starlet::os::name_thread("p2-guest-main");
@@ -748,9 +757,10 @@ int run_checked(int argc, char** argv, int (*guest_main)()) {
             std::printf("Exit requested by the frontend\n");
             summarize();
             write_profile();
+            controller.reset(); // SDL stops the motor when it closes the controller.
             starlet::host::exit_now(0);
         }
-        controller.sample();
+        controller->sample();
         overlay::save_when_closed();
         audio_stats.sample();
         SDL_Delay(4);
