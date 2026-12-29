@@ -85,7 +85,7 @@ struct Display {
 
 std::atomic<int> drawable_width{0}, drawable_height{0};
 
-// No-ops without PORT_HAS_OVERLAY. The mutex serialises the main thread's calls and the GL thread's frames.
+// The mutex serialises the main thread's calls and the GL thread's frames.
 namespace overlay {
 #ifdef PORT_HAS_OVERLAY
 std::mutex lock;
